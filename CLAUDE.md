@@ -157,8 +157,8 @@ numbers nobody has ever heard.
   A published version is used up: Velopack offers updates by comparing versions,
   so a number is never reused or lowered.
 - New and changed code follows `docs/CODING-STANDARDS.md`: the judgment rules,
-  with the zero-exception ones in `.editorconfig`, `Directory.Build.props` and
-  `eslint.config.js`. Existing code is brought up to it by refactor PRs of
+  with the mechanical ones in `.editorconfig`, `Directory.Build.props` and
+  `eslint.config.js` (most of them only report until they are raised to warning). Existing code is brought up to it by refactor PRs of
   its own, never by a drive-by rewrite.
 - Comments explain why, not what, and never tell history (C1 there). Match the
   existing register: file-level summaries argue the design decision the code

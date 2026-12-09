@@ -1,8 +1,9 @@
 # Coding standards
 
 What good code looks like in Flux. The rules here are the ones that need judgment: each is short,
-says why in one line, and names what checks it. Rules without exceptions are not written out here.
-They live in config and the build enforces them:
+says why in one line, and names what checks it. Mechanical rules are not written out here. They
+live in config. The build enforces the ones at `warning` or `error`. A rule at `suggestion` (or an
+ESLint `warn`) only reports, until the change that brings its count to zero raises it (section 6):
 
 - `.editorconfig`: layout and C# style
 - `Directory.Build.props`: nullable, analysis level, style in the build
@@ -57,7 +58,8 @@ reader cannot follow a pointer to notes that are not in the repo.*
 - Test names are sentences about behaviour (`RefusesTheSameVersionTwice`).
 - No abbreviations a newcomer would have to guess. No name that says which change added it.
 - *Why: agents and people find code by searching for it, and a unique, plain name is the index.*
-- Checked by: `.editorconfig` naming rules, review.
+- Checked by: `.editorconfig` naming rules for types, members and the `I` prefix (at suggestion).
+  Fields, locals, parameters and the `Async` suffix by review.
 
 **C3. Size: a function fits on a screen.** About 60 lines, a cyclomatic complexity of 15 or less,
 and nesting at most 3 deep. Past that, split by step and name the steps. A class past a few hundred
@@ -95,7 +97,7 @@ needs one of those reasons. *Why: an abstraction with one implementation is indi
 pays for and nobody uses.*
 
 **C7. Search before adding.** Before writing a helper, a fake, a settings store or a frame builder,
-`git grep` for an existing one and use or extend it. *Why: near-copies drift apart.* Today four JSON
+`git grep` for an existing one and use or extend it. *Why: near-copies drift apart.* Today the JSON
 settings stores already differ in how they fail.
 
 **C8. Tests.**
@@ -126,7 +128,8 @@ every open branch.*
 - No `async void`, except an event handler or override that the framework calls. Whatever it
   awaits catches and logs (`MainWindow.OnLoad` awaits `ShowPageAsync`, which does).
 - No `.Result`, `.Wait()` or `GetAwaiter().GetResult()`, except at the STA boundary in
-  `Program.Main`, inside `Task.Run`, where nothing else is possible.
+  `Program.Main`, where nothing else is possible: the start inside `Task.Run`, and `StopHost`, which
+  must wait on the thread that holds the single-instance session.
 - Every async method that can wait takes a `CancellationToken` and passes it on (CA2016).
 - Periodic loops use `PeriodicTimer`.
 - A fire-and-forget task goes through one method that awaits it and logs any exception. It is
@@ -137,8 +140,9 @@ every open branch.*
 Checked by: CA2016, CA1849 (suggestion), review.
 
 **N2. ConfigureAwait is a convention, not a rule.** CA2007 is off.
-- Code that runs on the WinForms UI thread (`Flux.App`'s window and shell) awaits without
-  `ConfigureAwait`, because its continuation must come back to that thread.
+- Code that runs on the WinForms UI thread (`Flux.App`'s window and shell) never uses
+  `ConfigureAwait(false)`, because its continuation must come back to that thread. It writes
+  `ConfigureAwait(true)`, as `MainWindow` does, or nothing.
 - The library projects use `ConfigureAwait(false)` today (116 of 126 awaits). A new await in them
   follows the file it is in.
 
@@ -262,7 +266,8 @@ In them there are:
 - no exceptions used for control flow
 
 Buffers are allocated once and grow only when the shape changes (the light count, the device
-format). Per-frame values are `readonly record struct`. Outside these paths, do not optimize what
+format). Per-frame values are `readonly record struct`; `SpectrumFrame`, a `sealed record` made
+per frame in `TryAnalyze`, is the current counter-example. Outside these paths, do not optimize what
 has not been measured. *Why: a stall here is a late beat or a light frame the room sees.*
 - Bad: `lights.Select(l => l.Level).Max()` in `Render`.
 - Good: a `for` loop over a preallocated array.
