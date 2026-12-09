@@ -37,4 +37,24 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
+  <!-- Analysis pinned to the .NET 10 rule set rather than "latest", so an SDK
+       upgrade cannot add rules that CI's -warnaserror then turns into a failed
+       build. Rules beyond the default set are adopted one at a time in
+       .editorconfig, at suggestion first (docs/CODING-STANDARDS.md, "Tools").
+
+       EnforceCodeStyleInBuild makes the IDE rules that .editorconfig sets to
+       warning (IDE0005, file-scoped namespaces) part of the build: a local build
+       reports them, and CI's -warnaserror fails on them. Nullable warnings are
+       errors here in every build, not only under CI. -->
+  <PropertyGroup>
+    <AnalysisLevel>10-default</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- The cyclomatic complexity limit CA1502 reports against (docs/CODING-STANDARDS.md, C3). -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)CodeMetricsConfig.txt" Link="CodeMetricsConfig.txt" Visible="false" />
+  </ItemGroup>
+
 </Project>

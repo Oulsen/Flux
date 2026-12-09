@@ -273,6 +273,7 @@ from `src/Flux.Web.Frontend`:
 ```
 npm run check
 npm test
+npm run lint    # warnings only, not a CI gate yet
 ```
 
 ### Layout
