@@ -89,8 +89,10 @@ numbers nobody has ever heard.
 - After C# edits are complete, run
   `dotnet format style --severity warn --verbosity quiet` (this repo opts in;
   it strips unused usings), then build, then run the tests.
-- `.github/workflows/ci.yml` runs all of the above on every pull request, and
-  adds three rules the local commands do not enforce: the restore is
+- After frontend edits, `npm run lint` too. It reports warnings only and CI does
+  not run it yet, so read what it says about the lines you changed.
+- `.github/workflows/ci.yml` runs all of the above but the lint on every pull
+  request, and adds three rules the local commands do not enforce: the restore is
   `--locked-mode`, so a changed package reference needs its `packages.lock.json`
   committed in the same change; the build is `-warnaserror`; and the run fails
   if the frontend build did not leave an `index.html` in
@@ -154,8 +156,13 @@ numbers nobody has ever heard.
      published releases.
   A published version is used up: Velopack offers updates by comparing versions,
   so a number is never reused or lowered.
-- Comments explain why, not what. Match the existing register: file-level
-  summaries argue the design decision the code cannot show.
+- New and changed code follows `docs/CODING-STANDARDS.md`: the judgment rules,
+  with the mechanical ones in `.editorconfig`, `Directory.Build.props` and
+  `eslint.config.js` (most of them only report until they are raised to warning). Existing code is brought up to it by refactor PRs of
+  its own, never by a drive-by rewrite.
+- Comments explain why, not what, and never tell history (C1 there). Match the
+  existing register: file-level summaries argue the design decision the code
+  cannot show.
 - Prose on disk uses " - " or a colon, never an em dash.
 - The version lives only in `Directory.Build.props`, bumped by hand, one minor
   per completed phase. The frontend `package.json` stays at `0.0.0` on

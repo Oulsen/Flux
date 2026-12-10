@@ -65,11 +65,12 @@ dotnet_separate_import_directive_groups = false
 csharp_using_directive_placement = outside_namespace:silent
 file_header_template = unset
 
-# --- "this." qualification: never qualify -----------------------------------
-dotnet_style_qualification_for_field = false:silent
-dotnet_style_qualification_for_property = false:silent
-dotnet_style_qualification_for_method = false:silent
-dotnet_style_qualification_for_event = false:silent
+# --- "this." qualification: always qualify instance members -------------------
+# What the code does: fields are camelCase without a prefix and read as this.field.
+dotnet_style_qualification_for_field = true:silent
+dotnet_style_qualification_for_property = true:silent
+dotnet_style_qualification_for_method = true:silent
+dotnet_style_qualification_for_event = true:silent
 
 # --- Keyword types over BCL names (int, not Int32) --------------------------
 dotnet_style_predefined_type_for_locals_parameters_members = true:silent
@@ -233,11 +234,44 @@ dotnet_compute_task_list_items_for_closed_files = true
 # actually strip dead usings.
 dotnet_diagnostic.IDE0005.severity = warning
 
+# --- Rules adopted beyond the default analysis set --------------------------
+# Each enters at suggestion: reported by the IDE and as info in a build, never
+# a CI failure. A rule moves to warning in the change that brings its count to
+# zero (docs/CODING-STANDARDS.md, "Tools").
+
+# ConfigureAwait is a convention, not a rule here (docs/CODING-STANDARDS.md, N2).
+dotnet_diagnostic.CA2007.severity = none
+
+# Size: cyclomatic complexity over the limit in CodeMetricsConfig.txt (C3).
+dotnet_diagnostic.CA1502.severity = suggestion
+
+# Logging allocations, which matter on the per-frame paths (N5, P1).
+dotnet_diagnostic.CA1848.severity = suggestion
+
+# Disposal: an undisposed socket, stream or token source (N6).
+dotnet_diagnostic.CA1001.severity = suggestion
+dotnet_diagnostic.CA2000.severity = suggestion
+dotnet_diagnostic.CA2213.severity = suggestion
+dotnet_diagnostic.CA2025.severity = suggestion
+
+# Async: a token not passed on, a synchronous wait inside async code (N1).
+dotnet_diagnostic.CA2016.severity = suggestion
+dotnet_diagnostic.CA1849.severity = suggestion
+
+# P/Invoke: an ignored result, an unpinned DLL search path (N8).
+dotnet_diagnostic.CA1806.severity = suggestion
+dotnet_diagnostic.CA5392.severity = suggestion
+
+# Dead code an edit left behind.
+dotnet_diagnostic.IDE0051.severity = suggestion
+dotnet_diagnostic.IDE0052.severity = suggestion
+
 # ---------------------------------------------------------------------------
 # Frontend (Svelte + TypeScript) and other text files
 # ---------------------------------------------------------------------------
-# No Prettier/ESLint in this stack (svelte-check handles types), so these
-# settings are the only formatting authority for the SPA - keep them honest.
+# No Prettier in this stack: these settings are the only formatting authority
+# for the SPA - keep them honest. ESLint (eslint.config.js) checks correctness
+# and size, not layout, and svelte-check is the type gate.
 
 [*]
 charset = utf-8
