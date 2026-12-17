@@ -1,4 +1,4 @@
-﻿using HueApi.ColorConverters;
+using HueApi.ColorConverters;
 using HueApi.Entertainment;
 using HueApi.Entertainment.Models;
 using HueApi.Models;

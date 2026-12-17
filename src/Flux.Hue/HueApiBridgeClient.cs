@@ -1,4 +1,4 @@
-﻿using HueApi;
+using HueApi;
 using HueApi.BridgeLocator;
 using HueApi.Models;
 using HueApi.Models.Clip;

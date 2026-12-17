@@ -29,3 +29,22 @@ internal interface IScannableMemory: IProcessMemory {
   /// <summary>The committed, readable regions in address order.</summary>
   IEnumerable<(long Base, long Size)> Regions(bool writableOnly = false);
 }
+
+/// <summary>
+/// What the source needs of an attached rekordbox: its memory, who it is and whether it
+/// is still there. The seam exists for the tests, because a real process cannot be made
+/// to change a deck, show a version nobody has chains for or exit when a test asks.
+/// </summary>
+internal interface IAttachedRekordbox: IProcessMemory, IDisposable {
+  /// <summary>Where <c>rekordbox.exe</c> is mapped; the origin of every chain.</summary>
+  long ModuleBase { get; }
+
+  /// <summary>The operating system's number for the process, for the log.</summary>
+  int ProcessId { get; }
+
+  /// <summary>The executable's file version, which the chain table is keyed on.</summary>
+  Version Version { get; }
+
+  /// <summary>Whether the process has ended since it was attached.</summary>
+  bool HasExited { get; }
+}

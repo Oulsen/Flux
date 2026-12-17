@@ -22,6 +22,7 @@
        behaviour worth having. -->
   <ItemGroup>
     <Compile Include="..\Flux.Beat.Tests\FakeClock.cs" Link="FakeClock.cs" />
+    <Compile Include="..\Flux.Beat.Tests\RecordingLogger.cs" Link="RecordingLogger.cs" />
   </ItemGroup>
 
   <ItemGroup>

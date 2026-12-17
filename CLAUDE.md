@@ -75,7 +75,14 @@ numbers nobody has ever heard.
   is several megabytes of somebody's music and deliberately not committed.
   A skip there is not a broken suite. Recordings are made by running with
   `Audio:RecordAudioPath` and `Audio:RecordFramesPath` set, and a new take
-  needs a new filename, since both recorders truncate.
+  needs a new filename, since both recorders truncate. The light engine's
+  replay test skips the same way unless `FLUX_REPLAY_FRAMES` names a frames
+  recording.
+- The light engine's golden-frame tests (`tests/Flux.Hue.Tests/Golden/`) fail
+  on any change to what the lights do. A change that should not alter the room
+  must leave them passing. A change meant to alter it regenerates them with
+  `FLUX_UPDATE_GOLDEN=1` set while running `tests/Flux.Hue.Tests`, and commits
+  the new files with it, so the changed frames are reviewed in its diff.
 - `Flux.App` is a window application. Built from source it runs as "Flux (dev)",
   apart from an installed Flux (`FluxEdition`): its log is in
   `%LOCALAPPDATA%\Flux-dev\logs`, its settings in `%APPDATA%\Flux-dev`, its page on
@@ -89,13 +96,14 @@ numbers nobody has ever heard.
 - After C# edits are complete, run
   `dotnet format style --severity warn --verbosity quiet` (this repo opts in;
   it strips unused usings), then build, then run the tests.
-- After frontend edits, `npm run lint` too. It reports warnings only and CI does
-  not run it yet, so read what it says about the lines you changed.
-- `.github/workflows/ci.yml` runs all of the above but the lint on every pull
-  request, and adds three rules the local commands do not enforce: the restore is
+- After frontend edits, `npm run lint` too. It reports warnings only, in CI as
+  well, so read what it says about the lines you changed.
+- `.github/workflows/ci.yml` runs all of the above on every pull request, and
+  adds four rules the local commands do not enforce: the restore is
   `--locked-mode`, so a changed package reference needs its `packages.lock.json`
-  committed in the same change; the build is `-warnaserror`; and the run fails
-  if the frontend build did not leave an `index.html` in
+  committed in the same change; `dotnet format whitespace --verify-no-changes`
+  must pass, so no BOM or stray whitespace; the build is `-warnaserror`; and the
+  run fails if the frontend build did not leave an `index.html` in
   `src/Flux.Web.Server/wwwroot`.
 
 ## Conventions

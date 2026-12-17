@@ -13,6 +13,11 @@
     <PackageReference Include="xunit.v3" Version="4.0.0" />
   </ItemGroup>
 
+  <!-- Linked for the reason the Audio tests link the fake clock. -->
+  <ItemGroup>
+    <Compile Include="..\Flux.Beat.Tests\RecordingLogger.cs" Link="RecordingLogger.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Flux.Rekordbox\Flux.Rekordbox.csproj" />
   </ItemGroup>
