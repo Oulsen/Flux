@@ -1,4 +1,4 @@
-﻿using Flux.Web.Server.Protocol;
+using Flux.Web.Server.Protocol;
 using System.Text.Json;
 using Xunit;
 

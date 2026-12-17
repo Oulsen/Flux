@@ -1,0 +1,26 @@
+# Line endings as .editorconfig names them, so a checkout does not depend on each
+# machine's core.autocrlf. The repository stores LF either way; "eol" only decides
+# what the working tree gets.
+* text=auto
+
+*.cs text eol=crlf
+*.csproj text eol=crlf
+*.props text eol=crlf
+*.targets text eol=crlf
+*.slnx text eol=crlf
+
+*.ts text eol=lf
+*.js text eol=lf
+*.svelte text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.jsonc text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Not text, whatever their bytes look like.
+*.png binary
+*.ico binary
+*.jpg binary
+*.woff2 binary

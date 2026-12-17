@@ -70,12 +70,29 @@ public sealed class RekordboxSource: BackgroundService, ISyncSource {
   /// <summary>The last track handed to the page, kept because each page that opens asks for it.</summary>
   private RekordboxTrack? served;
 
+  private readonly Func<(RekordboxAttachState State, IAttachedRekordbox? Process)> attach;
+
   public RekordboxSource(
     SyncSourceManager sources,
     IMonotonicClock clock,
     IOptions<RekordboxOptions> options,
     IOptions<BeatOptions> beat,
-    ILogger<RekordboxSource> log) {
+    ILogger<RekordboxSource> log)
+    : this(sources, clock, options, beat, log, AttachToRunning) {
+  }
+
+  /// <summary>
+  /// The form the tests use, which is handed the process to follow instead of looking for
+  /// one. The attach is asked again on every pass of the loop, as the real one is.
+  /// </summary>
+  internal RekordboxSource(
+    SyncSourceManager sources,
+    IMonotonicClock clock,
+    IOptions<RekordboxOptions> options,
+    IOptions<BeatOptions> beat,
+    ILogger<RekordboxSource> log,
+    Func<(RekordboxAttachState State, IAttachedRekordbox? Process)> attach) {
+    this.attach = attach ?? throw new ArgumentNullException(nameof(attach));
     ArgumentNullException.ThrowIfNull(options);
     ArgumentNullException.ThrowIfNull(beat);
 
@@ -208,11 +225,17 @@ public sealed class RekordboxSource: BackgroundService, ISyncSource {
     }
   }
 
+  private static (RekordboxAttachState State, IAttachedRekordbox? Process) AttachToRunning() {
+    RekordboxAttachResult result = RekordboxProcess.Attach();
+
+    return (result.State, result.Process);
+  }
+
   /// <summary>One attach, and following it until rekordbox closes or cannot be read.</summary>
   private async Task AttachAndFollowAsync(CancellationToken stoppingToken) {
-    RekordboxAttachResult attach = RekordboxProcess.Attach();
-    if(attach.Process is not { } rekordbox) {
-      this.Lose(attach.State switch {
+    (RekordboxAttachState state, IAttachedRekordbox? process) = this.attach();
+    if(process is not { } rekordbox) {
+      this.Lose(state switch {
         RekordboxAttachState.NotRunning => "rekordbox is not running",
         RekordboxAttachState.Elevated => "rekordbox runs as administrator and Flux does not, so it cannot be read; start rekordbox normally",
         RekordboxAttachState.Unsupported => "this build of Flux cannot read rekordbox (it needs 64-bit)",

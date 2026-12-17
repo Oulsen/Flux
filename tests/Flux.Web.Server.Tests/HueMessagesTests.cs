@@ -1,4 +1,4 @@
-﻿using Flux.Beat;
+using Flux.Beat;
 using Flux.Hue;
 using Flux.Web.Server.Protocol;
 using Microsoft.Extensions.Logging.Abstractions;

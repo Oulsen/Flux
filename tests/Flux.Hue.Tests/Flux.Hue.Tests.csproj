@@ -16,6 +16,18 @@
     <PackageReference Include="xunit.v3" Version="4.0.0" />
   </ItemGroup>
 
+  <!-- Linked for the reason the Audio tests link the fake clock: one definition, and
+       no project of its own to carry a logger that keeps what it was told. -->
+  <ItemGroup>
+    <Compile Include="..\Flux.Beat.Tests\RecordingLogger.cs" Link="RecordingLogger.cs" />
+  </ItemGroup>
+
+  <!-- The frames the light engine is expected to produce, read at run time by the
+       golden-frame tests. -->
+  <ItemGroup>
+    <None Include="Golden\*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Flux.Hue\Flux.Hue.csproj" />
   </ItemGroup>

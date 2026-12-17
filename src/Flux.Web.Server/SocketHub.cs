@@ -1,4 +1,4 @@
-﻿using Flux.Audio;
+using Flux.Audio;
 using Flux.Beat;
 using Flux.Hue;
 using Flux.Web.Server.Protocol;

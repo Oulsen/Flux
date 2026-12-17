@@ -1,4 +1,4 @@
-﻿namespace Flux.Hue;
+namespace Flux.Hue;
 
 /// <summary>
 /// Everything Flux asks a bridge over HTTP, and the only seam where the Hue library
@@ -52,9 +52,9 @@ public interface IHueBridgeClient {
 /// not one.
 /// </summary>
 public sealed class HueBridgeException: Exception {
-  public HueBridgeException(string message): base(message) {
+  public HueBridgeException(string message) : base(message) {
   }
 
-  public HueBridgeException(string message, Exception inner): base(message, inner) {
+  public HueBridgeException(string message, Exception inner) : base(message, inner) {
   }
 }
