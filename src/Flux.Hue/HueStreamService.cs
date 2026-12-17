@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Flux.Beat;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Diagnostics;
 
@@ -348,17 +349,17 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
       // cancelled. The continuation is not tidiness: a session that completes after
       // this point belongs to nobody, and an undisposed one holds the bridge's only
       // slot until Flux exits.
-      _ = opening.ContinueWith(
+      opening.ContinueWith(
         finished => {
           if(finished.IsCompletedSuccessfully) {
             finished.Result.Dispose();
-          } else {
-            _ = finished.Exception;
+          } else if(finished.Exception is { } failure) {
+            this.logger.LogDebug(failure.GetBaseException(), "The abandoned light stream session never opened.");
           }
         },
         CancellationToken.None,
         TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default);
+        TaskScheduler.Default).FireAndForget(this.logger, "closing an abandoned light stream session");
 
       throw new HueBridgeException(
         $"The bridge did not open a light stream within {OpenTimeout.TotalSeconds:F0} seconds. The usual cause is another application holding its one entertainment session.",
@@ -450,7 +451,7 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
     // Off this thread, because this runs inside the bridge's own notification: a stop
     // that joined for two seconds here would hold every page's picture of the bridge
     // still for as long as it took.
-    _ = this.StopAsync();
+    this.StopAsync().FireAndForget(this.logger, "closing the light stream");
   }
 
   private void Run(IHueStream stream, Session session) {

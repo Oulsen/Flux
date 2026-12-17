@@ -30,6 +30,7 @@ public sealed class PhoneAddress: IDisposable {
   private readonly string? linkInterface;
   private readonly ILogger<PhoneAddress> log;
   private Uri? current;
+  private IReadOnlySet<string> local = new HashSet<string>();
 
   public PhoneAddress(IOptions<WebOptions> web, IOptions<LinkOptions> link, ILogger<PhoneAddress> log) {
     ArgumentNullException.ThrowIfNull(web);
@@ -45,6 +46,14 @@ public sealed class PhoneAddress: IDisposable {
 
   /// <summary>The address as of the last network change, or null when no phone can reach the page.</summary>
   public Uri? Current => Volatile.Read(ref this.current);
+
+  /// <summary>
+  /// Every IPv4 address this machine has on an adapter that is up, as of the last network
+  /// change: the hosts a request may name this PC by. Wider than <see cref="Current"/>,
+  /// which is the one address a phone is sent to, because a phone may also have been
+  /// handed an address of another adapter or typed one in.
+  /// </summary>
+  public IReadOnlySet<string> LocalAddresses => Volatile.Read(ref this.local);
 
   public void Dispose() {
     NetworkChange.NetworkAddressChanged -= this.OnAddressChanged;
@@ -93,15 +102,20 @@ public sealed class PhoneAddress: IDisposable {
 
   private void Refresh() {
     Uri? found;
+    IReadOnlySet<string> addresses;
     try {
-      found = Choose(this.web, this.linkInterface, MulticastInterfaces.Candidates());
+      IReadOnlyList<NetworkCandidate> candidates = MulticastInterfaces.Candidates();
+      found = Choose(this.web, this.linkInterface, candidates);
+      addresses = candidates.Select(candidate => candidate.Address.ToString()).ToHashSet(StringComparer.Ordinal);
     } catch(NetworkInformationException e) {
       // An adapter that cannot be read mid-change costs the code and nothing else: the
       // greeting carries this, and a greeting that threw would take every page with it.
       this.log.LogWarning(e, "Could not read the network adapters for the phone address.");
       found = null;
+      addresses = new HashSet<string>();
     }
 
+    Volatile.Write(ref this.local, addresses);
     Volatile.Write(ref this.current, found);
   }
 }

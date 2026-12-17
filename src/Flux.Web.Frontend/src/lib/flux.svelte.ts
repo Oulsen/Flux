@@ -10,6 +10,7 @@ import {
   type HelloData,
   type HueData,
   type HueEngineData,
+  type PhoneData,
   type LightData,
   type PreviewData,
   type RawMessage,
@@ -264,6 +265,11 @@ export class FluxStore {
           this.pendingDevice = resolvePending(this.pendingDevice, selected);
         }
 
+        break;
+      }
+
+      case 'phone': {
+        this.phoneUrl = (message.data as PhoneData).phoneUrl;
         break;
       }
 

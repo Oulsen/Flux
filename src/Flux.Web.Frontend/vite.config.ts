@@ -15,9 +15,10 @@ export default defineConfig({
   server: {
     proxy: {
       // So `npm run dev` gets hot reload and a real beat feed at the same time.
-      // changeOrigin is deliberately left off: rewriting the Host header while
-      // leaving Origin alone is exactly the mismatch the backend's origin check
-      // rejects.
+      // changeOrigin is deliberately left off: the page's own Host and Origin pass
+      // through unchanged, and the backend accepts them as the dev server's
+      // (Web:DevServerPort, 5173 unless the dev server is moved). The proxy connects
+      // from this PC, so it needs no page key.
       //
       // The default mirrors Web:Port in src/Flux.App/appsettings.json; when that
       // changes, set FLUX_PORT rather than editing this file.

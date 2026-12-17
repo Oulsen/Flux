@@ -59,6 +59,14 @@ internal static class Program {
       fileLog.Dispose();
     };
 
+    // A task nobody awaited that faulted is otherwise never heard of: the finalizer
+    // reports it here, late and only once a collection happens to run, which is still
+    // better than never.
+    TaskScheduler.UnobservedTaskException += (_, e) => {
+      startup.LogError(e.Exception, "A background task failed and nothing was waiting for it.");
+      e.SetObserved();
+    };
+
     // The same for the shell's own thread - a tray click, the window closing - where
     // WinForms would otherwise show its stock dialog with a Continue button and log
     // nothing. Logged and carried on from, as that dialog's Continue would: the lights

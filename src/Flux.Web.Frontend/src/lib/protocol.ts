@@ -89,6 +89,12 @@ export const SENSITIVITY_MIN = 1;
 /** @see SENSITIVITY_MIN */
 export const SENSITIVITY_MAX = 100;
 
+/** Where a phone opens the page, sent to every page when the key in the address changes. */
+export interface PhoneData {
+  /** The address for the QR code, key included; null when only this PC can reach the page. */
+  phoneUrl: string | null;
+}
+
 /** How the audio source listens. Sent only by a build that has an audio source. */
 export interface AudioData {
   /** How eagerly a beat is heard, 1 to 100: higher hears softer kicks, lower ignores hi-hats. */
@@ -572,7 +578,10 @@ export type ClientMessage =
   | { type: 'checkUpdate'; data: Record<string, never> }
   // Stops Flux and starts the downloaded version: every page loses the connection
   // and reconnects to the new one.
-  | { type: 'applyUpdate'; data: Record<string, never> };
+  | { type: 'applyUpdate'; data: Record<string, never> }
+  // Replaces the page key and disconnects every device but this PC. Answered by a phone
+  // frame to every page that stays.
+  | { type: 'forgetPhones'; data: Record<string, never> };
 
 /**
  * An inbound message decoded only as far as its type tag.

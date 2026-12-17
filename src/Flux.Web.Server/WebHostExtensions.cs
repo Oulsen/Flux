@@ -74,6 +74,16 @@ public static class WebHostExtensions {
     // placeholder - would make "there is no audio in this build" indistinguishable
     // from "there are no devices on this machine".
     builder.Services.AddSingleton<PhoneAddress>();
+
+    // Beside the other settings, so the dev edition's key is not the installed one's.
+    builder.Services.AddSingleton(provider => new PageKey(
+      settings,
+      provider.GetRequiredService<ILogger<PageKey>>()));
+    builder.Services.AddSingleton(provider => new RequestGate(
+      provider.GetRequiredService<IOptions<WebOptions>>(),
+      provider.GetRequiredService<PageKey>(),
+      () => provider.GetRequiredService<PhoneAddress>().LocalAddresses,
+      provider.GetRequiredService<ILogger<RequestGate>>()));
     builder.Services.AddSingleton<SocketHub>(provider => new SocketHub(
       provider.GetRequiredService<IOptions<WebOptions>>(),
       provider.GetRequiredService<IOptions<BeatOptions>>(),
@@ -87,7 +97,8 @@ public static class WebHostExtensions {
       provider.GetRequiredService<IHostApplicationLifetime>(),
       provider.GetRequiredService<ILogger<SocketHub>>(),
       provider.GetRequiredService<PhoneAddress>(),
-      provider.GetService<IAudioSensitivity>()));
+      provider.GetService<IAudioSensitivity>(),
+      provider.GetRequiredService<PageKey>()));
 
     // A factory rather than constructor discovery, now that it has an optional seam
     // of its own: GetService is the only resolution that answers null for a build
@@ -143,10 +154,9 @@ public static class WebHostExtensions {
     // has just been parsed and checked, and handing Kestrel the parsed value
     // keeps it from being re-parsed under different rules.
     builder.WebHost.ConfigureKestrel(kestrel => {
-      // Bounded because the socket is unauthenticated on the LAN and Kestrel's
-      // default is unlimited: each upgraded connection pins a receive buffer and
-      // a queue, and far fewer than this many screens is already every phone in
-      // the room.
+      // Bounded because Kestrel's default is unlimited and each upgraded connection
+      // pins a receive buffer and a queue: far fewer than this many screens is
+      // already every phone in the room.
       kestrel.Limits.MaxConcurrentUpgradedConnections = 64;
       kestrel.Listen(IPAddress.Parse(options.BindAddress), options.Port);
     });
@@ -159,6 +169,11 @@ public static class WebHostExtensions {
   /// </summary>
   public static WebApplication MapFluxWeb(this WebApplication app) {
     ArgumentNullException.ThrowIfNull(app);
+
+    // First, so nothing - not a file, not the socket, not the API - is answered to a
+    // request the gate has not let through.
+    RequestGate gate = app.Services.GetRequiredService<RequestGate>();
+    app.Use((context, next) => gate.InvokeAsync(context, next));
 
     app.UseWebSockets();
     app.UseDefaultFiles();
@@ -173,11 +188,6 @@ public static class WebHostExtensions {
         return;
       }
 
-      if(!IsOwnOrigin(context.Request)) {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return;
-      }
-
       using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
 
       // Linked to ApplicationStopping as well as the request, so an open browser
@@ -188,7 +198,8 @@ public static class WebHostExtensions {
         context.RequestAborted,
         lifetime.ApplicationStopping);
 
-      await hub.ServeAsync(socket, closing.Token).ConfigureAwait(false);
+      await hub.ServeAsync(socket, closing.Token, RequestGate.IsLoopback(context.Connection.RemoteIpAddress))
+        .ConfigureAwait(false);
     });
 
     // The followed deck's waveform and grid, fetched once per track rather than pushed down
@@ -265,42 +276,6 @@ public static class WebHostExtensions {
     return path.StartsWithSegments("/assets", StringComparison.OrdinalIgnoreCase)
       ? "public, max-age=31536000, immutable"
       : "no-cache";
-  }
-
-  /// <summary>
-  /// Rejects a WebSocket upgrade requested by a page Flux did not serve.
-  ///
-  /// Worth doing even though version 1's only client message is a ping, because
-  /// the same-origin policy does not cover WebSockets: any page the DJ happens to
-  /// have open can open a socket to a known local port, and the browser will
-  /// send it. Phase 3 puts bridge pairing on this socket, so the check wants to
-  /// exist before the thing worth protecting arrives rather than after.
-  ///
-  /// A missing Origin is allowed: that is a native client, not a browser, and it
-  /// could forge the header regardless - the header is a defence against pages,
-  /// and only pages are obliged to send it honestly.
-  /// </summary>
-  internal static bool IsOwnOrigin(HttpRequest request) {
-    string? origin = request.Headers.Origin;
-    if(string.IsNullOrEmpty(origin)) {
-      return true;
-    }
-
-    if(!Uri.TryCreate(origin, UriKind.Absolute, out Uri? parsed)) {
-      return false;
-    }
-
-    // The dev server is a second origin by definition - Vite serves the page on
-    // its own port and proxies this socket - so loopback is allowed outright
-    // rather than by matching a port that changes. That trusts pages served by
-    // any local process, which is proportionate while the socket only carries
-    // beats: tighten this before Phase 3 puts bridge pairing on it.
-    if(IPAddress.TryParse(parsed.Host, out IPAddress? address) && IPAddress.IsLoopback(address)) {
-      return true;
-    }
-
-    return string.Equals(parsed.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-      || string.Equals(parsed.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
   }
 
   /// <summary>

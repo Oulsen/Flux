@@ -18,15 +18,31 @@ document wins.
 | Frames | UTF-8 text, one JSON object per frame. Never batched, never fragmented by Flux |
 | Binary frames | Rejected: the server closes with status 1003 |
 | Inbound size limit | 4096 bytes per message; larger closes the connection with 1009 |
-| `Origin` | Rejected with 403 when present and neither loopback nor the address the page was served from |
-| Authentication | None. LAN only, by design: see "Remote control web app" in the findings |
+| `Host` | Every request, page and API included, must name this PC: `localhost`, a loopback address, one of its own addresses or its machine name, on Flux's port. Anything else is refused with 421 |
+| `Origin` | Rejected with 403 when present and not a page Flux serves: an origin that passes the `Host` rule, or a loopback origin on the Vite dev server's port (`Web:DevServerPort`, 5173) |
+| Page key | A device other than this PC must present the key as the `flux-key` cookie. Without it the page, the socket and the API answer 403 |
+| Loopback | A request from this PC's own loopback address needs no key. It still passes the `Host` and `Origin` rules |
 
-The `Origin` check exists because the same-origin policy does not cover
-WebSockets: any page open in the DJ's browser can connect to a known local port.
-A missing `Origin` is allowed, since that is a native client rather than a
-browser, and one could forge the header anyway. Loopback origins are allowed
-outright so the Vite dev server, which is a second origin by definition, works
-without special-casing a port that changes.
+**The gate.** Behind it sit pairing a bridge, forgetting it, the strobe and restarting
+to update, and Flux listens on every adapter, so every request goes through three checks
+in this order:
+
+1. `Host` must name this PC. A page on another site whose DNS name has been pointed at
+   this PC arrives looking local, and only the name it asked for gives it away.
+2. `Origin`, when a browser sends one, must be a page Flux serves. The same-origin policy
+   does not cover WebSockets: any page open in the DJ's browser can connect to a known
+   local port. No loopback port other than the Vite dev server's is trusted, because any
+   program on this PC can serve a page on a port of its own.
+3. The page key. It is a random 32-byte value, base64url, kept in Flux's settings folder
+   so it survives a restart. A native client that sends no `Origin` is refused here like
+   anyone else on the LAN.
+
+**Getting the key.** The QR code's address (`phoneUrl` in `hello`) is the phone's address
+with `?key=<key>`. A `GET` of any page path with the right key sets the cookie
+(`HttpOnly`, `SameSite=Strict`, `Path=/`, 400 days) and answers 302 to the same address
+without the key, so a bookmark never carries it. A wrong key, or a key on `/ws` or
+`/api/*`, is not exchanged: those answer 403. A refused page request gets a short page
+asking for the QR code to be scanned. `forgetPhones` replaces the key.
 
 Any number of clients may connect, and they are independent. The only
 server-side state a connection has is what it asked for with `subscribe`, which
@@ -163,7 +179,12 @@ field and a new URL: an older page ignores the field and never asks for the URL,
 the version stays 2.
 
 `hello` then gained `phoneUrl`, for the page's QR code: an addition, which an older page
-ignores. After that the scene's last settings came onto the page: `audio` and
+ignores. The gate came after that, with `phone` and `forgetPhones` beside it. **The
+version stays 2, and that is the rule applied rather than bent**: a bump is for a change an
+existing client could misread, and a client that predates the gate is not misled by it,
+it is refused (403, before any frame) and so has nothing to misread. `phone` is a new
+type an older page ignores, `forgetPhones` is a new message an older page never sends, and
+the key rides in a query on `phoneUrl`, which a page only ever shows as a QR code. After that the scene's last settings came onto the page: `audio` and
 `setSensitivity` are new types. `stage` gained `hueSpeed` and
 `setStageSettings` requires it, the way `trailMs` arrived, so a page built before it has
 its look refused as `invalid_data` rather than quietly applied without a speed it never
@@ -219,14 +240,32 @@ Sent once, immediately after the socket opens, before anything else.
 | `stateHz` | int | Nominal `state` rate, so the client can size its own smoothing |
 | `spectrumHz` | int | Nominal `spectrum` rate for a subscriber |
 | `devicesHz` | int | Nominal `devices` rate for a subscriber |
-| `phoneUrl` | string or **null** | Where a phone on this network opens the page, for the page's QR code. Null when nothing but this PC can reach it: a loopback bind, or no usable network adapter. Absent from an older Flux |
+| `phoneUrl` | string or **null** | Where a phone on this network opens the page, for the page's QR code, **carrying the page key as `?key=`**. Null when nothing but this PC can reach it: a loopback bind, or no usable network adapter. Absent from an older Flux |
 
 `phoneUrl` is one address, not every one this PC has: an adapter with a default
 gateway, never a 169.254 address, Ethernet or Wi-Fi first, and the adapter pinned with
 `Link:InterfaceAddress` when it is one of those. With no such adapter it is null. Flux
 refreshes it when Windows reports a network change, so a page that connects after a
 laptop moved to another network gets the new address; a page already connected keeps
-the one it was greeted with until it reconnects.
+the one it was greeted with until it reconnects, except for a change of key, which
+`phone` delivers. The key is a credential for the room's lights: a page shows `phoneUrl`
+only as the QR code and prints the address without the query.
+
+### `phone`
+
+The address for the QR code, sent to every client when the key in it changes, which only
+`forgetPhones` does.
+
+```json
+{ "type": "phone", "data": { "phoneUrl": "http://192.168.1.163:5050/?key=3q2-7wX..." } }
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `phoneUrl` | string or **null** | As in `hello` |
+
+Sent after the connections of every device but this PC have been closed, so the clients
+that receive it are the ones that were allowed to stay.
 
 The three rates are nominal and are what a client should size its own decay and
 smoothing against. They are not promises: every feed drops frames for a client
@@ -1792,6 +1831,20 @@ seconds later, and a page reconnects to it as it would after any restart (see
 A host that cannot update itself ignores both messages, rather than answering with
 `unknown_type`. A page that is reconnecting may not yet know whether the host has an
 updater, and the messages are well formed either way.
+
+### `forgetPhones`
+
+```json
+{ "type": "forgetPhones", "data": { } }
+```
+
+Replaces the page key, so every device that holds the old one is refused from now on,
+closes every connection that did not come from this PC, and sends `phone` with the new
+address to the rest. `data` is empty and is ignored. A phone has to scan the code again.
+
+The old key stays valid if the new one cannot be stored, and the client is answered
+`rejected`: a key that existed only in memory would come back as the old one at the next
+launch, which is a forget that quietly undid itself.
 
 ## Backpressure
 
