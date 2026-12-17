@@ -275,7 +275,7 @@ from `src/Flux.Web.Frontend`:
 ```
 npm run check
 npm test
-npm run lint    # warnings only, not a CI gate yet
+npm run lint    # warnings only; CI reports them but does not fail on them
 ```
 
 ### Layout

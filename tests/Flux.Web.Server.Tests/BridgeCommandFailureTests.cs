@@ -1,5 +1,6 @@
 using Flux.Beat;
 using Flux.Hue;
+using Flux.TestSupport;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -33,7 +34,7 @@ public sealed class BridgeCommandFailureTests {
     using JsonDocument error = JsonDocument.Parse(await socket.NextAsync());
     Assert.Equal("error", error.RootElement.GetProperty("type").GetString());
     Assert.Equal("rejected", error.RootElement.GetProperty("data").GetProperty("code").GetString());
-    Assert.Contains(log.Entries, entry => entry.Level == LogLevel.Error && entry.Exception is IOException);
+    Assert.Contains(log.Entries, entry => entry.Level == LogLevel.Error && entry.Error is IOException);
     Assert.Null(service.Connection.SelectedAreaId);
 
     socket.ClientClose();

@@ -46,7 +46,7 @@ internal readonly record struct RekordboxAttachResult(RekordboxAttachState State
 /// plausible value in the wrong place, so the version has to come from somewhere the
 /// chains are not.
 /// </summary>
-internal sealed class RekordboxProcess: IScannableMemory, IDisposable {
+internal sealed class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
   private const string ProcessName = "rekordbox";
 
   private const uint VmRead = 0x0010;
@@ -70,7 +70,7 @@ internal sealed class RekordboxProcess: IScannableMemory, IDisposable {
     this.Version = version;
   }
 
-  internal int ProcessId { get; }
+  public int ProcessId { get; }
 
   /// <summary>Where <c>rekordbox.exe</c> is mapped. Every chain starts here.</summary>
   public long ModuleBase { get; }
@@ -78,13 +78,13 @@ internal sealed class RekordboxProcess: IScannableMemory, IDisposable {
   internal string ExecutablePath { get; }
 
   /// <summary>The file version of the executable, <c>7.2.19.0</c> and the like.</summary>
-  internal Version Version { get; }
+  public Version Version { get; }
 
   /// <summary>
   /// Whether the process is still running. Reads from one that has exited only fail,
   /// so this is what tells "rekordbox quit" apart from "this chain broke".
   /// </summary>
-  internal bool HasExited => !GetExitCodeProcess(this.handle, out uint code) || code != StillActive;
+  public bool HasExited => !GetExitCodeProcess(this.handle, out uint code) || code != StillActive;
 
   /// <summary>
   /// Opens the first <c>rekordbox.exe</c> in this session that can be read. When none

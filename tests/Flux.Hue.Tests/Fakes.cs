@@ -1,4 +1,4 @@
-﻿namespace Flux.Hue.Tests;
+namespace Flux.Hue.Tests;
 
 /// <summary>
 /// A bridge that does whatever a test needs, including the two things a real one

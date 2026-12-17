@@ -321,7 +321,7 @@ static int MasterOnly(RekordboxProcess rekordbox, MemorySweep sweep, RekordboxCh
   DeckChain anlz = Kept(current.AnlzPath!);
 
   Console.WriteLine("\n== Decks ==");
-Prompt.Why("Reads every deck through the chains so far, to see which decks have a track loaded.");
+  Prompt.Why("Reads every deck through the chains so far, to see which decks have a track loaded.");
   int decks = CountDecks(sweep, bpm, anlz);
   if(decks < 2) {
     return Fail("Fewer than two decks read a loaded track through the entry.");

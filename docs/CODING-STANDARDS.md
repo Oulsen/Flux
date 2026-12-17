@@ -239,8 +239,8 @@ cast turns that into `undefined` deep in a component.*
 
 **W5. Lint and tests.**
 - `npm run lint` (ESLint: `recommended`, typescript-eslint `recommendedTypeChecked`,
-  eslint-plugin-svelte `recommended`, and the size rules of C3) reports warnings. CI does not run
-  it yet.
+  eslint-plugin-svelte `recommended`, and the size rules of C3) reports warnings. CI runs it as a
+  report that does not fail the build, until the count reaches zero.
 - `npm run check` and `npm test` must pass.
 - Each new `lib` module gets a `*.test.ts` beside it.
 
@@ -356,7 +356,7 @@ Claude and other agents follow everything above, and these points in particular:
 | `CodeMetricsConfig.txt` | CA1502's limit: cyclomatic complexity 15 | build |
 | `tsconfig.json` | `strict`, `exactOptionalPropertyTypes`, unused locals and parameters | `npm run check` |
 | `eslint.config.js` | Recommended plus type-checked rules, the Svelte rules, and the C3 size rules, all as warnings | `npm run lint` |
-| CI (`.github/workflows/ci.yml`) | `npm run check`, `npm test`, the frontend build, `dotnet restore --locked-mode`, `dotnet build -warnaserror`, every test project | on every PR |
+| CI (`.github/workflows/ci.yml`) | `npm run check`, `npm test`, `npm run lint` (report only), the frontend build, `dotnet restore --locked-mode`, `dotnet format whitespace --verify-no-changes`, `dotnet build -warnaserror`, every test project | on every PR |
 
 **Adopting a rule.** A new analyzer rule enters `.editorconfig` at `suggestion`, so it shows in the
 IDE and as info in a build, never as a CI failure. The PR that brings its count to zero raises it

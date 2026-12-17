@@ -50,6 +50,14 @@ jobs:
         working-directory: src/Flux.Web.Frontend
         run: npm test
 
+      # Reports only, for now: the lint still has warnings, and a step that fails
+      # on every pull request would be one nobody reads. It becomes a gate when
+      # the count reaches zero.
+      - name: Lint frontend
+        working-directory: src/Flux.Web.Frontend
+        run: npm run lint
+        continue-on-error: true
+
       - name: Build frontend
         working-directory: src/Flux.Web.Frontend
         run: npm run build
@@ -70,6 +78,13 @@ jobs:
       # is enforced rather than merely intended.
       - name: Restore
         run: dotnet restore --locked-mode
+
+      # Layout and encoding are what .editorconfig says they are: a stray BOM or a
+      # wrong line ending turns into a whole-file diff in somebody else's pull
+      # request, and nothing else would catch it before then. Only whitespace is
+      # verified here; the style rules are enforced by the build below.
+      - name: Verify formatting
+        run: dotnet format whitespace --verify-no-changes --no-restore
 
       - name: Build
         run: dotnet build --no-restore -warnaserror

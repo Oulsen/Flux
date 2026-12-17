@@ -1,4 +1,4 @@
-﻿using Flux.Beat;
+using Flux.Beat;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Diagnostics;

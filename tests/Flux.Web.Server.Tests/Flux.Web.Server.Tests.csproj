@@ -20,6 +20,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- Linked for the reason the Audio tests link the fake clock. -->
+  <ItemGroup>
+    <Compile Include="..\Flux.Beat.Tests\RecordingLogger.cs" Link="RecordingLogger.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Flux.Web.Server\Flux.Web.Server.csproj" />
   </ItemGroup>

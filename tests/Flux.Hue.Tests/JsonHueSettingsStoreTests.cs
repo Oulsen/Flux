@@ -1,3 +1,5 @@
+using Flux.TestSupport;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -124,7 +126,105 @@ public sealed class JsonHueSettingsStoreTests: IDisposable {
     Assert.True(Store().Load().Light?.FollowPhrases);
   }
 
-  private JsonHueSettingsStore Store() {
-    return new JsonHueSettingsStore(_directory, NullLogger<JsonHueSettingsStore>.Instance);
+  [Fact]
+  public void AMissingFileLoadsAsNothingChosenAndSaysNothing() {
+    RecordingLogger<JsonHueSettingsStore> log = new RecordingLogger<JsonHueSettingsStore>();
+
+    Assert.Equal(HueSettings.Empty, Store(log).Load());
+    Assert.Empty(log.Entries);
+  }
+
+  [Fact]
+  public void EverythingTheRecordHoldsComesBackFromANewStore() {
+    HueSettings settings = new HueSettings(
+      Area,
+      LatencyOffsetMs: -80,
+      LastBridgeAddress: "192.168.1.40",
+      Light: new LightSettings(LightPalette.Neon, ColorChangeBars: 8, PulseMs: 300, Brightness: 70, PulseDepth: 40, ColorCount: 2, ColorLayout: LightColorLayout.Alternating, Strobe: true, StrobeCycle: 30, FollowPhrases: false));
+
+    Store().Save(settings);
+
+    Assert.Equal(settings, Store().Load());
+  }
+
+  [Fact]
+  public void SavingCreatesTheFolderItLivesIn() {
+    Assert.False(Directory.Exists(_directory));
+
+    Store().Save(new HueSettings(Area));
+
+    Assert.True(File.Exists(Path.Combine(_directory, "hue-settings.json")));
+  }
+
+  [Fact]
+  public void AFileInTheShapeTheCurrentBuildWritesLoads() {
+    Directory.CreateDirectory(_directory);
+    File.WriteAllText(
+      Path.Combine(_directory, "hue-settings.json"),
+      """
+      {
+        "EntertainmentAreaId": "11111111-1111-1111-1111-111111111111",
+        "LatencyOffsetMs": 120,
+        "LastBridgeAddress": "10.0.0.7",
+        "Light": { "Palette": "Sunset", "ColorChangeBars": 4, "PulseMs": 240, "Brightness": 100, "PulseDepth": 85, "ColorCount": 3, "ColorLayout": "Random", "Strobe": false, "StrobeCycle": 50, "FollowPhrases": true }
+      }
+      """);
+
+    HueSettings loaded = Store().Load();
+
+    Assert.Equal(Area, loaded.EntertainmentAreaId);
+    Assert.Equal(120, loaded.LatencyOffsetMs);
+    Assert.Equal("10.0.0.7", loaded.LastBridgeAddress);
+    Assert.Equal(new LightSettings(LightPalette.Sunset, 4, 240, ColorCount: 3, ColorLayout: LightColorLayout.Random), loaded.Light);
+  }
+
+  [Fact]
+  public void AFileThatIsNotJsonLoadsAsNothingChosenAndIsReportedAsAWarning() {
+    RecordingLogger<JsonHueSettingsStore> log = new RecordingLogger<JsonHueSettingsStore>();
+    Directory.CreateDirectory(_directory);
+    File.WriteAllText(Path.Combine(_directory, "hue-settings.json"), "{ this is not json");
+
+    Assert.Equal(HueSettings.Empty, Store(log).Load());
+
+    LogEntry entry = Assert.Single(log.Entries);
+    Assert.Equal(LogLevel.Warning, entry.Level);
+    Assert.IsAssignableFrom<System.Text.Json.JsonException>(entry.Error);
+  }
+
+  [Fact]
+  public void AFileHoldingJsonNullLoadsAsNothingChosen() {
+    Directory.CreateDirectory(_directory);
+    File.WriteAllText(Path.Combine(_directory, "hue-settings.json"), "null");
+
+    Assert.Equal(HueSettings.Empty, Store().Load());
+  }
+
+  [Fact]
+  public void AFileSomebodyElseHoldsOpenLoadsAsNothingChosenAndIsReportedAsAWarning() {
+    RecordingLogger<JsonHueSettingsStore> log = new RecordingLogger<JsonHueSettingsStore>();
+    Store().Save(new HueSettings(Area));
+    using FileStream held = new FileStream(Path.Combine(_directory, "hue-settings.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+    Assert.Equal(HueSettings.Empty, Store(log).Load());
+
+    LogEntry entry = Assert.Single(log.Entries);
+    Assert.Equal(LogLevel.Warning, entry.Level);
+    Assert.IsAssignableFrom<IOException>(entry.Error);
+  }
+
+  /// <summary>
+  /// The difference from the audio, beat and stage stores, which swallow the same failure.
+  /// This one is saved from a deliberate act of setup, so the caller is told.
+  /// </summary>
+  [Fact]
+  public void AWriteThatFailsThrowsToTheCaller() {
+    Store().Save(new HueSettings(Area));
+    using FileStream held = new FileStream(Path.Combine(_directory, "hue-settings.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+    Assert.Throws<IOException>(() => Store().Save(new HueSettings(null)));
+  }
+
+  private JsonHueSettingsStore Store(ILogger<JsonHueSettingsStore>? log = null) {
+    return new JsonHueSettingsStore(_directory, log ?? NullLogger<JsonHueSettingsStore>.Instance);
   }
 }
