@@ -16,7 +16,7 @@ public sealed class AudioMessagesTests {
   public async Task APageIsToldTheSensitivityAsItConnects() {
     Rig rig = new Rig(sensitivity: 70);
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
 
     JsonElement audio = await rig.AudioFrameAsync(socket);
     Assert.Equal(70, audio.GetProperty("sensitivity").GetInt32());
@@ -29,7 +29,7 @@ public sealed class AudioMessagesTests {
   public async Task ASensitivityIsSetAndAnnouncedToEveryPage() {
     Rig rig = new Rig(sensitivity: 50);
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.AudioFrameAsync(socket);
 
     socket.Client("""{"type":"setSensitivity","data":{"sensitivity":80}}""");
@@ -51,7 +51,7 @@ public sealed class AudioMessagesTests {
   public async Task ASensitivityOutsideItsRangeOrShapeIsRefused(string data, string code) {
     Rig rig = new Rig(sensitivity: 50);
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.AudioFrameAsync(socket);
 
     socket.Client($$"""{"type":"setSensitivity","data":{{data}}}""");

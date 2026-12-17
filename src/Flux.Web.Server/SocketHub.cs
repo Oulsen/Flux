@@ -236,12 +236,13 @@ public sealed class SocketHub {
   /// </summary>
   /// <param name="socket">The accepted socket.</param>
   /// <param name="stoppingToken">Ends the connection when the host stops.</param>
-  /// <param name="loopback">Whether the connection comes from this PC, which "forget phones" leaves connected.</param>
-  public async Task ServeAsync(WebSocket socket, CancellationToken stoppingToken, bool loopback = true) {
+  /// <param name="thisPc">Whether the connection comes from this PC, which "forget phones" leaves connected.</param>
+  /// <param name="keyGeneration">The page key's generation the connection was let in under: an older one is dropped at once.</param>
+  public async Task ServeAsync(WebSocket socket, CancellationToken stoppingToken, bool thisPc, int keyGeneration = 0) {
     ArgumentNullException.ThrowIfNull(socket);
 
     Guid id = Guid.NewGuid();
-    Client client = new Client(this.options.ClientQueueCapacity, loopback);
+    Client client = new Client(this.options.ClientQueueCapacity, thisPc);
     using CancellationTokenSource connection = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
     client.Attach(connection);
 
@@ -277,6 +278,12 @@ public sealed class SocketHub {
 
     this.clients[id] = client;
     this.log.LogInformation("Web client connected. {Count} now watching.", this.clients.Count);
+
+    // A key replaced while this connection was still being let in has already walked past
+    // the clients it closed, so the check has to be made again now that it is on the list.
+    if(!thisPc && this.pageKey is not null && keyGeneration < this.pageKey.Generation) {
+      client.Disconnect();
+    }
 
     try {
       Task sending = SendAsync(socket, client, connection.Token);
@@ -985,14 +992,22 @@ public sealed class SocketHub {
 
     int closed = 0;
     foreach(Client other in this.clients.Values) {
-      if(!other.IsLoopback) {
+      if(!other.IsThisPc) {
         other.Disconnect();
         closed++;
       }
     }
 
     this.log.LogInformation("A web client replaced the page key. {Count} other devices were disconnected.", closed);
-    this.Broadcast(Frames.Phone(this.PhoneUrl()));
+
+    // Only to this PC's pages: the phones just disconnected are still on the list, and
+    // the new key is not for them.
+    ReadOnlyMemory<byte> frame = Frames.Phone(this.PhoneUrl());
+    foreach(Client other in this.clients.Values) {
+      if(other.IsThisPc) {
+        other.Enqueue(frame);
+      }
+    }
   }
 
   /// <summary>
@@ -1073,8 +1088,8 @@ public sealed class SocketHub {
     /// <summary>Set once the connection's token exists, which is after the queues.</summary>
     private CancellationTokenSource? connection;
 
-    public Client(int capacity, bool loopback) {
-      this.IsLoopback = loopback;
+    public Client(int capacity, bool thisPc) {
+      this.IsThisPc = thisPc;
 
       this.outbound = Channel.CreateBounded<ReadOnlyMemory<byte>>(
         new BoundedChannelOptions(capacity) {
@@ -1103,7 +1118,7 @@ public sealed class SocketHub {
     public volatile bool WantsDeviceLevels;
 
     /// <summary>Whether this connection came from the PC Flux runs on.</summary>
-    public bool IsLoopback { get; }
+    public bool IsThisPc { get; }
 
     public void Attach(CancellationTokenSource connection) {
       this.connection = connection;

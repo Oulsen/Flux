@@ -22,14 +22,15 @@ namespace Flux.Web.Server;
 /// dev server. The socket is not covered by the same-origin policy, so any page the DJ has
 /// open can ask for it.</item>
 /// <item>A request from another device must carry the page key (<see cref="PageKey"/>), as a
-/// cookie. A request from this PC itself, by its loopback address, does not: a person at the
-/// machine already controls it, and the desktop window has no QR code to scan. This is also
-/// what refuses a native client on the LAN that sends no <c>Origin</c> at all.</item>
+/// cookie. A request from this PC itself, by a loopback address or the one it arrived at,
+/// does not: a person at the machine already controls it, and the desktop window has no QR
+/// code to scan. This is also what refuses a native client on the LAN that sends no
+/// <c>Origin</c> at all.</item>
 /// </list>
 /// </summary>
 internal sealed class RequestGate {
-  /// <summary>The cookie a phone keeps its key in.</summary>
-  public const string CookieName = "flux-key";
+  /// <summary>Where the gate leaves the key generation a request was let in under, for the socket to check.</summary>
+  public const string GenerationItem = "flux-key-generation";
 
   /// <summary>The query parameter the QR code's address carries the key in.</summary>
   public const string QueryName = "key";
@@ -40,6 +41,7 @@ internal sealed class RequestGate {
 
   private readonly WebOptions web;
   private readonly PageKey key;
+  private readonly string cookieName;
   private readonly Func<IReadOnlySet<string>> localAddresses;
   private readonly ILogger<RequestGate> log;
   private readonly ConcurrentDictionary<string, byte> reported = new(StringComparer.Ordinal);
@@ -56,27 +58,41 @@ internal sealed class RequestGate {
 
     this.web = web.Value;
     this.key = key;
+    this.cookieName = $"flux-key-{this.web.Port}";
     this.localAddresses = localAddresses;
     this.log = log;
   }
 
+  /// <summary>
+  /// The cookie a phone keeps its key in. Per port because cookies are scoped by host and
+  /// not by port, so the installed Flux and a build run from source on this PC would
+  /// otherwise overwrite each other's key.
+  /// </summary>
+  public string CookieName => this.cookieName;
+
   public async Task InvokeAsync(HttpContext context, RequestDelegate next) {
     HttpRequest request = context.Request;
 
-    if(!this.IsAllowedHost(request.Host)) {
+    IPAddress? arrivedAt = context.Connection.LocalIpAddress;
+
+    if(!this.IsAllowedHost(request.Host, arrivedAt)) {
       this.Refuse("host", request.Host.ToString(), context);
       context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest;
       return;
     }
 
     string? origin = request.Headers.Origin;
-    if(!string.IsNullOrEmpty(origin) && !this.IsAllowedOrigin(origin)) {
+    if(!string.IsNullOrEmpty(origin) && !this.IsAllowedOrigin(origin, arrivedAt)) {
       this.Refuse("origin", origin, context);
       context.Response.StatusCode = StatusCodes.Status403Forbidden;
       return;
     }
 
-    if(IsLoopback(context.Connection.RemoteIpAddress) || this.key.Matches(request.Cookies[CookieName])) {
+    // Read before the key is compared: a key replaced in between then leaves this request
+    // with the older number, which the socket reads as one to drop.
+    context.Items[GenerationItem] = this.key.Generation;
+
+    if(IsThisPc(context.Connection) || this.key.Matches(request.Cookies[this.cookieName])) {
       await next(context).ConfigureAwait(false);
       return;
     }
@@ -84,7 +100,7 @@ internal sealed class RequestGate {
     bool isPage = !request.Path.StartsWithSegments("/ws") && !request.Path.StartsWithSegments("/api");
 
     if(isPage && HttpMethods.IsGet(request.Method) && this.key.Matches(request.Query[QueryName])) {
-      GrantAndRedirect(context);
+      this.GrantAndRedirect(context);
       return;
     }
 
@@ -99,10 +115,11 @@ internal sealed class RequestGate {
 
   /// <summary>
   /// Whether a request may name this PC by this host and port: loopback, this machine's
-  /// own addresses and name, on Flux's port. The Vite dev server's port is accepted for
-  /// loopback names only, because its proxy passes the page's own Host on.
+  /// own addresses and name, or the address the request arrived at, on Flux's port. The
+  /// Vite dev server's port is accepted for loopback names only, because its proxy passes
+  /// the page's own Host on.
   /// </summary>
-  internal bool IsAllowedHost(HostString host) {
+  internal bool IsAllowedHost(HostString host, IPAddress? arrivedAt = null) {
     string name = Bare(host.Host);
     int port = host.Port ?? 80;
 
@@ -114,25 +131,31 @@ internal sealed class RequestGate {
       return port == this.web.Port || port == this.web.DevServerPort;
     }
 
-    return port == this.web.Port && this.IsOwnName(name);
+    return port == this.web.Port && this.IsOwnName(name, arrivedAt);
   }
 
   /// <summary>Whether a page that sent this <c>Origin</c> is one Flux serves.</summary>
-  internal bool IsAllowedOrigin(string origin) {
+  internal bool IsAllowedOrigin(string origin, IPAddress? arrivedAt = null) {
     if(!Uri.TryCreate(origin, UriKind.Absolute, out Uri? parsed) || parsed.Scheme != Uri.UriSchemeHttp) {
       return false;
     }
 
-    return this.IsAllowedHost(new HostString(parsed.Host, parsed.Port));
+    return this.IsAllowedHost(new HostString(parsed.Host, parsed.Port), arrivedAt);
   }
 
-  /// <summary>Whether a connection comes from this PC itself, as either spelling of its loopback.</summary>
-  internal static bool IsLoopback(IPAddress? address) {
-    if(address is null) {
-      return false;
-    }
+  /// <summary>
+  /// Whether a connection comes from this PC itself: from a loopback address, or from the
+  /// very address it arrived at. The second is the desktop window of a Flux bound to one
+  /// LAN address, which opens that address and so never shows up as loopback.
+  /// </summary>
+  internal static bool IsThisPc(ConnectionInfo connection) {
+    IPAddress? remote = Plain(connection.RemoteIpAddress);
 
-    return IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+    return remote is not null && (IPAddress.IsLoopback(remote) || remote.Equals(Plain(connection.LocalIpAddress)));
+  }
+
+  private static IPAddress? Plain(IPAddress? address) {
+    return address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address;
   }
 
   private static bool IsLoopbackName(string name) {
@@ -145,8 +168,11 @@ internal sealed class RequestGate {
     return host.Trim('[', ']');
   }
 
-  private bool IsOwnName(string name) {
-    return this.localAddresses().Contains(name)
+  private bool IsOwnName(string name, IPAddress? arrivedAt) {
+    // The address the connection arrived at is this PC's by construction, whatever the
+    // adapter list says at the moment: a name pointed here by somebody else is never it.
+    return (Plain(arrivedAt) is { } own && string.Equals(name, own.ToString(), StringComparison.Ordinal))
+      || this.localAddresses().Contains(name)
       || string.Equals(name, this.web.BindAddress, StringComparison.Ordinal)
       || string.Equals(name, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
       || string.Equals(name, Environment.MachineName + ".local", StringComparison.OrdinalIgnoreCase);
@@ -156,15 +182,19 @@ internal sealed class RequestGate {
   /// Turns a correct <c>?key=</c> into the cookie and takes it out of the address, so a
   /// bookmark, the history and a screenshot of the address bar never carry the key.
   /// </summary>
-  private static void GrantAndRedirect(HttpContext context) {
+  private void GrantAndRedirect(HttpContext context) {
     HttpRequest request = context.Request;
 
+    // Lax rather than Strict: a QR app opens the address from another site, and Strict
+    // cookies are withheld along that whole redirect chain, so the 302 here would land
+    // on the 403 page. Lax is safe because nothing changes over a GET: every change goes
+    // over the socket, which the Origin check guards.
     context.Response.Cookies.Append(
-      CookieName,
+      this.cookieName,
       request.Query[QueryName].ToString(),
       new CookieOptions {
         HttpOnly = true,
-        SameSite = SameSiteMode.Strict,
+        SameSite = SameSiteMode.Lax,
         Path = "/",
         MaxAge = CookieLifetime,
         IsEssential = true,

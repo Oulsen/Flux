@@ -30,7 +30,7 @@ public sealed class HueMessagesTests {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
 
     using JsonDocument hello = JsonDocument.Parse(await socket.NextAsync());
     Assert.Equal("hello", hello.RootElement.GetProperty("type").GetString());
@@ -47,7 +47,7 @@ public sealed class HueMessagesTests {
   public async Task ALatencyOffsetIsAcceptedAndAnnouncedToEveryPage() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"setLatencyOffset","data":{"offsetMs":120}}""");
@@ -70,7 +70,7 @@ public sealed class HueMessagesTests {
   public async Task ALatencyOffsetAimedAtADifferentBeatIsRefused() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"setLatencyOffset","data":{"offsetMs":900}}""");
@@ -93,7 +93,7 @@ public sealed class HueMessagesTests {
   public async Task AFractionalLatencyOffsetIsABugRatherThanARefusal() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"setLatencyOffset","data":{"offsetMs":12.5}}""");
@@ -109,7 +109,7 @@ public sealed class HueMessagesTests {
   public async Task LightSettingsAreAcceptedAndAnnouncedToEveryPage() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"setLightSettings","data":{"palette":"neon","colorChangeBars":8,"pulseMs":300,"brightness":60,"pulseDepth":40,"colorCount":2,"colorLayout":"alternating","strobe":true,"strobeCycle":25,"followPhrases":false}}""");
@@ -142,7 +142,7 @@ public sealed class HueMessagesTests {
   public async Task APaletteThatNamesNothingIsRefusedWithTheNameQuotedBack() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"setLightSettings","data":{"palette":"beige","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}}""");
@@ -174,7 +174,7 @@ public sealed class HueMessagesTests {
   public async Task ASettingOutsideItsRangeIsRefusedRatherThanClamped(int bars, int pulseMs, int brightness, int depth, int colors, int strobeCycle) {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     // The palette last so that no interpolation is followed by a run of closing braces,
@@ -214,7 +214,7 @@ public sealed class HueMessagesTests {
   public async Task AnIncompleteStatementOfTheLookIsABugRatherThanARefusal(string data) {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client($$"""{"type":"setLightSettings","data":{{data}}}""");
@@ -256,7 +256,7 @@ public sealed class HueMessagesTests {
   public async Task AnAreaIdThatIsNotAUuidIsABugRatherThanARace() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"selectArea","data":{"areaId":"the-booth"}}""");
@@ -272,7 +272,7 @@ public sealed class HueMessagesTests {
   public async Task PairingWithoutABridgeIdIsRefusedBeforeAnythingIsAttempted() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"pairBridge","data":{}}""");
@@ -294,7 +294,7 @@ public sealed class HueMessagesTests {
   public async Task ForgettingABridgeIsNeverRefusedEvenWithNothingToForget() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"forgetBridge","data":{}}""");
@@ -318,7 +318,7 @@ public sealed class HueMessagesTests {
   public async Task AStrobePressHoldsUntilItIsReleased() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"strobe","data":{"held":true}}""");
@@ -352,7 +352,7 @@ public sealed class HueMessagesTests {
   public async Task AConnectionEndingMidPressReleasesTheStrobe() {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client("""{"type":"strobe","data":{"held":true}}""");
@@ -376,7 +376,7 @@ public sealed class HueMessagesTests {
   public async Task AStrobeWithoutABooleanIsABugRatherThanARefusal(string data) {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
     socket.Client($$"""{"type":"strobe","data":{{data}}}""");

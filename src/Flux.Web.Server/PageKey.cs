@@ -26,6 +26,7 @@ public sealed class PageKey {
   private readonly ILogger<PageKey> log;
   private readonly object gate = new();
   private string? current;
+  private int generation;
 
   public PageKey(string directory, ILogger<PageKey> log) {
     ArgumentException.ThrowIfNullOrWhiteSpace(directory);
@@ -45,6 +46,12 @@ public sealed class PageKey {
       }
     }
   }
+
+  /// <summary>
+  /// Counts the keys that have been replaced. A connection that was let in under an older
+  /// number held a key that has since been forgotten, however late it finished arriving.
+  /// </summary>
+  public int Generation => Volatile.Read(ref this.generation);
 
   /// <summary>Whether a presented value is the key, compared without stopping at the first difference.</summary>
   public bool Matches(string? candidate) {
@@ -68,6 +75,7 @@ public sealed class PageKey {
       string fresh = NewKey();
       this.Store(fresh);
       this.current = fresh;
+      Interlocked.Increment(ref this.generation);
       return fresh;
     }
   }

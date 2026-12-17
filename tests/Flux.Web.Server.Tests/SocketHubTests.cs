@@ -18,7 +18,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
 
     using JsonDocument hello = JsonDocument.Parse(await socket.NextAsync());
     Assert.Equal("hello", hello.RootElement.GetProperty("type").GetString());
@@ -37,7 +37,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client("""{"type":"ping","data":{"t":1755950400123}}""");
@@ -100,7 +100,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client(new string('x', Frames.MaxInboundBytes + 1));
@@ -122,7 +122,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client(message);
@@ -144,7 +144,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket { MaxChunk = 5 };
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client("""{"type":"ping","data":{"t":42}}""");
@@ -162,7 +162,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.ClientBinary(1, 2, 3);
@@ -177,8 +177,8 @@ public sealed class SocketHubTests {
     FakeWebSocket second = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task servingFirst = hub.ServeAsync(first, CancellationToken.None);
-    Task servingSecond = hub.ServeAsync(second, CancellationToken.None);
+    Task servingFirst = hub.ServeAsync(first, CancellationToken.None, thisPc: true);
+    Task servingSecond = hub.ServeAsync(second, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(first);
     await SkipOpeningAsync(second);
 
@@ -206,7 +206,7 @@ public sealed class SocketHubTests {
 
     Assert.False(hub.HasClients);
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
     Assert.True(hub.HasClients);
 
@@ -221,7 +221,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     Assert.False(hub.HasSpectrumSubscribers);
@@ -263,8 +263,8 @@ public sealed class SocketHubTests {
     FakeWebSocket listening = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task servingWatcher = hub.ServeAsync(watching, CancellationToken.None);
-    Task servingListener = hub.ServeAsync(listening, CancellationToken.None);
+    Task servingWatcher = hub.ServeAsync(watching, CancellationToken.None, thisPc: true);
+    Task servingListener = hub.ServeAsync(listening, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(watching);
     await SkipOpeningAsync(listening);
 
@@ -301,7 +301,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
     await SettleAsync(socket, """{"type":"subscribe","data":{"spectrum":true,"deviceLevels":false}}""");
 
@@ -329,7 +329,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
     await SettleAsync(socket, """{"type":"subscribe","data":{"spectrum":true,"deviceLevels":false}}""");
 
@@ -361,7 +361,7 @@ public sealed class SocketHubTests {
     Rig rig = NewRig();
     _ = new SilentSource("audio", rig.Sources);
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     await SettleAsync(socket, """{"type":"selectSource","data":{"source":"audio"}}""");
@@ -403,7 +403,7 @@ public sealed class SocketHubTests {
     FakeAudioDevices audio = new FakeAudioDevices().Seeing("{0.0.1}", "Microfoon (2- DDJ-FLX10)");
     SocketHub hub = NewHub(audio);
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     // No acknowledgement on success, by design: the next devices frame carries the
@@ -428,7 +428,7 @@ public sealed class SocketHubTests {
     FakeAudioDevices audio = new FakeAudioDevices().Seeing("{0.0.1}", "Microfoon (2- DDJ-FLX10)");
     SocketHub hub = NewHub(audio);
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client("""{"type":"selectAudioDevice","data":{"deviceId":"{0.0.9}"}}""");
@@ -460,7 +460,7 @@ public sealed class SocketHubTests {
 
     SocketHub hub = NewHub(audio);
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client("""{"type":"subscribe","data":{"spectrum":false,"deviceLevels":true}}""");
@@ -486,7 +486,7 @@ public sealed class SocketHubTests {
     FakeAudioDevices audio = new FakeAudioDevices().Seeing("{0.0.1}", "Microfoon (2- DDJ-FLX10)");
     SocketHub hub = NewHub(audio);
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     // The pong is the proof: it was queued after the subscribe was handled, so
@@ -502,7 +502,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     Rig rig = NewRig();
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     await SettleAsync(socket, """{"type":"tap","data":{}}""");
@@ -525,7 +525,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     Rig rig = NewRig();
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     // A typed tempo puts a timeline on the grid and deliberately leaves the bar alone,
@@ -553,7 +553,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     Rig rig = NewRig();
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     await SettleAsync(socket, """{"type":"setBpm","data":{"bpm":120.0}}""");
@@ -590,7 +590,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     Rig rig = NewRig();
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     await SettleAsync(socket, """{"type":"setBpm","data":{"bpm":128.5}}""");
@@ -640,7 +640,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub();
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client(message);
@@ -724,7 +724,7 @@ public sealed class SocketHubTests {
     FakeUpdates updates = new FakeUpdates(new UpdateState(UpdateStatus.Ready, "0.7.0"));
     Rig rig = NewRig(updates: updates);
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     using JsonDocument update = JsonDocument.Parse(await socket.NextAsync());
@@ -747,7 +747,7 @@ public sealed class SocketHubTests {
     FakeWebSocket socket = new FakeWebSocket();
     Rig rig = NewRig();
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     await SettleAsync(socket, """{"type":"checkUpdate","data":{}}""");
@@ -763,7 +763,7 @@ public sealed class SocketHubTests {
     FakeUpdates updates = new FakeUpdates(new UpdateState(UpdateStatus.Current, null));
     Rig rig = NewRig(updates: updates);
 
-    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
     await socket.NextAsync();
 

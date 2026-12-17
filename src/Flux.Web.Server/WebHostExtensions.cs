@@ -198,7 +198,8 @@ public static class WebHostExtensions {
         context.RequestAborted,
         lifetime.ApplicationStopping);
 
-      await hub.ServeAsync(socket, closing.Token, RequestGate.IsLoopback(context.Connection.RemoteIpAddress))
+      int generation = context.Items[RequestGate.GenerationItem] as int? ?? 0;
+      await hub.ServeAsync(socket, closing.Token, RequestGate.IsThisPc(context.Connection), generation)
         .ConfigureAwait(false);
     });
 

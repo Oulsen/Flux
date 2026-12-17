@@ -18,10 +18,10 @@ document wins.
 | Frames | UTF-8 text, one JSON object per frame. Never batched, never fragmented by Flux |
 | Binary frames | Rejected: the server closes with status 1003 |
 | Inbound size limit | 4096 bytes per message; larger closes the connection with 1009 |
-| `Host` | Every request, page and API included, must name this PC: `localhost`, a loopback address, one of its own addresses or its machine name, on Flux's port. Anything else is refused with 421 |
+| `Host` | Every request, page and API included, must name this PC: `localhost`, a loopback address, one of its own addresses or its machine name, on Flux's port, or the address the request arrived at. Anything else is refused with 421 |
 | `Origin` | Rejected with 403 when present and not a page Flux serves: an origin that passes the `Host` rule, or a loopback origin on the Vite dev server's port (`Web:DevServerPort`, 5173) |
-| Page key | A device other than this PC must present the key as the `flux-key` cookie. Without it the page, the socket and the API answer 403 |
-| Loopback | A request from this PC's own loopback address needs no key. It still passes the `Host` and `Origin` rules |
+| Page key | A device other than this PC must present the key as the `flux-key-<port>` cookie. Without it the page, the socket and the API answer 403 |
+| This PC | A request from this PC itself, from a loopback address or from the very address it arrived at (the window of a Flux bound to one LAN address), needs no key. It still passes the `Host` and `Origin` rules |
 
 **The gate.** Behind it sit pairing a bridge, forgetting it, the strobe and restarting
 to update, and Flux listens on every adapter, so every request goes through three checks
@@ -39,10 +39,10 @@ in this order:
 
 **Getting the key.** The QR code's address (`phoneUrl` in `hello`) is the phone's address
 with `?key=<key>`. A `GET` of any page path with the right key sets the cookie
-(`HttpOnly`, `SameSite=Strict`, `Path=/`, 400 days) and answers 302 to the same address
+(`HttpOnly`, `SameSite=Lax`, `Path=/`, 400 days; named `flux-key-<port>` because cookies are shared across ports of one host, and the installed and the dev edition must not overwrite each other) and answers 302 to the same address
 without the key, so a bookmark never carries it. A wrong key, or a key on `/ws` or
 `/api/*`, is not exchanged: those answer 403. A refused page request gets a short page
-asking for the QR code to be scanned. `forgetPhones` replaces the key.
+asking for the QR code to be scanned. `Lax` rather than `Strict` because a QR app opens the address from another site, and `Strict` cookies are withheld along that redirect; nothing changes over a `GET`, and every change goes over the socket, which the `Origin` check guards. `forgetPhones` replaces the key.
 
 Any number of clients may connect, and they are independent. The only
 server-side state a connection has is what it asked for with `subscribe`, which
@@ -264,8 +264,8 @@ The address for the QR code, sent to every client when the key in it changes, wh
 |---|---|---|
 | `phoneUrl` | string or **null** | As in `hello` |
 
-Sent after the connections of every device but this PC have been closed, so the clients
-that receive it are the ones that were allowed to stay.
+Sent only to the connections from this PC: the new key is not for the devices that were
+just disconnected.
 
 The three rates are nominal and are what a client should size its own decay and
 smoothing against. They are not promises: every feed drops frames for a client
@@ -1840,7 +1840,8 @@ updater, and the messages are well formed either way.
 
 Replaces the page key, so every device that holds the old one is refused from now on,
 closes every connection that did not come from this PC, and sends `phone` with the new
-address to the rest. `data` is empty and is ignored. A phone has to scan the code again.
+address to the connections from this PC only. A connection that was let in under the old
+key but had not finished connecting is closed too. `data` is empty and is ignored. A phone has to scan the code again.
 
 The old key stays valid if the new one cannot be stored, and the client is answered
 `rejected`: a key that existed only in memory would come back as the old one at the next

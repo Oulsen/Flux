@@ -59,7 +59,7 @@ public sealed class PhoneAccessTests: IDisposable {
   [Fact]
   public async Task GreetsWithAPhoneAddressThatCarriesTheKey() {
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = this.hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = this.hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
 
     using JsonDocument hello = JsonDocument.Parse(await socket.NextAsync());
 
@@ -75,8 +75,8 @@ public sealed class PhoneAccessTests: IDisposable {
   public async Task ForgettingPhonesReplacesTheKeyAndDisconnectsEveryOtherDevice() {
     FakeWebSocket local = new FakeWebSocket();
     FakeWebSocket remote = new FakeWebSocket();
-    Task servingLocal = this.hub.ServeAsync(local, CancellationToken.None, loopback: true);
-    Task servingRemote = this.hub.ServeAsync(remote, CancellationToken.None, loopback: false);
+    Task servingLocal = this.hub.ServeAsync(local, CancellationToken.None, thisPc: true);
+    Task servingRemote = this.hub.ServeAsync(remote, CancellationToken.None, thisPc: false);
     string old = this.key.Current;
     await SkipOpeningAsync(local);
     await SkipOpeningAsync(remote);
@@ -101,10 +101,37 @@ public sealed class PhoneAccessTests: IDisposable {
     await servingLocal;
   }
 
+  /// <summary>
+  /// A connection that was let in under the old key but had not yet reached the list when
+  /// the key was replaced is not among the ones that were closed.
+  /// </summary>
+  [Fact]
+  public async Task DisconnectsAConnectionLetInUnderAKeyThatHasSinceBeenReplaced() {
+    int generation = this.key.Generation;
+    this.key.Rotate();
+
+    FakeWebSocket late = new FakeWebSocket();
+    Task serving = this.hub.ServeAsync(late, CancellationToken.None, thisPc: false, keyGeneration: generation);
+
+    await serving.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+  }
+
+  [Fact]
+  public async Task KeepsAConnectionLetInUnderTheCurrentKey() {
+    FakeWebSocket current = new FakeWebSocket();
+    Task serving = this.hub.ServeAsync(current, CancellationToken.None, thisPc: false, keyGeneration: this.key.Generation);
+    await SkipOpeningAsync(current);
+
+    Assert.False(serving.IsCompleted);
+
+    current.ClientClose();
+    await serving;
+  }
+
   [Fact]
   public async Task TheNewKeyIsStoredSoItSurvivesARestart() {
     FakeWebSocket local = new FakeWebSocket();
-    Task serving = this.hub.ServeAsync(local, CancellationToken.None);
+    Task serving = this.hub.ServeAsync(local, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(local);
 
     local.Client("""{"type":"forgetPhones","data":{}}""");

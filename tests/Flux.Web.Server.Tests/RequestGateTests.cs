@@ -111,6 +111,60 @@ public sealed class RequestGateTests: IDisposable {
     Assert.True((await this.SendAsync(path: "/api/track/x", remote: "::ffff:127.0.0.1")).Served);
   }
 
+  /// <summary>
+  /// The window of a Flux bound to one LAN address opens that address, so it arrives from
+  /// the address it is talking to rather than from loopback.
+  /// </summary>
+  [Fact]
+  public async Task NeedsNoKeyFromThisPcByItsOwnAddress() {
+    Outcome outcome = await this.SendAsync(host: "192.168.1.10:5050", remote: Lan, local: Lan);
+
+    Assert.True(outcome.Served);
+  }
+
+  [Fact]
+  public async Task NeedsNoKeyFromThisPcWhenTheAddressIsMappedToIpv6() {
+    Outcome outcome = await this.SendAsync(host: "192.168.1.10:5050", remote: "::ffff:192.168.1.10", local: Lan);
+
+    Assert.True(outcome.Served);
+  }
+
+  /// <summary>The address a request arrived at cannot be a name somebody else pointed here.</summary>
+  [Fact]
+  public async Task ServesAHostThatIsTheAddressTheRequestArrivedAtWhenTheAdapterListMissesIt() {
+    Outcome outcome = await this.SendAsync(host: "10.0.0.7:5050", remote: "10.0.0.9", local: "10.0.0.7", cookie: this.key.Current);
+
+    Assert.True(outcome.Served);
+  }
+
+  [Fact]
+  public async Task RefusesAHostThatIsNotTheAddressTheRequestArrivedAt() {
+    Outcome outcome = await this.SendAsync(host: "10.0.0.8:5050", remote: "10.0.0.9", local: "10.0.0.7", cookie: this.key.Current);
+
+    Assert.Equal(StatusCodes.Status421MisdirectedRequest, outcome.Status);
+  }
+
+  [Fact]
+  public async Task RecordsTheKeyGenerationAnotherDeviceWasLetInUnder() {
+    this.key.Rotate();
+
+    Outcome outcome = await this.SendAsync(path: "/ws", remote: "192.168.1.50", cookie: this.key.Current);
+
+    Assert.Equal(this.key.Generation, outcome.Generation);
+  }
+
+  [Fact]
+  public async Task KeepsEachEditionsCookieApartByPort() {
+    RequestGate other = new RequestGate(
+      Options.Create(new WebOptions { Port = 5051 }),
+      this.key,
+      () => new HashSet<string> { Lan },
+      NullLogger<RequestGate>.Instance);
+
+    Assert.Equal("flux-key-5050", this.gate.CookieName);
+    Assert.Equal("flux-key-5051", other.CookieName);
+  }
+
   [Theory]
   [InlineData("/")]
   [InlineData("/assets/app.js")]
@@ -170,9 +224,9 @@ public sealed class RequestGateTests: IDisposable {
     Assert.Equal("/?room=2", outcome.Location);
 
     string cookie = outcome.SetCookie;
-    Assert.StartsWith($"flux-key={this.key.Current}", cookie, StringComparison.Ordinal);
+    Assert.StartsWith($"flux-key-5050={this.key.Current}", cookie, StringComparison.Ordinal);
     Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
-    Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+    Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
     Assert.Contains("path=/", cookie, StringComparison.OrdinalIgnoreCase);
     Assert.Contains("max-age=", cookie, StringComparison.OrdinalIgnoreCase);
   }
@@ -215,6 +269,7 @@ public sealed class RequestGateTests: IDisposable {
   private async Task<Outcome> SendAsync(
     string host = "localhost:5050",
     string remote = "127.0.0.1",
+    string? local = null,
     string path = "/",
     string? origin = null,
     string? cookie = null,
@@ -225,6 +280,7 @@ public sealed class RequestGateTests: IDisposable {
     context.Request.Path = path;
     context.Request.QueryString = new QueryString(query);
     context.Connection.RemoteIpAddress = IPAddress.Parse(remote);
+    context.Connection.LocalIpAddress = local is null ? null : IPAddress.Parse(local);
     context.Response.Body = new MemoryStream();
 
     if(origin is not null) {
@@ -232,7 +288,7 @@ public sealed class RequestGateTests: IDisposable {
     }
 
     if(cookie is not null) {
-      context.Request.Headers.Cookie = $"flux-key={cookie}";
+      context.Request.Headers.Cookie = $"flux-key-5050={cookie}";
     }
 
     bool served = false;
@@ -249,8 +305,9 @@ public sealed class RequestGateTests: IDisposable {
       context.Response.StatusCode,
       body,
       context.Response.Headers.Location.ToString(),
-      context.Response.Headers.SetCookie.ToString());
+      context.Response.Headers.SetCookie.ToString(),
+      context.Items[RequestGate.GenerationItem] as int?);
   }
 
-  private sealed record Outcome(bool Served, int Status, string Body, string Location, string SetCookie);
+  private sealed record Outcome(bool Served, int Status, string Body, string Location, string SetCookie, int? Generation = null);
 }

@@ -22,7 +22,7 @@ public sealed class BridgeCommandFailureTests {
     ThrowingSettingsStore settings = new ThrowingSettingsStore();
     (SocketHub hub, HueBridgeService service) = await PairedAsync(settings, log);
     FakeWebSocket socket = new FakeWebSocket();
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     for(int frame = 0; frame < 3; frame++) {
       await socket.NextAsync();
     }

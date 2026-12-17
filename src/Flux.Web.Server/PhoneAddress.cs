@@ -29,16 +29,28 @@ public sealed class PhoneAddress: IDisposable {
   private readonly WebOptions web;
   private readonly string? linkInterface;
   private readonly ILogger<PhoneAddress> log;
+  private readonly Func<IReadOnlyList<NetworkCandidate>> adapters;
   private Uri? current;
   private IReadOnlySet<string> local = new HashSet<string>();
 
-  public PhoneAddress(IOptions<WebOptions> web, IOptions<LinkOptions> link, ILogger<PhoneAddress> log) {
+  public PhoneAddress(IOptions<WebOptions> web, IOptions<LinkOptions> link, ILogger<PhoneAddress> log)
+    : this(web, link, log, MulticastInterfaces.Candidates) {
+  }
+
+  /// <summary>Takes the adapter walk as a function so a test can make it fail.</summary>
+  internal PhoneAddress(
+    IOptions<WebOptions> web,
+    IOptions<LinkOptions> link,
+    ILogger<PhoneAddress> log,
+    Func<IReadOnlyList<NetworkCandidate>> adapters) {
     ArgumentNullException.ThrowIfNull(web);
+    ArgumentNullException.ThrowIfNull(adapters);
     ArgumentNullException.ThrowIfNull(link);
 
     this.web = web.Value;
     this.linkInterface = link.Value.InterfaceAddress;
     this.log = log ?? throw new ArgumentNullException(nameof(log));
+    this.adapters = adapters;
 
     this.Refresh();
     NetworkChange.NetworkAddressChanged += this.OnAddressChanged;
@@ -100,11 +112,11 @@ public sealed class PhoneAddress: IDisposable {
     this.Refresh();
   }
 
-  private void Refresh() {
+  internal void Refresh() {
     Uri? found;
     IReadOnlySet<string> addresses;
     try {
-      IReadOnlyList<NetworkCandidate> candidates = MulticastInterfaces.Candidates();
+      IReadOnlyList<NetworkCandidate> candidates = this.adapters();
       found = Choose(this.web, this.linkInterface, candidates);
       addresses = candidates.Select(candidate => candidate.Address.ToString()).ToHashSet(StringComparer.Ordinal);
     } catch(NetworkInformationException e) {
@@ -112,7 +124,10 @@ public sealed class PhoneAddress: IDisposable {
       // greeting carries this, and a greeting that threw would take every page with it.
       this.log.LogWarning(e, "Could not read the network adapters for the phone address.");
       found = null;
-      addresses = new HashSet<string>();
+
+      // The addresses stay as they were: a PC that was reachable a moment ago still is,
+      // and emptying them would refuse every phone until the next change event.
+      addresses = this.LocalAddresses;
     }
 
     Volatile.Write(ref this.local, addresses);

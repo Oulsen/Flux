@@ -1,4 +1,6 @@
 using Flux.Beat;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using System.Net;
 using System.Net.NetworkInformation;
 using Xunit;
@@ -63,6 +65,29 @@ public sealed class PhoneAddressTests {
   [Fact]
   public void APinnedLinkAdapterNoPhoneCanReachIsPassedOver() {
     Assert.Equal(new Uri("http://192.168.1.163:5050/"), PhoneAddress.Choose(Wildcard, linkInterface: "172.24.208.1", [Wsl, WiFi]));
+  }
+
+  /// <summary>
+  /// An adapter that cannot be read mid-change costs the code, not the addresses: emptying
+  /// them would have every phone refused as a stranger until the next change event.
+  /// </summary>
+  [Fact]
+  public void AFailedAdapterWalkKeepsTheAddressesAndDropsTheCode() {
+    bool fail = false;
+    using PhoneAddress phone = new PhoneAddress(
+      Options.Create(Wildcard),
+      Options.Create(new LinkOptions()),
+      NullLogger<PhoneAddress>.Instance,
+      () => fail ? throw new NetworkInformationException() : [WiFi]);
+
+    Assert.Contains("192.168.1.163", phone.LocalAddresses);
+    Assert.NotNull(phone.Current);
+
+    fail = true;
+    phone.Refresh();
+
+    Assert.Contains("192.168.1.163", phone.LocalAddresses);
+    Assert.Null(phone.Current);
   }
 
   private static NetworkCandidate Adapter(string address, bool hasGateway, NetworkInterfaceType type) {
