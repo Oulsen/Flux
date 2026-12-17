@@ -229,7 +229,7 @@ public sealed class AudioBroadcastTests {
     FakeWebSocket socket = new FakeWebSocket();
     SocketHub hub = NewHub(audio);
 
-    Task serving = hub.ServeAsync(socket, CancellationToken.None);
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await SkipOpeningAsync(socket);
 
     socket.Client(

@@ -291,26 +291,26 @@ wrong. A constant in `AudioConstants` without a derivation in `docs/audio-consta
 **P4. The LAN web server.**
 - **Binding.** Flux listens on `Web:BindAddress` (`0.0.0.0` by default, since phones in the room
   are the point) and on one port. Nothing opens a second listener.
-- **The gate.** Every WebSocket upgrade, and every request that is not a static file, passes two
-  checks:
+- **The gate.** `RequestGate` is the first middleware, so every request passes three checks
+  before anything answers it:
   - The `Host` header must name Flux itself: `localhost`, a loopback address, or one of the
-    machine's own addresses on the configured port. This is the defence against DNS rebinding,
-    where a web page's own name points at Flux.
+    machine's own addresses or names on the configured port. This is the defence against DNS
+    rebinding, where a web page's own name points at Flux.
   - When an `Origin` header is present, it must be Flux's own origin. Loopback counts only on the
     Vite dev port. The same-origin policy does not cover WebSockets, so this check has to.
-  - `IsOwnOrigin` does not meet this yet: it trusts any loopback port and has no Host check.
+  - A request from another device must carry the page key (`PageKey`) as a cookie, which the QR
+    code's address hands over. A request from this PC's loopback address needs none.
 - **Commands that change state.** These are pairing, forgetting, area, settings, strobe and
   update. Each is listed in `docs/protocol.md`, is accepted only on a connection that passed the
-  gate, and answers a refusal instead of dropping it. The page carries no secret today (LAN only,
-  by design). A per-launch token is still to be decided, and nothing new may assume the
-  client is more trusted than the gate makes it.
+  gate, and answers a refusal instead of dropping it. Every device that scanned the code is equally
+  trusted, so nothing new may assume a client is more trusted than the gate makes it.
 - **Input.** Client input is bounded (`Frames.MaxInboundBytes`), read into a buffer that is
   reused, and parsed with `Frames.TryRead*`. Bad input gets an `error` frame and never throws.
   Nothing allocates in proportion to what a client sends.
 - **HTTP.** HTTP endpoints only read. A change of state goes over the socket.
 
 *Why: the socket is reachable by every device on the LAN and by every page the DJ's browser
-opens.* Checked by: `OwnOriginTests`, `SocketHubTests`, review.
+opens.* Checked by: `RequestGateTests`, `PhoneAccessTests`, `SocketHubTests`, review.
 
 **P5. Devices and other processes.** The Hue bridge (HTTP and DTLS), MIDI (WinRT), Link (UDP) and
 rekordbox (process memory and ANLZ files) are reached on their own tasks or threads, with a

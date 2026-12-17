@@ -67,6 +67,10 @@ public static class Frames {
     return Encode("hue", hue, ProtocolJson.Default.EnvelopeHueData);
   }
 
+  public static ReadOnlyMemory<byte> Phone(Uri? phoneUrl) {
+    return Encode("phone", new PhoneData(phoneUrl?.ToString()), ProtocolJson.Default.EnvelopePhoneData);
+  }
+
   public static ReadOnlyMemory<byte> Audio(AudioData audio) {
     return Encode("audio", audio, ProtocolJson.Default.EnvelopeAudioData);
   }
@@ -412,6 +416,7 @@ public static class Frames {
 [JsonSerializable(typeof(Envelope<HueData>))]
 [JsonSerializable(typeof(Envelope<StageData>))]
 [JsonSerializable(typeof(Envelope<AudioData>))]
+[JsonSerializable(typeof(Envelope<PhoneData>))]
 [JsonSerializable(typeof(Envelope<UpdateData>))]
 [JsonSerializable(typeof(Envelope<EchoData>))]
 [JsonSerializable(typeof(Envelope<ErrorData>))]

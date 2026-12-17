@@ -96,6 +96,12 @@ public sealed class SocketHub {
   private readonly IAudioSensitivity? sensitivity;
 
   /// <summary>
+  /// Null where nothing gates the page, as in most tests: the phone address then carries no
+  /// key and <c>forgetPhones</c> is refused.
+  /// </summary>
+  private readonly PageKey? pageKey;
+
+  /// <summary>
   /// The quantum comes from the beat settings rather than from the web settings
   /// because it is a property of the music, not of the transport. It is also the
   /// one part of the beat that no source can supply: bar <em>position</em> gets
@@ -120,7 +126,8 @@ public sealed class SocketHub {
     IHostApplicationLifetime lifetime,
     ILogger<SocketHub> log,
     PhoneAddress? phone = null,
-    IAudioSensitivity? sensitivity = null) {
+    IAudioSensitivity? sensitivity = null,
+    PageKey? pageKey = null) {
     ArgumentNullException.ThrowIfNull(options);
     ArgumentNullException.ThrowIfNull(beat);
     ArgumentNullException.ThrowIfNull(lifetime);
@@ -137,6 +144,7 @@ public sealed class SocketHub {
     this.log = log ?? throw new ArgumentNullException(nameof(log));
     this.phone = phone;
     this.sensitivity = sensitivity;
+    this.pageKey = pageKey;
 
     this.quantum = beat.Value.Quantum;
   }
@@ -158,7 +166,20 @@ public sealed class SocketHub {
       this.options.StateHz,
       this.options.SpectrumHz,
       this.options.DevicesHz,
-      this.phone?.Current);
+      this.PhoneUrl());
+  }
+
+  /// <summary>
+  /// The address the QR code carries: the phone's address with the page key on it, which is
+  /// what lets a camera app open the page signed in. Null when no phone can reach the page.
+  /// </summary>
+  private Uri? PhoneUrl() {
+    Uri? address = this.phone?.Current;
+    if(address is null || this.pageKey is null) {
+      return address;
+    }
+
+    return new UriBuilder(address) { Query = $"{RequestGate.QueryName}={this.pageKey.Current}" }.Uri;
   }
 
   /// <summary>
@@ -213,11 +234,17 @@ public sealed class SocketHub {
   /// Runs one connection until it closes, the client goes away, or the host
   /// stops.
   /// </summary>
-  public async Task ServeAsync(WebSocket socket, CancellationToken stoppingToken) {
+  /// <param name="socket">The accepted socket.</param>
+  /// <param name="stoppingToken">Ends the connection when the host stops.</param>
+  /// <param name="thisPc">Whether the connection comes from this PC, which "forget phones" leaves connected.</param>
+  /// <param name="keyGeneration">The page key's generation the connection was let in under: an older one is dropped at once.</param>
+  public async Task ServeAsync(WebSocket socket, CancellationToken stoppingToken, bool thisPc, int keyGeneration = 0) {
     ArgumentNullException.ThrowIfNull(socket);
 
     Guid id = Guid.NewGuid();
-    Client client = new Client(this.options.ClientQueueCapacity);
+    Client client = new Client(this.options.ClientQueueCapacity, thisPc);
+    using CancellationTokenSource connection = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+    client.Attach(connection);
 
     // Greeted before registered, so the greeting cannot end up queued behind a
     // state frame that a broadcast slipped in first. The protocol promises hello
@@ -252,7 +279,11 @@ public sealed class SocketHub {
     this.clients[id] = client;
     this.log.LogInformation("Web client connected. {Count} now watching.", this.clients.Count);
 
-    using CancellationTokenSource connection = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+    // A key replaced while this connection was still being let in has already walked past
+    // the clients it closed, so the check has to be made again now that it is on the list.
+    if(!thisPc && this.pageKey is not null && keyGeneration < this.pageKey.Generation) {
+      client.Disconnect();
+    }
 
     try {
       Task sending = SendAsync(socket, client, connection.Token);
@@ -350,8 +381,8 @@ public sealed class SocketHub {
   ///
   /// The buffer is exactly the documented maximum and is reused for the life of
   /// the connection, so a client cannot make Flux allocate by talking - the
-  /// oldest trick against a socket that accepts unauthenticated input, and this
-  /// one accepts it from anything on the LAN by design.
+  /// oldest trick against a socket that takes input from every phone that has scanned
+  /// the code.
   /// </summary>
   private async Task<CloseIntent?> ReceiveAsync(WebSocket socket, Client client, CancellationToken token) {
     byte[] message = new byte[Frames.MaxInboundBytes];
@@ -516,6 +547,10 @@ public sealed class SocketHub {
 
       case "applyUpdate":
         this.updates?.RestartToUpdate();
+        break;
+
+      case "forgetPhones":
+        this.ForgetPhones(client);
         break;
 
       default:
@@ -934,6 +969,48 @@ public sealed class SocketHub {
   }
 
   /// <summary>
+  /// Ends every other device's access: a new page key, every connection that did not come
+  /// from this PC closed, and the new address sent to the ones that stay.
+  ///
+  /// The old key is replaced only once the new one is stored, so a disk that refuses the
+  /// write leaves every phone connected and the page told why, rather than a key in memory
+  /// that the next launch forgets.
+  /// </summary>
+  private void ForgetPhones(Client client) {
+    if(this.pageKey is null) {
+      client.Enqueue(Frames.Error("rejected", "This build has no page key to replace."));
+      return;
+    }
+
+    try {
+      this.pageKey.Rotate();
+    } catch(Exception e) when(e is IOException or UnauthorizedAccessException) {
+      this.log.LogError(e, "Could not store a new page key, so phones were not forgotten.");
+      client.Enqueue(Frames.Error("rejected", "The new key could not be saved, so no phone was forgotten."));
+      return;
+    }
+
+    int closed = 0;
+    foreach(Client other in this.clients.Values) {
+      if(!other.IsThisPc) {
+        other.Disconnect();
+        closed++;
+      }
+    }
+
+    this.log.LogInformation("A web client replaced the page key. {Count} other devices were disconnected.", closed);
+
+    // Only to this PC's pages: the phones just disconnected are still on the list, and
+    // the new key is not for them.
+    ReadOnlyMemory<byte> frame = Frames.Phone(this.PhoneUrl());
+    foreach(Client other in this.clients.Values) {
+      if(other.IsThisPc) {
+        other.Enqueue(frame);
+      }
+    }
+  }
+
+  /// <summary>
   /// Runs a bridge command away from the receive loop, and answers a refusal.
   ///
   /// Off the loop because these talk to a device on the LAN: discovery waits seconds
@@ -961,6 +1038,12 @@ public sealed class SocketHub {
           // Already reported to every page through the connection's Failed state and
           // its message; logged here so the console has the detail the wire omits.
           this.log.LogWarning(ex, "A Hue bridge command failed.");
+        } catch(Exception ex) {
+          // Anything else - saving the chosen area to disk is the likely one - has no
+          // state to report it through, so the asking page is told directly. Without
+          // this the task ends faulted, nobody observes it, and the page waits.
+          this.log.LogError(ex, "A Hue bridge command failed unexpectedly.");
+          client.Enqueue(Frames.Error("rejected", "That did not work: Flux hit an error, see its log."));
         }
       },
       CancellationToken.None);
@@ -1002,7 +1085,12 @@ public sealed class SocketHub {
         SingleWriter = false,
       });
 
-    public Client(int capacity) {
+    /// <summary>Set once the connection's token exists, which is after the queues.</summary>
+    private CancellationTokenSource? connection;
+
+    public Client(int capacity, bool thisPc) {
+      this.IsThisPc = thisPc;
+
       this.outbound = Channel.CreateBounded<ReadOnlyMemory<byte>>(
         new BoundedChannelOptions(capacity) {
           // Dropping the oldest is right for this feed rather than merely
@@ -1028,6 +1116,22 @@ public sealed class SocketHub {
 
     /// <summary>Whether this client asked for the device list.</summary>
     public volatile bool WantsDeviceLevels;
+
+    /// <summary>Whether this connection came from the PC Flux runs on.</summary>
+    public bool IsThisPc { get; }
+
+    public void Attach(CancellationTokenSource connection) {
+      this.connection = connection;
+    }
+
+    /// <summary>Ends the connection from outside its own loops.</summary>
+    public void Disconnect() {
+      try {
+        this.connection?.Cancel();
+      } catch(ObjectDisposedException) {
+        // The connection ended on its own first: nothing is left to close.
+      }
+    }
 
     public ChannelReader<ReadOnlyMemory<byte>> Reader => this.outbound.Reader;
 

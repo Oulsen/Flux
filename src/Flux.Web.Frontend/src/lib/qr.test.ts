@@ -40,3 +40,11 @@ test('the path has one square per dark module', () => {
 
   assert.equal(qrPath(modules).split('z').length - 1, dark);
 });
+
+test('an address carrying the page key still makes a code a phone reads from across a booth', () => {
+  const key = 'A'.repeat(43);
+  const modules = qrModules(`${URL}?key=${key}`);
+
+  // Version 5 at level M is 37 modules a side: bigger than the bare address, still coarse.
+  assert.ok(modules.length <= 41, `got ${modules.length}`);
+});

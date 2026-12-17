@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { readableAddress } from '../lib/phoneAddress.ts';
   import { qrModules, qrPath } from '../lib/qr.ts';
 
   interface Props {
-    /** Where a phone on this network opens the page, from the server's greeting. */
+    /** Where a phone on this network opens the page, from the server's greeting. The key is in it. */
     url: string;
+    /** Replaces the key and disconnects every phone, so each has to scan the code again. */
+    forget: () => void;
   }
 
-  const { url }: Props = $props();
+  const { url, forget }: Props = $props();
 
   const modules = $derived(qrModules(url));
   const path = $derived(qrPath(modules));
@@ -19,8 +22,7 @@
   const QUIET = 4;
   const box = $derived(modules.length + QUIET * 2);
 
-  /** The address as it is read aloud or typed: no scheme, no trailing slash. */
-  const shown = $derived(url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
+  const shown = $derived(readableAddress(url));
 </script>
 
 <!--
@@ -35,6 +37,10 @@
   </svg>
   <p class="address">{shown}</p>
   <p class="note">Scan with a phone on the same network.</p>
+  <button type="button" class="action" onclick={forget}>forget phones</button>
+  <p class="note">
+    Disconnects every phone and makes the code above new, so each phone has to scan it again.
+  </p>
 </div>
 
 <style>
@@ -66,5 +72,19 @@
   .note {
     font-size: var(--text-xs);
     color: var(--ink-dim);
+  }
+
+  .action {
+    min-height: var(--control);
+    padding: 0.5rem 0.7rem;
+    background: none;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    color: var(--ink-dim);
+    font: inherit;
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    cursor: pointer;
   }
 </style>

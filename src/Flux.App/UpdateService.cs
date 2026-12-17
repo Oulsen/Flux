@@ -1,3 +1,4 @@
+using Flux.Beat;
 using Flux.Web.Server;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -95,7 +96,7 @@ internal sealed class UpdateService: IAppUpdates {
   /// it twice.
   /// </summary>
   public void Check() {
-    _ = this.CheckAsync();
+    this.CheckAsync().FireAndForget(this.log, "checking for an update");
   }
 
   /// <summary>

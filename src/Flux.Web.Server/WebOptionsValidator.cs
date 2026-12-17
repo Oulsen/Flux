@@ -28,6 +28,10 @@ internal sealed class WebOptionsValidator: IValidateOptions<WebOptions> {
       failures.Add($"Web:Port must be between 1 and 65535, not {options.Port}.");
     }
 
+    if(options.DevServerPort is < 1 or > 65535) {
+      failures.Add($"Web:DevServerPort must be between 1 and 65535, not {options.DevServerPort}.");
+    }
+
     // The upper bound is not a performance limit but a sanity one: anything past
     // a display refresh is sent to nobody who can see it, and a mistyped 2000
     // would otherwise spin a timer thread for no visible reason.

@@ -30,6 +30,12 @@ public sealed record Envelope<TData>(string Type, TData Data);
 public sealed record HelloData(int Protocol, string App, int Quantum, int StateHz, int SpectrumHz, int DevicesHz, string? PhoneUrl);
 
 /// <summary>
+/// Where a phone opens the page, sent to every client when the key in it changes.
+/// </summary>
+/// <param name="PhoneUrl">The address for the page's QR code, key included. Null when nothing but this PC can reach it.</param>
+public sealed record PhoneData(string? PhoneUrl);
+
+/// <summary>
 /// How the audio source listens, pushed on change and once to every client as it
 /// connects. Sent only by a build that has an audio source.
 /// </summary>

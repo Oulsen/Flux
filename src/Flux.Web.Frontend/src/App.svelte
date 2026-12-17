@@ -378,6 +378,10 @@
     socket?.send({ type: 'checkUpdate', data: {} });
   }
 
+  function forgetPhones(): void {
+    socket?.send({ type: 'forgetPhones', data: {} });
+  }
+
   function applyUpdate(): void {
     socket?.send({ type: 'applyUpdate', data: {} });
   }
@@ -845,7 +849,7 @@
         </button>
 
         {#if phoneOpen}
-          <PhoneCode url={store.phoneUrl} />
+          <PhoneCode url={store.phoneUrl} forget={forgetPhones} />
         {/if}
       </section>
     {/if}

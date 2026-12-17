@@ -60,8 +60,10 @@ You also need:
 3. Start light sync.
 
 To control Flux from a phone, scan the QR code under "phone" in the setup tab, with
-the phone on the same network. The address is printed under the code to type in
-instead, and the log lists every address this PC has.
+the phone on the same network. The code carries a key that the phone keeps, so the
+page opens again later from the same bookmark; an address typed in by hand has no key
+and is refused. "Forget phones" under the code replaces the key and disconnects every
+phone, which then has to scan the code again. The log lists every address this PC has.
 
 ## Updates
 
