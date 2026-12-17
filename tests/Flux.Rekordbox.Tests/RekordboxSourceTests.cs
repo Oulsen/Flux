@@ -271,6 +271,12 @@ public sealed class RekordboxSourceTests {
   private sealed class FakeRekordbox: IAttachedRekordbox {
     private readonly SemaphoreSlim go = new SemaphoreSlim(0);
     private readonly SemaphoreSlim parked = new SemaphoreSlim(0);
+
+    /// <summary>
+    /// How long the test waits for the loop to come back to its next check. Bounded so a loop
+    /// that throws or leaves fails the test that drove it, rather than hanging the whole run.
+    /// </summary>
+    private static readonly TimeSpan ParkTimeout = TimeSpan.FromSeconds(10);
     private volatile bool exited;
     private int reads;
 
@@ -310,12 +316,12 @@ public sealed class RekordboxSourceTests {
     /// <summary>Lets the loop make one read and waits until it has finished it.</summary>
     public void Step() {
       this.go.Release();
-      this.parked.Wait();
+      Assert.True(this.parked.Wait(ParkTimeout), "The loop did not come back to its next read.");
     }
 
     /// <summary>Waits for the loop to arrive at its first check, which is when it has attached.</summary>
     public void WaitUntilParked() {
-      this.parked.Wait();
+      Assert.True(this.parked.Wait(ParkTimeout), "The loop did not reach its first read.");
     }
 
     public void Exit() {
