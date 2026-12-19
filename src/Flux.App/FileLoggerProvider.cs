@@ -6,23 +6,19 @@ using System.Threading.Channels;
 namespace Flux.App;
 
 /// <summary>
-/// The log, in a file, now that a window application has no console to print it on.
+/// The log, in a file, because a window application has no console to print it on.
 ///
 /// Written by one background task from a bounded queue, never by the caller. The beat
 /// scheduler, the stream loop and the audio thread all log, and a disk that stalls for
-/// a moment must cost them a dropped line rather than a late beat. The queue is large
-/// against anything Flux logs at its configured levels, so a line is only lost in the
-/// case where the alternative was blocking.
+/// a moment must cost them a dropped line rather than a late beat.
 ///
 /// One file per day, named by the day the process started rather than rolled at
 /// midnight: a set that runs past twelve is one night and reads better as one file.
 /// Files older than <see cref="RetainedDays"/> are deleted at startup.
 ///
 /// A copy that finds the day's file held by another writes its own, named with its
-/// process id. That is the copy launched while the last one is still stopping, and the
-/// alternative - both appending to one file - has each overwrite the other's lines,
-/// which would be the old copy's shutdown and the new one's reason for failing to
-/// start: the two things anyone opening the log then is looking for.
+/// process id: both appending to one file would have each overwrite the other's lines,
+/// losing the old copy's shutdown and the new one's failure to start.
 /// </summary>
 internal sealed class FileLoggerProvider: ILoggerProvider {
   /// <summary>
@@ -191,12 +187,16 @@ internal sealed class FileLoggerProvider: ILoggerProvider {
     try {
       while(await this.lines.Reader.WaitToReadAsync().ConfigureAwait(false)) {
         while(this.lines.Reader.TryRead(out string? line)) {
-          file?.Write(line);
+          if(file is not null) {
+            await file.WriteAsync(line).ConfigureAwait(false);
+          }
         }
 
         // Flushed per batch rather than per line: whatever arrived together is written
         // together, and a crash loses at most the batch in hand.
-        file?.Flush();
+        if(file is not null) {
+          await file.FlushAsync().ConfigureAwait(false);
+        }
       }
     } catch(Exception e) when(e is IOException or UnauthorizedAccessException) {
       // A disk that fails partway is the same answer as one that was never there.

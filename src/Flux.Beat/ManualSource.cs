@@ -54,7 +54,7 @@ public sealed class ManualSource: ISyncSource {
 
   private readonly IMonotonicClock clock;
   private readonly ITimelineSink sink;
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
   private readonly List<double> taps = new List<double>(MaxTaps);
 
   private double? bpm;
@@ -112,18 +112,15 @@ public sealed class ManualSource: ISyncSource {
   /// <summary>
   /// Records a tap, timed on arrival.
   ///
-  /// Timed here and never from a timestamp the client sent, because there is no
-  /// clock synchronisation in this protocol: a browser's idea of "now" and the
-  /// server's are unrelated numbers, so a client-supplied instant would place the
-  /// beat somewhere arbitrary. The cost is the network delay between the finger
-  /// and this line, which on a LAN is far inside the tolerance of a tap made by a
-  /// human hand.
+  /// Timed here and never from a timestamp the client sent: the protocol has no
+  /// clock synchronisation, so a browser's "now" and the server's are unrelated
+  /// numbers. The cost is the network delay between the finger and this line,
+  /// which on a LAN is far inside the tolerance of a human tap.
   ///
   /// Every tap sets the downbeat, including the first of a sequence, which
-  /// carries no interval and therefore no tempo at all. That is the useful case
-  /// more often than it looks: with Link already supplying the tempo, one tap on
-  /// the one is the whole gesture, and waiting for a second tap before honouring
-  /// it would feel broken.
+  /// carries no interval and so no tempo. With Link already supplying the tempo,
+  /// one tap on the one is the whole gesture, and waiting for a second would
+  /// feel broken.
   /// </summary>
   public void Tap() {
     double now = this.clock.NowMicros;

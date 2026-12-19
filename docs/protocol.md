@@ -79,9 +79,9 @@ type, or adding a field to an existing payload, does not increment it.
 A client that receives a `protocol` it was not built for should say so on screen
 and stop trusting the feed, rather than rendering fields that may have moved.
 Being pre-1.0, breaking this protocol is cheap and should be done deliberately
-rather than worked around: see "Versioning" in the plan.
+rather than worked around.
 
-Version 1 grew in Phase 2 and did not break: several new message types, several
+Version 1 grew and did not break: several new message types, several
 new fields on `state`, and the `source` values this document had already
 reserved. The one change that looks like a break and is not is `diagnostics`,
 which is now per-source - this document always said it was scoped to the current
@@ -97,14 +97,14 @@ no client anywhere that could have depended on those fields being present. The
 message was specified before it had a producer, and it was the specification that
 turned out to be wrong about what could honestly be measured.
 
-Version 1 grew again in Phase 3 and again did not break: a `hue` message, eight
+Version 1 grew again and again did not break: a `hue` message, eight
 inbound messages to drive the bridge and the lights, and a `light` object on
 `state`. Every one of those is an addition, and an older page ignores a `type` it
 does not know by the rule above, so the worst it suffers is a build whose lights
 it cannot see - a degradation and not a misreading. Nothing existing changed name,
 unit or meaning.
 
-Version 1 grew once more in Phase 4 and again did not break, in three additions.
+Version 1 grew once more and again did not break, in three additions.
 `state.light` gained a `color`, which is one added field on an existing payload; an
 older page ignores it and keeps reading the frame rate it came for. A `stage` message
 and a `setStageSettings` message arrived together, and both are new types, which the
@@ -147,7 +147,7 @@ refusal and the misreading the version exists to prevent. Making the fields opti
 instead would have broken the rule that message stands on: that it is one complete
 statement of the look, never a patch.
 
-Version 2 grew again in Phase 6 without breaking. rekordbox arrived as a fourth
+Version 2 grew again without breaking. rekordbox arrived as a fourth
 source, `"rekordbox"`, and as a fourth way of anchoring the bar, also `"rekordbox"`;
 `diagnostics` gained its `deck` and `detail`; and `shiftBar` is a new inbound type.
 The two new values in existing fields are the part to argue. This document has always
@@ -157,13 +157,14 @@ no diagnostics rows under it, and reads the alignment as a bar anchored by somet
 it cannot name. The bar position it draws is still right, which is the difference
 between a degradation and a misreading.
 
-Phase 6 then gave the light engine rekordbox's phrases: `setLightSettings` gained
+The light engine was then given rekordbox's phrases: `setLightSettings` gained
 `followPhrases` as a **required** field, the way `strobe` arrived, and `diagnostics`
 gained `phrase`. The required field is loud for the reason given above, and `phrase`
 is one more rekordbox row that an older page does not draw.
 
-Phase 2's lesson about `devices` is worth repeating rather than filing, because
-this document is once again describing messages before anything produces them.
+The lesson about `devices` from that first growth is worth repeating rather than
+filing, because this document is once again describing messages before anything
+produces them.
 Where that left a field's honesty uncertain the field is nullable rather than
 promised: `light` is null unless a stream is genuinely running, and `fps` is a
 measurement or it is absent along with the object holding it. If a promise made
@@ -173,7 +174,7 @@ unless no build ever sent the field.
 Updating itself added `update`, `checkUpdate` and `applyUpdate`, all new types. An
 older page ignores `update` and never sends the other two, so the version stays 2.
 
-Phase 7 added `state.deck`, the rekordbox deck being followed, and the one HTTP
+`state.deck` was added later: the rekordbox deck being followed, and the one HTTP
 request beside the socket, `GET /api/track/{track}`, for its waveform and grid. A new
 field and a new URL: an older page ignores the field and never asks for the URL, so
 the version stays 2.

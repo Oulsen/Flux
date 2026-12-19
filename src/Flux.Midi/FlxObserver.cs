@@ -9,28 +9,18 @@ using Windows.Storage.Streams;
 namespace Flux.Midi;
 
 /// <summary>
-/// Watches the controller's MIDI input and turns a cue press on an audible deck
-/// into a downbeat.
+/// Watches the controller's MIDI input and turns a cue press on an audible deck into a downbeat.
+/// Read-only by design: nothing here sends to the device, so it cannot disturb what
+/// rekordbox does with the same controller (measured on the DJ rig: the two share it).
 ///
-/// Read-only, and that is a design rule rather than an implementation detail:
-/// nothing here ever sends to the device, so observation cannot disturb what
-/// rekordbox is doing with the same controller. Phase 0 proved the two can share it,
-/// which is the only reason this exists.
+/// A hint, never a sync source: it publishes no timeline and has no opinion about
+/// tempo, so <see cref="SyncSourceManager.AlignBar"/> is reachable without being the
+/// active source. It is incomplete: a deck on the hidden layer emits nothing, so the
+/// cue press of the track actually playing may never be seen. Audio detection is the
+/// authority; this arrives early and often enough to be worth having.
 ///
-/// It is a hint and never a sync source. It publishes no timeline and has no opinion
-/// about tempo - it says where a bar starts, which is a statement about the music in
-/// the room rather than one source's estimate, and that is why
-/// <see cref="SyncSourceManager.AlignBar"/> is reachable without being the active
-/// source. The hint is also inherently incomplete: a deck on the hidden layer emits
-/// nothing at all, so Flux may never see the cue press for the track that is
-/// actually playing. Audio detection is the authority; this arrives early and often
-/// enough to be worth having anyway.
-///
-/// This is the only file in the project that names a WinRT type, and everything it
-/// decides lives in <see cref="FlxMessageParser"/> and <see cref="FlxDeckState"/>
-/// instead. What is left here is a port that has to be found, opened, and reopened,
-/// which needs a controller on the desk to verify and cannot be usefully tested
-/// without one.
+/// The only file naming a WinRT type; what it decides lives in
+/// <see cref="FlxMessageParser"/> and <see cref="FlxDeckState"/>.
 /// </summary>
 internal sealed class FlxObserver: BackgroundService {
   /// <summary>
@@ -58,7 +48,7 @@ internal sealed class FlxObserver: BackgroundService {
   /// the parser's 14-bit latch is exactly the kind of state that gives a wrong
   /// answer rather than an exception when two threads reach it at once.
   /// </summary>
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
 
   private MidiInPort? port;
   private string? openDeviceId;
@@ -66,7 +56,7 @@ internal sealed class FlxObserver: BackgroundService {
   /// <summary>
   /// Rebuilt on every open, deliberately. A fader can be moved while the controller
   /// is unplugged, so carrying the old positions across a reconnect would answer
-  /// "audible" from a measurement that is no longer about anything. Starting from
+  /// "audible" from a measurement that is about nothing current. Starting from
   /// nothing known is both true and the safe direction.
   /// </summary>
   private FlxMessageParser parser = new FlxMessageParser();
@@ -103,8 +93,8 @@ internal sealed class FlxObserver: BackgroundService {
 
     try {
       while(!stoppingToken.IsCancellationRequested) {
-        // Every pass is guarded, and this is the Phase 1 lesson rather than
-        // defensiveness: a hosted service runs synchronously up to its first await,
+        // Every pass is guarded, and not out of defensiveness: a hosted service runs synchronously
+        // up to its first await,
         // so an exception from the device enumeration - a machine with no MIDI stack
         // at all - would otherwise fault host startup. Flux launching without a cue
         // press is strictly better than Flux not launching.

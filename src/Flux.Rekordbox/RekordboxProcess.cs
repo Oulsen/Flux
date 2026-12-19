@@ -34,19 +34,16 @@ internal readonly record struct RekordboxAttachResult(RekordboxAttachState State
 /// A running rekordbox, opened to read and for nothing else.
 ///
 /// The handle carries <c>PROCESS_VM_READ</c> and <c>PROCESS_QUERY_LIMITED_INFORMATION</c>
-/// and no other right. Everything this class needs fits inside those two, which is why
-/// it does not use the obvious tools: <see cref="Process.MainModule"/> and a toolhelp
-/// module snapshot both open the process again with <c>PROCESS_QUERY_INFORMATION</c>,
-/// so the module base comes from the process environment block instead, read through
-/// the same handle, and the executable's path from <c>QueryFullProcessImageName</c>,
-/// which the limited right allows.
+/// and no other right, so it avoids <see cref="Process.MainModule"/> and a toolhelp
+/// module snapshot, which both reopen the process with <c>PROCESS_QUERY_INFORMATION</c>:
+/// the module base comes from the process environment block, read through the same
+/// handle, and the path from <c>QueryFullProcessImageName</c>, which the limited right allows.
 ///
-/// The version is read from the executable on disk, not from memory. The chains are
-/// per rekordbox version, and a chain from one version walked in another can land on a
-/// plausible value in the wrong place, so the version has to come from somewhere the
-/// chains are not.
+/// The version is read from the executable on disk, not from memory: a chain walked in
+/// the wrong version can land on a plausible value in the wrong place, so the version
+/// has to come from somewhere the chains are not.
 /// </summary>
-internal sealed class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
+internal sealed partial class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
   private const string ProcessName = "rekordbox";
 
   private const uint VmRead = 0x0010;
@@ -182,7 +179,9 @@ internal sealed class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
     try {
       FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
       var version = new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
+#pragma warning disable CA2000 // Owned by the attach result's holder from here, and the catch below disposes the handle on failure.
       return new(RekordboxAttachState.Attached, new RekordboxProcess(handle, processId, moduleBase, path, version));
+#pragma warning restore CA2000
     } catch {
       handle.Dispose();
       throw;
@@ -227,10 +226,15 @@ internal sealed class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
     return moduleBase != 0;
   }
 
-  private static bool TryGetImagePath(SafeProcessHandle handle, out string path) {
+  private static unsafe bool TryGetImagePath(SafeProcessHandle handle, out string path) {
     char[] buffer = new char[1024];
     int length = buffer.Length;
-    if(!QueryFullProcessImageName(handle, 0, buffer, ref length)) {
+    bool read;
+    fixed(char* pinned = buffer) {
+      read = QueryFullProcessImageName(handle, 0, pinned, ref length);
+    }
+
+    if(!read) {
       path = "";
       return false;
     }
@@ -249,12 +253,14 @@ internal sealed class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
     public nint InheritedFromUniqueProcessId;
   }
 
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
 
-  [DllImport("kernel32.dll", SetLastError = true)]
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool ReadProcessMemory(SafeProcessHandle process, nint address, ref byte buffer, nint size, out nint read);
+  private static partial bool ReadProcessMemory(SafeProcessHandle process, nint address, ref byte buffer, nint size, out nint read);
 
   [StructLayout(LayoutKind.Sequential)]
   private struct MemoryInfo {
@@ -269,26 +275,32 @@ internal sealed class RekordboxProcess: IScannableMemory, IAttachedRekordbox {
     public uint Alignment2;
   }
 
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern nint VirtualQueryEx(SafeProcessHandle process, nint address, out MemoryInfo info, int length);
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial nint VirtualQueryEx(SafeProcessHandle process, nint address, out MemoryInfo info, int length);
 
-  [DllImport("kernel32.dll", SetLastError = true)]
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool GetExitCodeProcess(SafeProcessHandle process, out uint exitCode);
+  private static partial bool GetExitCodeProcess(SafeProcessHandle process, out uint exitCode);
 
-  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
+  [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "QueryFullProcessImageNameW")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, [Out] char[] path, ref int size);
+  private static unsafe partial bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, char* path, ref int size);
 
-  [DllImport("advapi32.dll", SetLastError = true)]
+  [LibraryImport("advapi32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+  private static partial bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
 
-  [DllImport("advapi32.dll", SetLastError = true)]
+  [LibraryImport("advapi32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int infoClass, out int info, int length, out int returned);
+  private static partial bool GetTokenInformation(SafeAccessTokenHandle token, int infoClass, out int info, int length, out int returned);
 
-  [DllImport("ntdll.dll")]
-  private static extern int NtQueryInformationProcess(
+  [LibraryImport("ntdll.dll")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial int NtQueryInformationProcess(
     SafeProcessHandle process, int infoClass, out ProcessBasicInformation info, int length, out int returned);
 }

@@ -3,31 +3,25 @@ using Flux.Beat;
 namespace Flux.Audio;
 
 /// <summary>
-/// Everything the detector concluded from one frame, including where it now thinks
-/// the beat is.
-///
-/// One record per frame rather than properties to read afterwards, and that is
-/// deliberate: the detector runs on the analyzer thread and is not thread-safe, so
-/// the web layer must never read it directly. It reads the last decision instead,
-/// which is a value and therefore safe to hand across a thread.
+/// Everything the detector concluded from one frame. The web layer reads the last
+/// decision, a value safe to hand across a thread, because the detector runs on
+/// the analyzer thread and is not thread-safe.
 /// </summary>
 /// <param name="Strength">What this frame was judged to be.</param>
 /// <param name="Drop">Whether this frame is the return out of a breakdown.</param>
-/// <param name="Flux">The spectral flux measured, which is the number the threshold is compared against.</param>
+/// <param name="Flux">The spectral flux measured, which the threshold is compared against.</param>
 /// <param name="Bpm">The current tempo estimate, or zero before there is one.</param>
 /// <param name="Locked">Whether that estimate has settled.</param>
 /// <param name="BeatsDetected">Onsets accepted since the last reset.</param>
 /// <param name="LastBeatMicros">When the last onset was accepted, or null if there has not been one.</param>
 /// <param name="Confidence">How much the detector trusts its own tempo, 0 to 1.</param>
 /// <param name="Timeline">
-/// A timeline to publish, or null when this frame changed nothing worth publishing.
-/// Most frames are null: the grid is re-anchored on strong beats and on drops, not
-/// sixty times a second.
+/// A timeline to publish, or null when nothing changed; the grid is re-anchored on strong beats and
+/// drops, not sixty times a second.
 /// </param>
 /// <param name="Rebase">
-/// Whether <paramref name="Timeline"/> renumbers the beats rather than re-anchoring
-/// them, which is what a drop and a first estimate do. The grid then moves its bar
-/// anchor by the shift rather than counting the jump as drift.
+/// Whether <paramref name="Timeline"/> renumbers the beats (a drop or first estimate), so the grid
+/// shifts its bar anchor instead of counting drift.
 /// </param>
 internal readonly record struct BeatDecision(
   BeatStrength Strength,
@@ -45,23 +39,16 @@ internal readonly record struct BeatDecision(
 /// Finds the beat in a spectrum, one frame at a time.
 ///
 /// A reimplementation of the beat detection in the SignalRGB scene this project
-/// grew out of, and reimplemented rather than ported for one reason: that code had
-/// been watched against real music for a long time, so its <em>numbers</em> are
-/// evidence, while its structure is a visualizer's main loop with a beat detector
-/// woven through it. The numbers are transcribed exactly, in
-/// <see cref="AudioConstants"/>. The structure is not.
+/// grew out of. That code had been watched against real music for a long time, so
+/// its <em>numbers</em> are evidence and are transcribed exactly in
+/// <see cref="AudioConstants"/>; its structure, a visualizer's main loop with a
+/// beat detector woven through it, is not kept. It publishes
+/// <see cref="BeatTimeline"/>s for the shared <see cref="BeatGrid"/> to count,
+/// where the scene kept its own wall-clock grid, so an audio tempo is
+/// interchangeable with a Link tempo.
 ///
-/// The substantive change is what comes out. The scene kept its own beat grid: a
-/// tempo, an interval, and a counter it advanced by wall-clock time. Flux already
-/// has one of those, shared by every source, so this class publishes
-/// <see cref="BeatTimeline"/>s instead and lets <see cref="BeatGrid"/> do the
-/// counting. That is what makes an audio tempo interchangeable with a Link tempo
-/// rather than a second opinion running alongside it.
-///
-/// It is pure in the sense that matters: no audio device, no clock of its own, no
-/// threads. Every timing decision comes from the timestamp on the frame it is
-/// handed, so a recorded run replays identically and a test does not have to wait
-/// for real seconds to pass.
+/// It is pure: no device, no clock, no threads. Timing comes from the frame's
+/// timestamp, so a recorded run replays identically.
 /// </summary>
 internal sealed class AudioBeatDetector {
   private int sensitivity;
@@ -356,6 +343,37 @@ internal sealed class AudioBeatDetector {
       return;
     }
 
+    List<double> intervals = this.RecentIntervals();
+    if(intervals.Count < AudioConstants.MinIntervalsForBpm) {
+      return;
+    }
+
+    intervals.Sort();
+
+    // The lower of the two middle values on an even count, which is what the scene
+    // does. Transcribed rather than corrected to a true median: on a run of
+    // intervals this short the difference is under a millisecond, and the tuning
+    // that follows was done against this.
+    double median = intervals[intervals.Count / 2];
+    double rawBpm = 60_000.0 / median;
+
+    double mean = this.MeasureSpread(intervals);
+
+    if(this.locked) {
+      this.Refine();
+      this.MaybeUnlock(rawBpm, nowMillis);
+
+      return;
+    }
+
+    this.SmoothOrLock(rawBpm, mean, nowMillis);
+  }
+
+  /// <summary>
+  /// The intervals between recent onsets that fit the tempo band, with a missed kick folded back to
+  /// one beat.
+  /// </summary>
+  private List<double> RecentIntervals() {
     double beatMillis = this.smoothedBpm > 0 ? 60_000.0 / this.smoothedBpm : 0;
 
     List<double> intervals = new List<double>(this.beatTimes.Count);
@@ -382,19 +400,11 @@ internal sealed class AudioBeatDetector {
       intervals.Add(interval);
     }
 
-    if(intervals.Count < AudioConstants.MinIntervalsForBpm) {
-      return;
-    }
+    return intervals;
+  }
 
-    intervals.Sort();
-
-    // The lower of the two middle values on an even count, which is what the scene
-    // does. Transcribed rather than corrected to a true median: on a run of
-    // intervals this short the difference is under a millisecond, and the tuning
-    // that follows was done against this.
-    double median = intervals[intervals.Count / 2];
-    double rawBpm = 60_000.0 / median;
-
+  /// <summary>Sets <see cref="relativeSpread"/> from the intervals and returns their mean.</summary>
+  private double MeasureSpread(List<double> intervals) {
     double mean = 0;
     foreach(double interval in intervals) {
       mean += interval;
@@ -410,13 +420,10 @@ internal sealed class AudioBeatDetector {
     variance /= intervals.Count;
     this.relativeSpread = mean > 0 ? Math.Sqrt(variance) / mean : 1.0;
 
-    if(this.locked) {
-      this.Refine();
-      this.MaybeUnlock(rawBpm, nowMillis);
+    return mean;
+  }
 
-      return;
-    }
-
+  private void SmoothOrLock(double rawBpm, double mean, double nowMillis) {
     this.smoothedBpm = this.smoothedBpm == 0
       ? rawBpm
       : (this.smoothedBpm * AudioConstants.BpmSmoothingHeld) + (rawBpm * AudioConstants.BpmSmoothingFresh);
@@ -439,24 +446,16 @@ internal sealed class AudioBeatDetector {
   /// Sharpens a locked tempo from the onsets since, instead of leaving it as
   /// minted.
   ///
-  /// The scene froze the estimate at the moment of locking, which makes the
-  /// reported tempo a mean over at most nineteen intervals from the track's
-  /// intro - and onset times quantize to the frame grid, so that snapshot
-  /// carries a sampling error worth most of a BPM in either direction, then
-  /// stands for the rest of the track. Re-deriving the tempo from the endpoints
-  /// of a run divides the same jitter by the whole span rather than by one
-  /// interval, and updating through the existing smoothing keeps the readout
-  /// calm.
+  /// The scene froze the estimate at the moment of locking: a mean over at most
+  /// nineteen intervals from the intro, quantized to the frame grid, so it carries
+  /// a sampling error worth most of a BPM for the rest of the track. Re-deriving
+  /// the tempo from the endpoints of a run divides that jitter by the whole span,
+  /// and the existing smoothing keeps the readout calm.
   ///
-  /// Only grid-consistent evidence refines: the longest run of intervals ending
-  /// at the newest onset in which every interval sits within the fold tolerance
-  /// of a whole number of beats, few enough beats that the rounding is
-  /// unambiguous. A suffix rather than the whole window, because a mix has an
-  /// off-grid onset more often than once per window and a gate demanding twenty
-  /// clean onsets in a row would never open. The run has to be worth at least as
-  /// many beats as locking demands - a refinement is held to the same evidence
-  /// bar as the lock it adjusts - which is also what keeps contamination from
-  /// steering the lock the way the unlock rule forbids.
+  /// Only grid-consistent evidence refines: the longest suffix of intervals ending
+  /// at the newest onset, each within the fold tolerance of a whole number of
+  /// beats. A suffix, because a mix has an off-grid onset more often than once per
+  /// window. The run must be worth as many beats as locking demands.
   /// </summary>
   private void Refine() {
     double beatMillis = 60_000.0 / this.smoothedBpm;
@@ -497,17 +496,14 @@ internal sealed class AudioBeatDetector {
   /// Twelve beats to lock; to unlock, a large disagreement, fifteen seconds of
   /// protection, and intervals consistent enough that the challenger could lock in
   /// its own right. The asymmetry is the point: a mix runs two tracks at once for
-  /// far longer than a bar, and a detector that unlocked on the incoming track's
-  /// first kick would throw away the tempo the floor is still dancing to.
+  /// far longer than a bar, and unlocking on the incoming track's first kick would
+  /// throw away the tempo the floor is still dancing to.
   ///
-  /// The consistency test is Flux's, not the scene's. A passage where offbeat
-  /// bass notes slip past the kick gate feeds the estimator a mixture of true
-  /// and half-shifted intervals, and a single median over that mixture can
-  /// disagree with the lock by more than the unlock threshold. The scene
-  /// surrendered the lock to that one outlier and adopted it wholesale, which
-  /// turns one bad window into a minute of wrong tempo. A real track change
-  /// produces intervals that agree with each other; a contaminated stretch does
-  /// not, and holding the lock through it is what the lock is for.
+  /// The consistency test is Flux's, not the scene's. Offbeat bass slipping past
+  /// the kick gate yields a mixture of true and half-shifted intervals whose median
+  /// can disagree with the lock; the scene adopted that outlier wholesale, a
+  /// minute of wrong tempo from one bad window. A real track change yields
+  /// intervals that agree with each other, a contaminated stretch does not.
   /// </summary>
   private void MaybeUnlock(double rawBpm, double nowMillis) {
     bool disagrees = Math.Abs(rawBpm - this.smoothedBpm) > AudioConstants.UnlockBpmDifference;

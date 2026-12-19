@@ -66,7 +66,7 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   /// Guards what the capture loop publishes and the web layer reads. Two threads,
   /// one of them at the state rate, so it is never contended.
   /// </summary>
-  private readonly object statusGate = new object();
+  private readonly Lock statusGate = new();
 
   /// <summary>
   /// Released by <see cref="TrySelect"/> so a device change takes effect at once
@@ -120,6 +120,7 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   // driving PollOnce directly. Fields rather than locals so one poll is a callable
   // step: the resolve, backoff and forget rules below are policy, not plumbing,
   // and policy that can only run against real hardware can only regress there.
+  [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed by the capture loop's finally, on the thread that owns the session.")]
   private AudioCaptureSession? session;
   private AudioDevice? capturing;
   private TimeSpan retryDelay = MinRetryDelay;
@@ -309,38 +310,15 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   /// Internal so the tests can run the loop's policy one step at a time against a
   /// fake catalog and a fake clock, without the timed wait between steps. The same
   /// seam <see cref="IAudioSamples"/> opens for the analyzer thread, for the same
-  /// Phase 1 reason: arithmetic that only runs against real hardware only fails
-  /// there.
+  /// reason: arithmetic that only runs against real hardware only fails there.
   /// </summary>
   internal void PollOnce() {
     AudioDevice? target = this.Resolve(this.catalog.Devices());
 
-    // A session is closed before anything else when its device is gone, has
-    // been superseded, or has reported an error. Keeping it would leave a dead
-    // device's last levels sitting on the meter.
-    if(this.session is not null && (target is null || target.Id != this.capturing?.Id || this.session.Failed)) {
-      bool broke = this.session.Failed;
-      this.log.LogInformation("Closing the audio capture of {Device}.", this.capturing?.Name);
-
-      this.session.Dispose();
-      this.session = null;
-      this.Forget(failedToOpen: broke);
-
-      this.retryDelay = MinRetryDelay;
-      this.retryDeviceId = broke ? this.capturing?.Id : null;
-      this.retryNotBeforeMicros = broke ? this.clock.NowMicros + (MinRetryDelay.TotalMilliseconds * 1000.0) : 0;
-      this.capturing = null;
-    }
+    this.CloseSessionThatNoLongerFits(target);
 
     if(target is null) {
-      if(!this.saidThereIsNothing) {
-        this.saidThereIsNothing = true;
-        this.log.LogInformation(
-          "No audio device matches {Preference}. Audio analysis is idle until one is selected.{Candidates}",
-          this.Describe(),
-          Candidates(this.Devices()));
-      }
-
+      this.SayNothingMatches();
       return;
     }
 
@@ -363,6 +341,45 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
       return;
     }
 
+    this.OpenOrBackOff(target);
+  }
+
+  /// <summary>
+  /// A session is closed before anything else when its device is gone, has
+  /// been superseded, or has reported an error. Keeping it would leave a dead
+  /// device's last levels sitting on the meter.
+  /// </summary>
+  private void CloseSessionThatNoLongerFits(AudioDevice? target) {
+    if(this.session is null || (target is not null && target.Id == this.capturing?.Id && !this.session.Failed)) {
+      return;
+    }
+
+    bool broke = this.session.Failed;
+    this.log.LogInformation("Closing the audio capture of {Device}.", this.capturing?.Name);
+
+    this.session.Dispose();
+    this.session = null;
+    this.Forget(failedToOpen: broke);
+
+    this.retryDelay = MinRetryDelay;
+    this.retryDeviceId = broke ? this.capturing?.Id : null;
+    this.retryNotBeforeMicros = broke ? this.clock.NowMicros + (MinRetryDelay.TotalMilliseconds * 1000.0) : 0;
+    this.capturing = null;
+  }
+
+  private void SayNothingMatches() {
+    if(this.saidThereIsNothing) {
+      return;
+    }
+
+    this.saidThereIsNothing = true;
+    this.log.LogInformation(
+      "No audio device matches {Preference}. Audio analysis is idle until one is selected.{Candidates}",
+      this.Describe(),
+      Candidates(this.Devices()));
+  }
+
+  private void OpenOrBackOff(AudioDevice target) {
     this.session = this.TryOpen(target);
     this.capturing = this.session is null ? null : target;
 
@@ -405,10 +422,12 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   }
 
   private AudioCaptureSession? TryOpen(AudioDevice device) {
+#pragma warning disable CA2000 // The session owns the endpoint once opened and is the caller's to dispose; the failure path below disposes the endpoint.
     MMDevice? endpoint = this.catalog.Open(device.Id);
     AudioCaptureSession? session = endpoint is null
       ? null
       : AudioCaptureSession.Open(device, endpoint, this.ring, this.meter, this.tap, this.log);
+#pragma warning restore CA2000
 
     if(session is null) {
       endpoint?.Dispose();
@@ -481,7 +500,7 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   /// Inputs only, never the render endpoints: on this rig the endpoint carrying
   /// the master mix is an input called <c>Microfoon (2- DDJ-FLX10)</c>, so the
   /// useful hint is the short list a human can recognise the controller in, not
-  /// thirteen render endpoints Phase 0 already proved are silent while ASIO owns
+  /// thirteen render endpoints that were measured silent while ASIO owns
   /// playback.
   /// </summary>
   private static string Candidates(IReadOnlyList<AudioDevice> devices) {

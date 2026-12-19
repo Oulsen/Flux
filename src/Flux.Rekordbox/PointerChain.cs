@@ -9,17 +9,15 @@ namespace Flux.Rekordbox;
 /// base, and each later offset is added to the pointer read at the address so far.
 /// The result is the address of the value itself, not a pointer to it.
 ///
-/// That is the order Cheat Engine writes chains in, and the order the chains for each
-/// rekordbox version are found and written down in, so the table can be copied from a
-/// probe session without translating it. A chain one hop short or one hop long reads
-/// a plausible number from the wrong place, which is the failure this project has to
-/// guard against: a broken chain is easy to see, a wrong one is not.
+/// That is the order Cheat Engine writes chains in and the order each version's chains
+/// are found in, so the table can be copied from a probe session without translating
+/// it. A chain one hop off reads a plausible number from the wrong place: a broken
+/// chain is easy to see, a wrong one is not.
 ///
-/// Every pointer read on the way is checked before it is followed. It has to lie in
-/// the user-mode half of a 64-bit address space and be 8-byte aligned, because what
-/// rekordbox stores there is a pointer to an object, and heap objects on x64 are at
-/// least that aligned. A value failing either test was not a pointer, and following
-/// it would at best fail to read and at worst read something else.
+/// Every pointer read on the way is checked before it is followed: it has to lie in
+/// the user-mode half of a 64-bit address space and be 8-byte aligned, as heap objects
+/// on x64 are. A value failing either test was not a pointer, and following it would at
+/// best fail to read and at worst read something else.
 /// </summary>
 internal sealed class PointerChain {
   /// <summary>Below this is the null page and the range Windows never maps.</summary>

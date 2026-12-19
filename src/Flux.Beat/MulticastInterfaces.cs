@@ -23,7 +23,7 @@ public sealed record NetworkCandidate(IPAddress Address, string Name, bool HasGa
 /// <summary>
 /// Picks the single interface to join the Link multicast group on.
 ///
-/// Choosing exactly one is not an optimisation. Phase 0 joined on two and
+/// Choosing exactly one is not an optimisation. Joining on two
 /// received every ALIVE datagram twice, which read as a ~123 ms packet interval
 /// instead of Link's ~250 ms - so any rate derived from arrivals would have been
 /// wrong by the number of interfaces present.

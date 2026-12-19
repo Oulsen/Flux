@@ -13,17 +13,15 @@ public readonly record struct SyncSourceReport(string Name, SyncSourceStatus Sta
 /// Holds the registered sync sources and forwards exactly one of them to the
 /// <see cref="BeatGrid"/>.
 ///
-/// This class exists so that "which source is driving the lights?" has one
-/// answer in one place. Every source publishes all the time; only the active
-/// one's timelines reach the grid. The alternative - sources knowing whether
-/// they are active and staying quiet if not - spreads the same decision across
-/// every source that will ever be written, and makes switching a race between
-/// two of them.
+/// "Which source is driving the lights?" has one answer in one place. Every source
+/// publishes all the time and only the active one's timelines reach the grid;
+/// sources deciding for themselves whether to stay quiet would spread that decision
+/// across every source and make switching a race between two of them.
 ///
-/// The last timeline from every source is kept, active or not. That is what
-/// makes switching feel instant: a manual tempo set two minutes ago is still
-/// there when Manual is selected, where waiting for the source to work its
-/// tempo out again would mean a dark room for as long as that takes.
+/// The last timeline from every source is kept, active or not, so switching is
+/// instant: a manual tempo set two minutes ago is still there when Manual is
+/// selected, where waiting for a source to work its tempo out again would mean a
+/// dark room for as long as that takes.
 /// </summary>
 public sealed class SyncSourceManager {
   private readonly BeatGrid grid;
@@ -42,7 +40,7 @@ public sealed class SyncSourceManager {
 
   private readonly IBeatSettingsStore? settings;
   private readonly ILogger<SyncSourceManager> log;
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
 
   /// <summary>
   /// Held across a whole selection, so two pages choosing at once finish in the order
@@ -52,7 +50,7 @@ public sealed class SyncSourceManager {
   /// timeline, and holding the lock sources publish through across either would put
   /// every beat behind a disk write. Only another selection waits on this one.
   /// </summary>
-  private readonly object selectGate = new object();
+  private readonly Lock selectGate = new();
 
   private readonly Dictionary<string, Registration> sources =
     new Dictionary<string, Registration>(StringComparer.OrdinalIgnoreCase);
@@ -104,17 +102,14 @@ public sealed class SyncSourceManager {
   ///
   /// The preferred source - the one last chosen from the page, or
   /// <c>Beat:DefaultSource</c> where nobody has chosen - becomes active as soon as it
-  /// registers, whenever that happens to be. Until then the first source to
-  /// register holds the position, so a build without it still starts with something
-  /// selected rather than with nothing. Neither case touches the grid: nothing has
-  /// published yet, so there is no timeline to swap.
+  /// registers. Until then the first source to register holds the position, so a build
+  /// without it still starts with something selected. Neither case touches the grid:
+  /// nothing has published yet, so there is no timeline to swap.
   ///
-  /// Sources call this from their own constructors, so <paramref name="source"/>
-  /// is not fully constructed yet. That is safe by contract rather than by luck:
-  /// <see cref="ISyncSource.Status"/> may be called at any moment, so it must
-  /// only read fields, and a source whose fields are still at their defaults has
-  /// to report <see cref="SyncSourceState.Waiting"/> - which is the truth about a
-  /// source that has not started.
+  /// Sources call this from their own constructors, so <paramref name="source"/> is
+  /// not fully constructed. That is safe by contract: <see cref="ISyncSource.Status"/>
+  /// may be called at any moment, so it must only read fields, and a source whose
+  /// fields are at their defaults reports <see cref="SyncSourceState.Waiting"/>.
   /// </summary>
   /// <exception cref="InvalidOperationException">Two sources claim the same name.</exception>
   public ITimelineSink Register(ISyncSource source) {

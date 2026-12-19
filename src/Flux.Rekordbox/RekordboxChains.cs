@@ -16,20 +16,16 @@ internal sealed record RekordboxReading(IReadOnlyList<DeckReading> Decks, int? M
 /// The pointer chains for one rekordbox version, and the table of every version Flux
 /// knows.
 ///
-/// The table is a data file, <c>chains.json</c>, compiled into the assembly, and it is
-/// keyed by the exact version: a rekordbox Flux has no entry for is read not at all,
-/// newer ones included. That is the whole safety model. Chains move between versions,
-/// and a chain from one version walked in the next does not reliably break - at the
-/// desk one read a plausible BPM from the wrong structure until the decks changed -
-/// so "closest known version" would be the one policy guaranteed to fail quietly. A
-/// new version gets its own entry once its chains are found and have survived a
+/// The table is a data file, <c>chains.json</c>, compiled into the assembly and keyed
+/// by the exact version: a rekordbox Flux has no entry for is not read at all, newer
+/// ones included. That is the whole safety model. A chain walked in another version
+/// does not reliably break - at the desk one read a plausible BPM from the wrong
+/// structure until the decks changed - so "closest known version" would fail quietly.
+/// A new version gets its own entry once its chains are found and have survived a
 /// restart; <c>docs/rekordbox-chains.md</c> says how, and what each entry rests on.
 ///
-/// The table is checked when it loads, which for the built-in one is the first attach
-/// to rekordbox, and a malformed entry throws with the version and field named rather
-/// than reading from the wrong place. The tests load the built-in table, so such an
-/// entry fails them before it ships; at run time it would only be logged on every
-/// attach, since the load is not retried.
+/// The table is checked when it loads, and a malformed entry throws with the version and
+/// field named. The tests load the built-in table, so such an entry fails before it ships.
 /// </summary>
 internal sealed class RekordboxChains {
   private const string ResourceName = "Flux.Rekordbox.chains.json";

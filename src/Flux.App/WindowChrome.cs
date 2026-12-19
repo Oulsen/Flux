@@ -15,7 +15,7 @@ namespace Flux.App;
 /// cosmetic either way, so every result is ignored.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal static class WindowChrome {
+internal static partial class WindowChrome {
   /// <summary><c>--surface</c>: the page's background, and so the title bar's.</summary>
   internal static readonly Color Surface = Color.FromArgb(0x0b, 0x0d, 0x12);
 
@@ -53,6 +53,7 @@ internal static class WindowChrome {
     return color.R | (color.G << 8) | (color.B << 16);
   }
 
-  [DllImport("dwmapi.dll")]
-  private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+  [LibraryImport("dwmapi.dll")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 }

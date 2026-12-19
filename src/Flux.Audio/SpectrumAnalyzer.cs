@@ -9,21 +9,18 @@ namespace Flux.Audio;
 /// Turns captured audio into a spectrum, sixty times a second, on a thread of its
 /// own.
 ///
-/// The frame loop repeats the lesson Phase 1's beat scheduler paid for. It aims at
-/// absolute timestamps rather than sleeping "one frame" at a time, because
-/// sleeping a duration accumulates every scheduling error the operating system
-/// hands out. And it <em>fires a late frame</em> rather than resyncing to the next
-/// one: treating any overshoot as a miss makes a loop perpetually chase the
-/// following deadline, and the first version of the beat scheduler fired exactly
-/// zero beats that way. Only a test that runs this thread can catch that, which is
-/// why <see cref="IAudioSamples"/> exists.
+/// The frame loop aims at absolute timestamps rather than sleeping "one frame" at
+/// a time, because sleeping a duration accumulates every scheduling error the
+/// operating system hands out. It <em>fires a late frame</em> rather than
+/// resyncing to the next one: treating any overshoot as a miss makes a loop
+/// perpetually chase the following deadline and fire nothing. Only a test that
+/// runs this thread can catch that, which is why <see cref="IAudioSamples"/> exists.
 ///
-/// The one thing it does not do is catch up. A loop that fell a whole frame behind
-/// does not then produce two frames from one window of audio: the second would
-/// have no flux against the first, and the detector would read a discontinuity
-/// where the music has none.
+/// It never catches up: a frame behind does not produce two frames from one
+/// window of audio, because the second would have no flux against the first and
+/// the detector would read a discontinuity where the music has none.
 /// </summary>
-internal sealed class SpectrumAnalyzer: IHostedService, IDisposable {
+internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
   /// <summary>
   /// Undoes the two halvings between a full-scale sine and its bin.
   ///
@@ -290,7 +287,7 @@ internal sealed class SpectrumAnalyzer: IHostedService, IDisposable {
       // One misbehaving handler must not take the analyzer thread down with it: the
       // visualizer is fed from here too, and it is the instrument the detector is
       // being judged with.
-      this.log.LogError(ex, "A spectrum handler threw.");
+      this.LogHandlerThrew(ex);
     }
 
     return true;
@@ -389,4 +386,7 @@ internal sealed class SpectrumAnalyzer: IHostedService, IDisposable {
     Array.Clear(this.smoothed);
     Array.Clear(this.spectrum);
   }
+
+  [LoggerMessage(Level = LogLevel.Error, Message = "A spectrum handler threw.")]
+  private partial void LogHandlerThrew(Exception exception);
 }

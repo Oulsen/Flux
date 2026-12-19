@@ -66,7 +66,7 @@ public sealed class ConsoleAudioMonitor: BackgroundService {
   /// One line: what is open, how it is behaving, and how loud it is.
   ///
   /// Levels are printed in dBFS beside the bar because the interesting readings
-  /// live in the bottom fifth of a linear scale - the Phase 0 measurement of this
+  /// live in the bottom fifth of a linear scale - the measurement of this
   /// controller's mix was -23 dBFS RMS, which on a 0-to-1 bar is a barely visible
   /// stub.
   /// </summary>

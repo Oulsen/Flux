@@ -1,42 +1,30 @@
+using Flux.Beat;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Flux.Hue;
 
-/// <summary>
-/// The choices a user made that are not secrets.
-/// </summary>
+/// <summary>The choices a user made that are not secrets.</summary>
 /// <param name="EntertainmentAreaId">
-/// The area lights are streamed to. Null until one is chosen, which is also the
-/// state after pairing a bridge that has more than one.
+/// The area lights are streamed to. Null until one is chosen, which is also the state after pairing
+/// a bridge that has more than one.
 /// </param>
 /// <param name="LatencyOffsetMs">
-/// The offset the user tuned by eye, or null when they never touched the slider.
-///
-/// Null rather than zero, because the two mean different things: null defers to
-/// <see cref="HueOptions.LatencyOffsetMs"/>, while zero is somebody deciding this rig
-/// needs no correction. Collapsing them would make a configured default impossible to
-/// change back to.
+/// The offset the user tuned by eye, or null when they never touched the slider. Null rather than
+/// zero: null defers to <see cref="HueOptions.LatencyOffsetMs"/>, while zero is somebody deciding
+/// this rig needs no correction.
 /// </param>
 /// <param name="LastBridgeAddress">
-/// Where the paired bridge last answered, kept as a hint and never as the truth.
-///
-/// Credentials still belong to a bridge id rather than to an address. The hint is
-/// tried first on every connect, because discovery is slow where it works at all: a
-/// Hue Bridge Pro answers neither mDNS nor SSDP, so discovery runs through the LAN
-/// scan and a cloud lookup rate-limited to about one request every fifteen minutes,
-/// and the bridge is nearly always still where it answered last. The hint is verified
-/// before it is used, by asking whatever answers there for its id, so a stale one is
-/// discarded rather than believed and discovery takes over. When discovery finds
-/// nothing, the hint is asked once more before Flux reports the bridge missing.
+/// Where the paired bridge last answered, a hint and never the truth. Tried first on every
+/// connect, because discovery is slow (a Hue Bridge Pro answers neither mDNS nor SSDP, and the
+/// cloud lookup is rate-limited to about one request every fifteen minutes). Verified by asking
+/// whatever answers for its id, so a stale one is discarded; asked once more when discovery
+/// finds nothing, before Flux reports the bridge missing.
 /// </param>
 /// <param name="Light">
-/// How the user has the light engine set, or null while they have never changed it.
-///
-/// Null rather than a copy of <see cref="LightSettings.Default"/>, on the same
-/// argument as the offset: writing the defaults out the first time Flux runs would
-/// freeze them, and a default that can never move again is not a default.
+/// How the user has the light engine set, or null while they have never changed it. Null rather
+/// than a copy of <see cref="LightSettings.Default"/>: writing the defaults out would freeze them.
 /// </param>
 public sealed record HueSettings(
   Guid? EntertainmentAreaId,
@@ -66,8 +54,6 @@ public interface IHueSettingsStore {
 
 /// <summary>Plain JSON beside the credentials, in the same per-user folder.</summary>
 internal sealed class JsonHueSettingsStore: IHueSettingsStore {
-  private const string FileName = "hue-settings.json";
-
   /// <summary>
   /// Indented, and enums by name rather than by number.
   ///
@@ -77,55 +63,32 @@ internal sealed class JsonHueSettingsStore: IHueSettingsStore {
   /// made - a change with no compile error and no runtime error, only different
   /// colours. By name it is immune to reordering, and the file says <c>"warm"</c> to
   /// whoever opens it, which is the point of keeping preferences out of the encrypted
-  /// store in the first place.
+  /// store in the first place. The read uses the same options, and numbers still load
+  /// because the converter accepts both.
   /// </summary>
   private static readonly JsonSerializerOptions Formatted = new JsonSerializerOptions {
     WriteIndented = true,
     Converters = { new JsonStringEnumConverter() },
   };
 
-  private readonly string _directory;
-  private readonly ILogger<JsonHueSettingsStore> _logger;
-  private readonly object _gate = new();
+  private readonly JsonSettingsStore<HueSettings> file;
 
   public JsonHueSettingsStore(string directory, ILogger<JsonHueSettingsStore> logger) {
     ArgumentException.ThrowIfNullOrWhiteSpace(directory);
     ArgumentNullException.ThrowIfNull(logger);
 
-    _directory = directory;
-    _logger = logger;
+    // Throw rather than log: this is saved from a deliberate act of setup, so the caller is told.
+    this.file = new JsonSettingsStore<HueSettings>(
+      Path.Combine(directory, "hue-settings.json"), Formatted, logger, "Hue settings", WriteFailure.Throw);
   }
 
-  private string Path => System.IO.Path.Combine(_directory, FileName);
-
   public HueSettings Load() {
-    lock(_gate) {
-      if(!File.Exists(Path)) {
-        return HueSettings.Empty;
-      }
-
-      try {
-        // The same options as the write, which matters rather than being tidy: without
-        // them a palette written as "warm" would not read back at all. Numbers still
-        // load, because the converter accepts both, so a file written by an earlier
-        // build keeps working.
-        return JsonSerializer.Deserialize<HueSettings>(File.ReadAllText(Path), Formatted) ?? HueSettings.Empty;
-      } catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException) {
-        // A preference nobody can read is not worth failing a launch over: the cost
-        // is one forgotten choice, and the alternative is an application that will
-        // not start because of a file somebody hand-edited.
-        _logger.LogWarning(e, "Hue settings at {Path} could not be read. Starting with none.", Path);
-        return HueSettings.Empty;
-      }
-    }
+    return this.file.Load(HueSettings.Empty);
   }
 
   public void Save(HueSettings settings) {
     ArgumentNullException.ThrowIfNull(settings);
 
-    lock(_gate) {
-      Directory.CreateDirectory(_directory);
-      File.WriteAllText(Path, JsonSerializer.Serialize(settings, Formatted));
-    }
+    this.file.Save(settings);
   }
 }

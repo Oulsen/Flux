@@ -47,6 +47,7 @@ public sealed class HueBridgeService: BackgroundService {
   private readonly object _pairingGate = new();
 
   /// <summary>The countdown in flight, or null when nobody is pairing.</summary>
+  [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Points at the countdown whose creator disposes it in a finally, under the same lock.")]
   private CancellationTokenSource? _pairing;
 
   private HueConnection _connection;
@@ -364,7 +365,9 @@ public sealed class HueBridgeService: BackgroundService {
   /// </summary>
   public async Task ForgetAsync(CancellationToken cancellationToken) {
     lock(_pairingGate) {
+#pragma warning disable CA1849 // CancelAsync cannot be awaited under a lock, and no callback is registered that could block.
       _pairing?.Cancel();
+#pragma warning restore CA1849
     }
 
     await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

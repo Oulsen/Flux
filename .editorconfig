@@ -250,21 +250,31 @@ dotnet_diagnostic.CA1848.severity = suggestion
 
 # Disposal: an undisposed socket, stream or token source (N6).
 dotnet_diagnostic.CA1001.severity = suggestion
-dotnet_diagnostic.CA2000.severity = suggestion
-dotnet_diagnostic.CA2213.severity = suggestion
-dotnet_diagnostic.CA2025.severity = suggestion
+dotnet_diagnostic.CA2000.severity = warning
+dotnet_diagnostic.CA2213.severity = warning
+dotnet_diagnostic.CA2025.severity = warning
 
 # Async: a token not passed on, a synchronous wait inside async code (N1).
 dotnet_diagnostic.CA2016.severity = suggestion
-dotnet_diagnostic.CA1849.severity = suggestion
+dotnet_diagnostic.CA1849.severity = warning
 
 # P/Invoke: an ignored result, an unpinned DLL search path (N8).
-dotnet_diagnostic.CA1806.severity = suggestion
-dotnet_diagnostic.CA5392.severity = suggestion
+dotnet_diagnostic.CA1806.severity = warning
+dotnet_diagnostic.CA5392.severity = warning
+dotnet_diagnostic.SYSLIB1054.severity = warning
 
 # Dead code an edit left behind.
 dotnet_diagnostic.IDE0051.severity = suggestion
-dotnet_diagnostic.IDE0052.severity = suggestion
+dotnet_diagnostic.IDE0052.severity = warning
+
+# Test code builds fakes, sockets and hosts per case and lets the test's end or the
+# process reclaim them, and it blocks on purpose where the subject is synchronous. The
+# disposal and async rules above guard product code, so here they only report.
+[tests/**.cs]
+dotnet_diagnostic.CA2000.severity = suggestion
+dotnet_diagnostic.CA2213.severity = suggestion
+dotnet_diagnostic.CA2025.severity = suggestion
+dotnet_diagnostic.CA1849.severity = suggestion
 
 # ---------------------------------------------------------------------------
 # Frontend (Svelte + TypeScript) and other text files

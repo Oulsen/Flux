@@ -16,9 +16,8 @@ using Velopack;
 namespace Flux.App;
 
 /// <summary>
-/// The host process, from Phase 1 to release, and since Phase 5 the desktop shell
-/// around it: later phases change what this process hosts, never which executable
-/// runs.
+/// The host process, with the desktop shell around it. What it hosts can grow; the
+/// executable that runs never changes.
 ///
 /// The host is started and not run. The lights, the audio and the web server all live
 /// in it and none of them need a window, so the process waits on the shell's message
@@ -49,11 +48,58 @@ internal static class Program {
 
     using FileLoggerProvider fileLog = new FileLoggerProvider(FluxPaths.Logs, DateTime.Now);
     ILogger startup = fileLog.CreateLogger("Flux.App");
+    LogUnhandledFailures(startup, fileLog);
 
-    // Anything that escapes a thread-pool thread ends the process, and a window
-    // application has nowhere to print the reason. The log is the one record left, and
-    // it is flushed here: logging only queues the line, and the process ends as soon as
-    // this handler returns, long before the writer would have got to it.
+    ApplicationConfiguration.Initialize();
+
+    WebApplication? started = StartHost(launch, fileLog, startup, instance);
+    if(started is null) {
+      return 1;
+    }
+
+    WebApplication app = started;
+    Lazy<Task> stopped = StopHostOnce(app, startup);
+
+    // The session is left before the stop, not after, for the reason the loop's own exit
+    // leaves it first: a launch while the host stops has to be a real start. Here it
+    // matters more, since this stop blocks the shell's thread, and a later copy that
+    // found the session held would ask that thread to show a window it never gets to
+    // and then leave, so End task followed by a relaunch would give no Flux at all.
+    // Both callers are on this thread, which is the one that holds the session.
+    void StopHost() {
+      instance.Leave();
+      stopped.Value.GetAwaiter().GetResult();
+    }
+
+#pragma warning disable CA2000 // Disposed by the using in RunShellThenStopHost, which the analyzer cannot follow across a call.
+    ShellContext? shell = OpenShell(app, StopHost, stopped, launch, fileLog, startup, instance);
+#pragma warning restore CA2000
+    if(shell is null) {
+      return 1;
+    }
+
+    // Taken before the container is disposed, and used after: a downloaded release is
+    // applied only once everything above has stopped.
+    UpdateService updates = app.Services.GetRequiredService<UpdateService>();
+
+    RunShellThenStopHost(shell, app, stopped, instance);
+
+    updates.ApplyOnExit();
+
+    startup.LogInformation("Flux stopped.");
+
+    return 0;
+  }
+
+  /// <summary>
+  /// Puts every failure that would otherwise vanish into the log.
+  ///
+  /// Anything that escapes a thread-pool thread ends the process, and a window
+  /// application has nowhere to print the reason. The log is the one record left, and
+  /// it is flushed in the handler: logging only queues the line, and the process ends as
+  /// soon as the handler returns, long before the writer would have got to it.
+  /// </summary>
+  private static void LogUnhandledFailures(ILogger startup, FileLoggerProvider fileLog) {
     AppDomain.CurrentDomain.UnhandledException += (_, e) => {
       startup.LogCritical(e.ExceptionObject as Exception, "Flux stopped on an unhandled exception.");
       fileLog.Dispose();
@@ -73,9 +119,16 @@ internal static class Program {
     // run on the host's threads, and a tray menu that threw once is no reason to cut them.
     Application.ThreadException += (_, e) =>
       startup.LogError(e.Exception, "The window or the tray failed on something it was doing.");
+  }
 
-    ApplicationConfiguration.Initialize();
-
+  /// <summary>
+  /// Builds and starts the host, or reports why it could not and returns null.
+  /// </summary>
+  private static WebApplication? StartHost(
+    LaunchOptions launch,
+    FileLoggerProvider fileLog,
+    ILogger startup,
+    SingleInstance instance) {
     WebApplication? app = null;
 
     try {
@@ -85,6 +138,8 @@ internal static class Program {
       // synchronization context yet, but blocking the one thread a later context
       // would post back to is how a startup deadlocks, and this costs nothing.
       Task.Run(app.StartFluxAsync).GetAwaiter().GetResult();
+
+      return app;
     } catch(Exception ex) {
       startup.LogCritical(ex, "Flux could not start.");
 
@@ -99,70 +154,75 @@ internal static class Program {
       instance.Leave();
       ReportStartupFailure(ex, fileLog.Path, launch.Console);
 
-      return 1;
+      return null;
     }
+  }
 
-    // Once, whoever asks first: the shell when the session ends, which has to wait for
-    // it there, or this method when the loop has ended. Off this thread for the reason
-    // the start was: the shell's synchronization context is installed here, and a
-    // continuation posted to a loop that is blocked or has ended would never run.
-    //
-    // A stop that fails is logged here and not rethrown, because both callers are on
-    // the way out: rethrown, it would escape a window message in the middle of the
-    // session ending, or skip the dispose below and end the process on a crash that
-    // says nothing more than the log already does. A service that threw or overran
-    // the shutdown timeout has stopped as far as it ever will.
-    Lazy<Task> stopped = new Lazy<Task>(() => Task.Run(async () => {
+  /// <summary>
+  /// The host's stop, run once whoever asks first: the shell when the session ends, which
+  /// has to wait for it there, or Main when the loop has ended. Off the calling thread for
+  /// the reason the start was: the shell's synchronization context is installed there, and
+  /// a continuation posted to a loop that is blocked or has ended would never run.
+  ///
+  /// A stop that fails is logged here and not rethrown, because both callers are on
+  /// the way out: rethrown, it would escape a window message in the middle of the
+  /// session ending, or skip the dispose after it and end the process on a crash that
+  /// says nothing more than the log already does. A service that threw or overran
+  /// the shutdown timeout has stopped as far as it ever will.
+  /// </summary>
+  private static Lazy<Task> StopHostOnce(WebApplication app, ILogger startup) {
+    return new Lazy<Task>(() => Task.Run(async () => {
       try {
         await app.StopAsync().ConfigureAwait(false);
       } catch(Exception ex) {
         startup.LogError(ex, "Flux did not stop cleanly.");
       }
     }));
+  }
 
-    // The session is left before the stop, not after, for the reason the loop's own exit
-    // leaves it first: a launch while the host stops has to be a real start. Here it
-    // matters more, since this stop blocks the shell's thread, and a later copy that
-    // found the session held would ask that thread to show a window it never gets to
-    // and then leave, so End task followed by a relaunch would give no Flux at all.
-    // Both callers are on this thread, which is the one that holds the session.
-    void StopHost() {
-      instance.Leave();
-      stopped.Value.GetAwaiter().GetResult();
-    }
-
-    ShellContext shell;
-
-    // The host is running by now, so a failure here is still a failed start and is
-    // reported as one: stopped and disposed before the message, as above, rather than
-    // left to escape Main as a crash that only the log explains.
+  /// <summary>
+  /// Creates the window, or reports why it could not, stops the host and returns null.
+  ///
+  /// The host is running by now, so a failure here is still a failed start and is
+  /// reported as one: stopped and disposed before the message, rather than left to
+  /// escape Main as a crash that only the log explains.
+  /// </summary>
+  private static ShellContext? OpenShell(
+    WebApplication app,
+    Action stopHost,
+    Lazy<Task> stopped,
+    LaunchOptions launch,
+    FileLoggerProvider fileLog,
+    ILogger startup,
+    SingleInstance instance) {
     try {
       IHostApplicationLifetime lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
       Uri page = app.Services.GetRequiredService<IOptions<WebOptions>>().Value.LocalPageUri();
       ILogger shellLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Flux.App.Shell");
 
-      shell = new ShellContext(page, FluxPaths.WebView2, lifetime, StopHost, shellLog);
+      return new ShellContext(page, FluxPaths.WebView2, lifetime, stopHost, shellLog);
     } catch(Exception ex) {
       startup.LogCritical(ex, "Flux could not open its window.");
 
-      Task.Run(async () => {
-        await stopped.Value.ConfigureAwait(false);
-        await app.DisposeAsync().ConfigureAwait(false);
-      }).GetAwaiter().GetResult();
+      StopAndDispose(app, stopped);
 
       instance.Leave();
       ReportStartupFailure(ex, fileLog.Path, launch.Console);
 
-      return 1;
+      return null;
     }
+  }
 
-    // Taken before the container is disposed, and used after: a downloaded release is
-    // applied only once everything above has stopped.
-    UpdateService updates = app.Services.GetRequiredService<UpdateService>();
-
-    // In a finally, so a shell that throws out of its loop still stops the host
-    // properly rather than leaving the process to end with the stream to the bridge
-    // cut mid-frame.
+  /// <summary>
+  /// Runs the window until it ends. In a finally, so a shell that throws out of its loop
+  /// still stops the host properly rather than leaving the process to end with the stream
+  /// to the bridge cut mid-frame.
+  /// </summary>
+  private static void RunShellThenStopHost(
+    ShellContext shell,
+    WebApplication app,
+    Lazy<Task> stopped,
+    SingleInstance instance) {
     try {
       using(shell) {
         try {
@@ -175,17 +235,15 @@ internal static class Program {
         }
       }
     } finally {
-      Task.Run(async () => {
-        await stopped.Value.ConfigureAwait(false);
-        await app.DisposeAsync().ConfigureAwait(false);
-      }).GetAwaiter().GetResult();
+      StopAndDispose(app, stopped);
     }
+  }
 
-    updates.ApplyOnExit();
-
-    startup.LogInformation("Flux stopped.");
-
-    return 0;
+  private static void StopAndDispose(WebApplication app, Lazy<Task> stopped) {
+    Task.Run(async () => {
+      await stopped.Value.ConfigureAwait(false);
+      await app.DisposeAsync().ConfigureAwait(false);
+    }).GetAwaiter().GetResult();
   }
 
   private static WebApplication BuildHost(LaunchOptions launch, FileLoggerProvider fileLog) {
@@ -200,6 +258,21 @@ internal static class Program {
       ContentRootPath = AppContext.BaseDirectory,
     });
 
+    AddConfiguration(builder, launch);
+    AddLogging(builder, launch, fileLog);
+    AddCoreServices(builder);
+    AddConsoleMonitors(builder, launch, fileLog);
+    AddUpdates(builder);
+
+    builder.AddFluxWeb();
+
+    WebApplication app = builder.Build();
+    app.MapFluxWeb();
+
+    return app;
+  }
+
+  private static void AddConfiguration(WebApplicationBuilder builder, LaunchOptions launch) {
     // The command line again after the local file, so that it still has the last word.
     // The host reads it before this line, and a local file that spells out a setting -
     // even as null, which is how the recording paths are written there - would
@@ -225,7 +298,9 @@ internal static class Program {
       optional: true,
       reloadOnChange: false);
     builder.Configuration.AddCommandLine(launch.HostArguments);
+  }
 
+  private static void AddLogging(WebApplicationBuilder builder, LaunchOptions launch, FileLoggerProvider fileLog) {
     // The file always, the console only when there is one. The provider is owned by
     // Main rather than by the container, so the last lines of a shutdown are flushed
     // after everything that could log them has stopped.
@@ -240,7 +315,9 @@ internal static class Program {
       Console.WriteLine("Ctrl+C here, or Quit in the tray, stops it.");
       Console.WriteLine();
     }
+  }
 
+  private static void AddCoreServices(WebApplicationBuilder builder) {
     // Registration order is start order, and the timer resolution has to be up
     // before the beat scheduler starts sleeping against it. The grid and scheduler
     // come next, then the sources that feed them.
@@ -249,9 +326,9 @@ internal static class Program {
     builder.Services.AddAbletonLink(builder.Configuration);
 
     // Capture and analysis run whichever source is driving the beat, because the
-    // spectrum they feed is the instrument every later phase is checked against. A
+    // spectrum they feed is the instrument everything downstream is checked against. A
     // spectrum that went dark because the DJ selected Link would switch itself off
-    // exactly when it was being used to check the thing under test. Detection is
+    // exactly when it was the instrument checking the thing under test. Detection is
     // registered on top of them and publishes unconditionally: an unselected source
     // stays warm, so choosing audio takes effect on the next frame rather than after
     // however long the detector needs to find the tempo again.
@@ -276,10 +353,11 @@ internal static class Program {
     // setting fail at startup with a message naming the key, rather than inside a
     // background loop where it would look like a bridge nobody switched on.
     builder.Services.AddHue(builder.Configuration);
+  }
 
-    // The per-beat console line was Phase 1's stand-in for the visualizer; the web
-    // app has taken that job, so it is opt-in diagnostics now - three lines a
-    // second, for nobody, on a default night.
+  private static void AddConsoleMonitors(WebApplicationBuilder builder, LaunchOptions launch, FileLoggerProvider fileLog) {
+    // The per-beat console line is opt-in diagnostics, because the web app is the
+    // visualizer: three lines a second, for nobody, on a default night.
     bool beatLog = builder.Configuration.GetValue("Console:BeatLog", defaultValue: false);
 
     // The same arrangement for the capture level, and for a sharper reason: a device
@@ -303,7 +381,9 @@ internal static class Program {
         "Console:BeatLog and Console:AudioMeter only print with a console. Start Flux with {Flag} to see them.",
         LaunchOptions.ConsoleFlag);
     }
+  }
 
+  private static void AddUpdates(WebApplicationBuilder builder) {
     // Updating itself, for a copy Setup.exe installed. A development build registers it
     // too and reports it unavailable, so the page behaves the same either way.
     bool updatesEnabled = builder.Configuration.GetValue("Updates:Enabled", defaultValue: true);
@@ -315,13 +395,6 @@ internal static class Program {
       provider.GetRequiredService<ILogger<UpdateService>>()));
     builder.Services.AddSingleton<IAppUpdates>(provider => provider.GetRequiredService<UpdateService>());
     builder.Services.AddHostedService<UpdateCheckService>();
-
-    builder.AddFluxWeb();
-
-    WebApplication app = builder.Build();
-    app.MapFluxWeb();
-
-    return app;
   }
 
   /// <summary>

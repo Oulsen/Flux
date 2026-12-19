@@ -100,7 +100,7 @@ public static class WebHostExtensions {
       provider.GetService<IAudioSensitivity>(),
       provider.GetRequiredService<PageKey>()));
 
-    // A factory rather than constructor discovery, now that it has an optional seam
+    // A factory rather than constructor discovery, because it has an optional seam
     // of its own: GetService is the only resolution that answers null for a build
     // with no Hue support instead of failing to start it.
     builder.Services.AddHostedService(provider => new BeatBroadcaster(
@@ -238,7 +238,7 @@ public static class WebHostExtensions {
   /// at any time. Unhandled, it arrives as forty lines of Kestrel stack trace whose
   /// actual content is "something else has the port".
   ///
-  /// Started rather than run, because the host is no longer the thing the process
+  /// Started rather than run, because the host is not what the process
   /// waits on: the desktop shell's message loop is, and it decides when to stop.
   /// </summary>
   /// <exception cref="FluxStartupException">The port is taken, with the sentence that says so.</exception>

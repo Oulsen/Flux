@@ -81,22 +81,17 @@ public readonly record struct TempoChange(BeatTimeline Timeline, double BeatNumb
 /// <summary>
 /// Holds the current timeline and answers "where is the beat right now?".
 ///
-/// There is one of these for the whole app, whichever source is active. That is
-/// the point: sources disagree about how to find a tempo, and none of them get to
-/// disagree about how a beat is numbered, positioned in the bar or reported.
+/// One per app, whichever source is active: sources disagree about how to find a
+/// tempo, never about how a beat is numbered, positioned in the bar or reported.
 ///
-/// The design rule it exists to enforce: <b>re-anchor, never integrate</b>. Every
-/// published timeline replaces the previous one outright instead of nudging a
-/// running estimate, so error cannot accumulate. Phase 0 measured the cost of
-/// that replacement at 0.0000 beats of discontinuity over ~2.5 minutes -
-/// rekordbox republishes an unchanged timeline, so the "correction" is normally
-/// exactly nothing.
+/// <b>Re-anchor, never integrate</b>: every published timeline replaces the previous
+/// one outright, so error cannot accumulate. Measured on the DJ rig, that cost 0.0000
+/// beats of discontinuity over ~2.5 minutes, since rekordbox republishes an unchanged
+/// timeline.
 ///
-/// The corollary is worth stating because it is easy to get backwards: <b>an
-/// update is not a beat</b>. Link's arrive at ~4 Hz carrying no new information
+/// <b>An update is not a beat</b>: Link's arrive at ~4 Hz carrying no new information
 /// between tempo changes. Beats come from extrapolating the timeline against the
-/// clock, which is what lets them be scheduled ahead of time rather than merely
-/// reacted to.
+/// clock, so they can be scheduled ahead of time rather than merely reacted to.
 /// </summary>
 public sealed class BeatGrid {
   // There was a MaxShiftKeepingBarAnchor here, the distance the beat numbering could move
@@ -108,7 +103,7 @@ public sealed class BeatGrid {
   private readonly IMonotonicClock clock;
   private readonly int quantum;
   private readonly double staleAfterMicros;
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
 
   private BeatTimeline? timeline;
   private double lastPacketMicros;
@@ -215,21 +210,19 @@ public sealed class BeatGrid {
         }
 
         // The bar anchor is a beat index, so a renumbering leaves the number pointing at
-        // a different moment in the music. Until 2026-09-11 that was answered by throwing
-        // the anchor away, and the reasoning had a hole in it: the number is wrong, but
-        // the shift that made it wrong is right here and known, so the number can be
-        // corrected instead of forgotten.
+        // a different moment in the music. The shift that made it wrong is known here,
+        // so the number is corrected rather than forgotten.
         //
-        // <b>An anchor is the user's statement and outranks a renumbering.</b> The
-        // discarded version was visible on any audio source: a tap or a cue press held
-        // until the detector next rebased the timeline - which it does on drops and on
-        // strong beats, so within a bar or two - and the page went back to "counting
-        // beats, bar not anchored yet" with nothing the user did to explain it.
+        // <b>An anchor is the user's statement and outranks a renumbering.</b> Dropping
+        // it would show on any audio source: a tap or a cue press would hold only until
+        // the detector next rebased the timeline (on drops and strong beats, so within
+        // a bar or two) and the page would go back to "bar not anchored yet" with
+        // nothing the user did to explain it.
         //
         // Rounded, because a fractional shift means the new timeline puts its beats at
         // different moments and no integer index lands on the old one exactly. Nearest is
-        // then the honest answer and it is off by at most half a beat, against an
-        // alignment that had to be performed by hand and would otherwise be gone.
+        // off by at most half a beat, against an alignment that had to be performed by
+        // hand and would otherwise be gone.
         if(this.barAnchorBeat is { } anchored && double.IsFinite(shift)) {
           this.barAnchorBeat = anchored + (long)Math.Round(shift);
         }
@@ -272,35 +265,16 @@ public sealed class BeatGrid {
   /// <summary>
   /// Marks the beat nearest to now as position 1 in the bar.
   ///
-  /// Nearest, not the one currently sounding, and the difference is the whole
-  /// point: someone tapping along lands a few tens of milliseconds either side of
-  /// the kick they mean, so flooring would put every slightly-early tap on the
-  /// beat before the one the user heard. This is deliberately the one place that
-  /// rounds instead of using <see cref="IndexOf"/>.
+  /// Nearest, not the one sounding: a tap lands a few tens of milliseconds either side
+  /// of the kick it means, so flooring would misplace every early tap. Deliberately the
+  /// one place that rounds instead of using <see cref="IndexOf"/>.
   /// </summary>
   /// <param name="method">What supplied the downbeat, for the UI to show.</param>
   /// <param name="snapToBar">
-  /// Whether this is a guess that should defer to a bar already known.
-  ///
-  /// <b>For the drop detector and for nothing else so far.</b> A cue press and a tap are
-  /// somebody saying "this is bar one" and are taken at their word. A drop is the one
-  /// downbeat audio analysis can find without being told, it is labelled as a guess where
-  /// it is raised, and until 2026-09-11 the grid nonetheless treated it as authoritative:
-  /// it declared whatever beat it landed on to be position one and rotated the bar out
-  /// from under a tap that was already correct. Two things make that likely rather than
-  /// rare - detection fires on an energy jump a frame or two after the transient, and a
-  /// drop is not reliably on a downbeat in the first place.
-  ///
-  /// With this set and an anchor already in place, the anchor moves to the nearest
-  /// downbeat of the existing grid instead. That is **phase-preserving by construction**,
-  /// since every such downbeat is a whole number of bars from the current anchor, so the
-  /// visible consequence is that a drop can no longer rotate the bar once one is known.
-  /// It can still move bar one by whole bars, which leaves every position where it was
-  /// but restarts the bar count, and with it the light engine's colour cycle, from the
-  /// drop. That is the intended reading of "a guess should not overrule a measurement",
-  /// and the cost is stated rather than hidden: an anchor that is genuinely wrong stays
-  /// wrong until somebody taps again. Where no anchor exists a drop still
-  /// sets one outright, which is the job it was added for.
+  /// Whether this is a guess that defers to a bar already known (<b>the drop detector
+  /// only</b>: a drop is not reliably on a downbeat and would rotate the bar out from
+  /// under a correct tap). With an anchor in place it moves to the nearest downbeat of
+  /// the existing grid, by whole bars only, which restarts the bar count and colour cycle.
   /// </param>
   /// <returns>False when no timeline is known yet, so there is no beat to anchor to.</returns>
   public bool TryAlignBar(BarAlignmentMethod method, bool snapToBar = false) {
@@ -312,11 +286,10 @@ public sealed class BeatGrid {
   ///
   /// For a source that knows where a downbeat falls without anyone pressing anything
   /// at it: rekordbox reads the bar from the track's beatgrid, and the moment it can
-  /// name is the downbeat nearest the playhead, which is as likely to be a beat ago
-  /// or a beat ahead as now. Rounded to the nearest beat of the timeline in force,
-  /// whichever source that is, so a downbeat read from rekordbox lands on Link's beat
-  /// a few milliseconds away rather than beside it. Always taken at its word: this is
-  /// a statement about the track, not a guess, so there is no snapping form.
+  /// name is the downbeat nearest the playhead, a beat ago or ahead as likely as now.
+  /// Rounded to the nearest beat of the timeline in force, whichever source that is, so
+  /// it lands on Link's beat a few milliseconds away rather than beside it. Always
+  /// taken at its word, being a statement about the track, so there is no snapping form.
   /// </summary>
   /// <returns>False when no timeline is known yet, so there is no beat to anchor to.</returns>
   public bool TryAlignBarAt(BarAlignmentMethod method, double atMicros) {
@@ -327,25 +300,14 @@ public sealed class BeatGrid {
   /// Moves position 1 by <paramref name="beats"/> whole beats, keeping what supplied it.
   ///
   /// The correction for a downbeat that is known but wrong - a track whose beatgrid
-  /// rekordbox put a beat off, which a tap would not fix because the next thing
-  /// rekordbox says would put it back. Relative on purpose: it says "one later than
-  /// that", which stays true whoever set "that".
-  ///
-  /// The anchor moves by the shift as given, so three beats later lands three beats on
-  /// where a rekordbox follower keeps the same correction as one beat earlier. Every
-  /// position comes out the same either way, and the difference never reaches the bar
-  /// count: the next time rekordbox reads the bar it anchors at the downbeat nearest the
-  /// playhead, a whole number of bars from wherever the anchor was, so the colour count
-  /// restarts there whichever of the two it was. That holds while <see cref="Quantum"/>
-  /// is rekordbox's four: the follower wraps its shift at rekordbox's bar, and at any
-  /// other quantum the two would disagree about where the downbeat went.
+  /// rekordbox put a beat off, which a tap would not fix because rekordbox's next
+  /// reading would put it back. Relative on purpose: "one later than that" stays true
+  /// whoever set "that". A follower may keep the same correction as a different number
+  /// of beats; the bar count is unaffected while <see cref="Quantum"/> is rekordbox's
+  /// four, since rekordbox's next bar read anchors at the downbeat nearest the playhead.
   /// </summary>
   /// <param name="beats">Whole beats to move position 1 by; positive is later.</param>
-  /// <param name="method">
-  /// What supplied the downbeat that moved, read under the same lock as the move, so a
-  /// listener keeping the shift as a correction to one source's bar can tell whether it
-  /// was that source's bar that moved.
-  /// </param>
+  /// <param name="method">What supplied the downbeat that moved, read under the same lock as the move.</param>
   /// <returns>False when the bar has no anchor to move.</returns>
   public bool TryShiftBar(int beats, out BarAlignmentMethod method) {
     double? movedTo;
@@ -491,7 +453,7 @@ public sealed class BeatGrid {
   ///
   /// One definition, called from everywhere: rounding and flooring disagree by a
   /// whole beat on anything fractional, and two readings in one codebase is how
-  /// a beat index and the beat it names drift apart. Phase 2 hangs bar alignment
+  /// a beat index and the beat it names drift apart. Bar alignment hangs
   /// on that index.
   /// </summary>
   public static long IndexOf(double beat) {

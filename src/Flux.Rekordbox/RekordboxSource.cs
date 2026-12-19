@@ -22,7 +22,7 @@ namespace Flux.Rekordbox;
 /// sentence on the page, because each has a different fix: start rekordbox, start it
 /// without administrator rights, or find the new version's chains with the tool.
 /// </summary>
-public sealed class RekordboxSource: BackgroundService, ISyncSource {
+public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
   public const string SourceName = "rekordbox";
 
   /// <summary>
@@ -54,15 +54,15 @@ public sealed class RekordboxSource: BackgroundService, ISyncSource {
   /// <summary>
   /// Part of every track id, raised whenever what <see cref="Track"/> answers changes
   /// shape. The page keeps an answer for good under its id, so a new build that answered
-  /// the same id differently would be read with the old answer: a page that had cached a
-  /// track before the colour waveform was added drew no waveform at all after it.
+  /// the same id differently would be read with the stale answer: a page that had cached a
+  /// track before the colour waveform existed drew no waveform at all after it.
   /// </summary>
   private const int TrackFormat = 2;
 
   /// <summary>The last sentence logged, so a state that lasts is logged once rather than on every read.</summary>
   private string? logged;
 
-  private readonly object trackGate = new object();
+  private readonly Lock trackGate = new();
 
   /// <summary>The followed track's analysis path, its id, and when the id was worked out.</summary>
   private (string Path, string Id, double AtMicros)? named;
@@ -213,7 +213,7 @@ public sealed class RekordboxSource: BackgroundService, ISyncSource {
       } catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {
         return;
       } catch(Exception error) {
-        this.log.LogWarning(error, "Reading rekordbox failed; trying again.");
+        this.LogReadFailed(error);
         this.Lose("reading rekordbox failed; see the log");
       }
 
@@ -332,6 +332,9 @@ public sealed class RekordboxSource: BackgroundService, ISyncSource {
       this.log.LogInformation("rekordbox source: {Detail}.", detail);
     }
   }
+
+  [LoggerMessage(Level = LogLevel.Warning, Message = "Reading rekordbox failed; trying again.")]
+  private partial void LogReadFailed(Exception exception);
 }
 
 /// <summary>

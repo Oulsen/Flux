@@ -12,19 +12,16 @@ internal readonly record struct AnlzBeat(int BeatInBar, float Bpm, int TimeMs);
 /// The beatgrid in a track's <c>.DAT</c> analysis file (<c>PQTZ</c>), which is the one
 /// thing no other Flux source has: each beat's position in its bar, so bar 1 comes from
 /// the track rather than from a tap. About one track in five in the library it was
-/// checked against does not start on beat 1, which is the case a count from the first
-/// beat would get wrong.
-///
+/// checked against does not start on beat 1, which a count from the first beat gets wrong.
 /// A beat is eight bytes after a 24-byte section header: beat in bar, tempo in
 /// hundredths of a BPM, time in milliseconds. The time is signed, which the published
-/// notes do not say: rekordbox writes -1 when the first beat falls a millisecond before
-/// the audio starts, and read unsigned that is a beat seven weeks into the track.
+/// notes do not say: rekordbox writes -1 for a first beat a millisecond before the
+/// audio, and read unsigned that is a beat seven weeks into the track.
 ///
-/// What is refused is what cannot be a grid - a beat outside 1 to 4, time running
-/// backwards, a count the section cannot hold. Times that stand still are kept: a grid
-/// that runs past the end of the audio has its last few beats piled on the track's
-/// final millisecond, and those are rekordbox's, not damage. The grid is returned as
-/// written and deciding what it means is for the sync source.
+/// Refused is what cannot be a grid: a beat outside 1 to 4, time running backwards, a
+/// count the section cannot hold. Times that stand still are kept (a grid running past
+/// the audio piles its last beats on the final millisecond, rekordbox's own doing). The
+/// grid is returned as written; what it means is for the sync source.
 /// </summary>
 internal static class AnlzBeatGrid {
   private const int HeaderBytes = 24;

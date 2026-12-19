@@ -171,26 +171,44 @@ internal static class DeckChains {
     IReadOnlyList<(long, long)> regions = sweep.Regions();
     byte[] needle = "ANLZ0000.DAT"u8.ToArray();
     var paths = new Dictionary<long, string>();
-    sweep.Sweep(regions, (at, bytes) => {
-      for(int i = bytes.IndexOf(needle); i >= 0;) {
-        int start = i;
-        while(start > 0 && bytes[start - 1] >= 0x20 && i - start < 1024) {
-          start--;
-        }
-
-        bool clean = start + 3 <= bytes.Length && bytes[start + 1] == (byte)':' && bytes[start + 2] == (byte)'/'
-          && (start == 0 || bytes[start - 1] == 0);
-        if(clean) {
-          paths.TryAdd(at + start, Encoding.UTF8.GetString(bytes[start..(i + needle.Length)]));
-        }
-
-        int next = bytes[(i + 1)..].IndexOf(needle);
-        i = next < 0 ? -1 : i + 1 + next;
-      }
-    }, "finding ANLZ paths");
+    sweep.Sweep(regions, (at, bytes) => RecordCleanPaths(paths, needle, at, bytes), "finding ANLZ paths");
 
     Console.WriteLine($"  {paths.Count} ANLZ paths in memory; climbing to the module.");
     List<(long Target, PointerChain Chain)> chains = sweep.Climb(regions, paths.Keys, levels: 3, firstOffset: 0, what: "climbing from the ANLZ paths to rekordbox's own code");
+    List<DeckChain> found = PairOneDeckApart(chains, paths);
+
+    // A pair is decks n and n+1; the chain for deck 1 is the lowest of a run, which is
+    // the one whose hop minus a stride has no pair of its own.
+    var keys = found.Select(f => f.Chain.ToString()).ToHashSet();
+    return [.. found
+      .Where(f => !keys.Contains(f.Chain.WithOffsetAdded(f.DeckHop, -DeckStride).ToString()))
+      .DistinctBy(f => f.Chain.ToString())
+      .OrderBy(f => f.Chain.Offsets.Count)];
+  }
+
+  /// <summary>
+  /// Records every full path to an <c>ANLZ0000.DAT</c> in one chunk of memory, by its address.
+  /// </summary>
+  private static void RecordCleanPaths(Dictionary<long, string> paths, byte[] needle, long at, ReadOnlySpan<byte> bytes) {
+    for(int i = bytes.IndexOf(needle); i >= 0;) {
+      int start = i;
+      while(start > 0 && bytes[start - 1] >= 0x20 && i - start < 1024) {
+        start--;
+      }
+
+      bool clean = start + 3 <= bytes.Length && bytes[start + 1] == (byte)':' && bytes[start + 2] == (byte)'/'
+        && (start == 0 || bytes[start - 1] == 0);
+      if(clean) {
+        paths.TryAdd(at + start, Encoding.UTF8.GetString(bytes[start..(i + needle.Length)]));
+      }
+
+      int next = bytes[(i + 1)..].IndexOf(needle);
+      i = next < 0 ? -1 : i + 1 + next;
+    }
+  }
+
+  /// <summary>Pairs of chains alike but for one hop a deck stride apart that end on different files.</summary>
+  private static List<DeckChain> PairOneDeckApart(List<(long Target, PointerChain Chain)> chains, Dictionary<long, string> paths) {
     var found = new List<DeckChain>();
     foreach(var group in chains.GroupBy(c => (c.Chain.Offsets[0], c.Chain.Offsets.Count))) {
       var list = group.ToList();
@@ -208,13 +226,7 @@ internal static class DeckChains {
       }
     }
 
-    // A pair is decks n and n+1; the chain for deck 1 is the lowest of a run, which is
-    // the one whose hop minus a stride has no pair of its own.
-    var keys = found.Select(f => f.Chain.ToString()).ToHashSet();
-    return [.. found
-      .Where(f => !keys.Contains(f.Chain.WithOffsetAdded(f.DeckHop, -DeckStride).ToString()))
-      .DistinctBy(f => f.Chain.ToString())
-      .OrderBy(f => f.Chain.Offsets.Count)];
+    return found;
   }
 
   /// <summary>

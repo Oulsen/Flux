@@ -4,20 +4,12 @@ namespace Flux.Midi;
 /// Turns raw MIDI bytes from the FLX-10 into the three things Flux cares about,
 /// and discards everything else.
 ///
-/// This is the whole of the project that can be tested, and it is deliberately the
-/// whole of the project that decides anything. Nothing here touches WinRT, a
-/// device, or a clock: bytes in, an event or nothing out. The observer above it is
-/// then thin enough that "it needs a controller on the desk" is an acceptable
-/// answer for the little that is left.
-///
-/// Not static, which is a deviation from the plan and forced by the wire format
-/// rather than chosen. A 14-bit control arrives as two messages, so the coarse half
-/// has to be remembered while the fine half is in flight - and a latch is state, so
-/// a static method could only have made it shared between callers. One instance per
-/// open port keeps two controllers from overwriting each other's faders.
-///
-/// The instance is not thread-safe. Its caller holds a lock, because the messages
-/// of one port are not documented to be raised in order on one thread.
+/// The whole of the project that can be tested and that decides anything: nothing
+/// here touches WinRT, a device, or a clock. Not static, forced by the wire format: a
+/// 14-bit control arrives as two messages, so the coarse half is latched while the
+/// fine half is in flight, and one instance per open port keeps two controllers from
+/// overwriting each other's faders. Not thread-safe: its caller holds a lock, because
+/// the messages of one port are not documented to be raised in order on one thread.
 /// </summary>
 internal sealed class FlxMessageParser {
   private const int NoteOffStatus = 0x80;

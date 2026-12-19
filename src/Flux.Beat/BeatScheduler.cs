@@ -21,27 +21,18 @@ public readonly record struct BeatEvent(
 /// <summary>
 /// Turns the beat grid into beat events on a dedicated thread.
 ///
-/// Three decisions here come straight from Phase 0 measurements and should not
-/// be revisited casually:
+/// Three decisions here come from measurements and should not be revisited casually:
+/// <b>sleep, do not spin</b> (a sleep-then-spin hybrid measured 14.4% of a core for a
+/// <em>worse</em> 1.52 ms tail, and against a 60-140 ms light path sub-millisecond
+/// precision is not worth a burning core); <b>aim at absolute targets</b> (sleeping
+/// "one beat" at a time accumulates every scheduling error); and <b>re-read the
+/// timeline mid-wait</b> (the target moves with the tempo fader, so the wait happens in
+/// short hops and the destination is recalculated after each).
 ///
-/// <list type="bullet">
-/// <item><description><b>Sleep, do not spin.</b> A sleep-then-spin hybrid measured
-/// 14.4% of a core for a <em>worse</em> 1.52 ms tail than plain sleep. Against a
-/// 60-140 ms light path, sub-millisecond precision buys nothing worth a burning
-/// core.</description></item>
-/// <item><description><b>Aim at absolute targets.</b> Sleeping "one beat" at a
-/// time accumulates every scheduling error; computing each beat's timestamp from
-/// the timeline does not.</description></item>
-/// <item><description><b>Re-read the timeline mid-wait.</b> The target moves when
-/// the DJ moves the tempo fader, so the wait happens in short hops and the
-/// destination is recalculated after each one.</description></item>
-/// </list>
-///
-/// Note the timing requirement this class does not meet on its own: it needs
-/// <c>timeBeginPeriod(1)</c> raised process-wide, without which every sleep here
-/// is quantised to ~15.6 ms. The host owns that.
+/// It needs <c>timeBeginPeriod(1)</c> raised process-wide, which the host owns:
+/// without it every sleep here is quantised to ~15.6 ms.
 /// </summary>
-public sealed class BeatScheduler: IHostedService, IDisposable {
+public sealed partial class BeatScheduler: IHostedService, IDisposable {
   /// <summary>Longest single sleep, so a tempo change is picked up within one hop.</summary>
   private const double MaxSleepMillis = 20.0;
 
@@ -160,7 +151,7 @@ public sealed class BeatScheduler: IHostedService, IDisposable {
 
         // The timeline may have been replaced while this thread slept, which
         // moves the target. Going back round re-measures rather than firing at
-        // a timestamp that is no longer the beat.
+        // a timestamp that is not the beat any more.
         continue;
       }
 
@@ -195,7 +186,7 @@ public sealed class BeatScheduler: IHostedService, IDisposable {
       handler(occurred);
     } catch(Exception ex) {
       // One misbehaving subscriber must not silently stop the light show.
-      this.log.LogError(ex, "A beat handler threw at beat {Beat}.", occurred.Index);
+      this.LogHandlerThrew(ex, occurred.Index);
     }
   }
 
@@ -204,17 +195,15 @@ public sealed class BeatScheduler: IHostedService, IDisposable {
   ///
   /// The distinction that matters is between <em>slightly late</em> and
   /// <em>missed</em>. Waking a few milliseconds past the target is the normal
-  /// case, not an exception: <c>Thread.Sleep</c> quantises to ~15.6 ms whenever
-  /// the timer resolution has not been raised. Treating any overshoot as a miss
-  /// makes the loop resync to the <em>following</em> beat every time it wakes,
-  /// and a scheduler that perpetually chases the next beat never fires a single
-  /// one. So a late beat still fires, and only <see cref="LateToleranceBeats"/>
-  /// decides when one is too late to be worth it.
+  /// case (<c>Thread.Sleep</c> quantises to ~15.6 ms unless the timer resolution is
+  /// raised), and treating it as a miss would resync to the <em>following</em> beat on
+  /// every wake and never fire one. So a late beat still fires, and only
+  /// <see cref="LateToleranceBeats"/> decides when one is too late to be worth it.
   ///
-  /// The upper guard catches the opposite case - a replacement timeline that
-  /// renumbers the beats and leaves the target stranded in the future.
+  /// The upper guard catches a replacement timeline that renumbers the beats and
+  /// leaves the target stranded in the future.
   /// </summary>
-  /// <param name="scheduled">The beat previously aimed at, or null on the first pass.</param>
+  /// <param name="scheduled">The beat aimed at last, or null on the first pass.</param>
   /// <param name="currentBeat">The fractional beat happening now.</param>
   public static double NextBeatAfter(double? scheduled, double currentBeat) {
     if(scheduled is not double next
@@ -225,4 +214,7 @@ public sealed class BeatScheduler: IHostedService, IDisposable {
 
     return next;
   }
+
+  [LoggerMessage(Level = LogLevel.Error, Message = "A beat handler threw at beat {Beat}.")]
+  private partial void LogHandlerThrew(Exception exception, long beat);
 }

@@ -93,18 +93,14 @@ internal static class FlxConstants {
   /// How far a channel fader has to be open before the deck behind it counts as
   /// audible, out of <see cref="FaderMax"/>.
   ///
-  /// One eighth, and it is a margin rather than a measurement of what is hearable.
-  /// The case this exists to separate is a DJ previewing the incoming track in
-  /// headphones, and on this mixer that deck's fader is at the bottom - the capture
-  /// recorded an exact 0 at rest, so any threshold at all divides the two states.
-  /// The eighth is there for a fader that does not quite bottom out mechanically
-  /// and for a finger resting on one.
+  /// One eighth, a margin rather than a measurement of what is hearable. The case it
+  /// separates is a DJ previewing the incoming track in headphones, whose fader sits
+  /// at the bottom (the capture recorded an exact 0 at rest); the eighth covers a
+  /// fader that does not quite bottom out and a finger resting on one.
   ///
-  /// Erring high is deliberate and follows from the two ways this can be wrong. A
-  /// cue press wrongly accepted yanks the light grid onto the phase of a track
-  /// nobody can hear, in the middle of a running mix, which is exactly when the DJ
-  /// has least attention to spare. A cue press wrongly ignored leaves the bar where
-  /// it was, which is invisible.
+  /// Erring high is deliberate. A cue press wrongly accepted yanks the light grid onto
+  /// the phase of a track nobody can hear, mid-mix, when the DJ has least attention to
+  /// spare; one wrongly ignored leaves the bar where it was, which is invisible.
   /// </summary>
   public const int AudibleFaderThreshold = FaderMax / 8;
 }

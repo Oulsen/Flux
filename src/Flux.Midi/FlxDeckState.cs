@@ -20,17 +20,14 @@ internal enum DeckAudibility {
 /// What the four decks are currently doing, rebuilt from the messages that have
 /// gone past.
 ///
-/// It exists to answer one question - may this deck's cue press move the downbeat -
-/// and it is a separate class from the observer so that question can be tested. The
-/// answer is a policy with a real failure mode behind it, not plumbing: a DJ
-/// previewing the incoming track presses cue repeatedly on a deck nobody can hear,
-/// and treating those as downbeats would drag the light grid onto the wrong track's
-/// phase during a mix.
+/// It answers one question - may this deck's cue press move the downbeat - and is
+/// separate from the observer so that question can be tested. A DJ previewing the
+/// incoming track presses cue repeatedly on a deck nobody can hear, and treating
+/// those as downbeats would drag the light grid onto the wrong track's phase.
 ///
-/// State rather than events, throughout. Every field here is the last value seen for
-/// a control that sends its complete position, so a dropped message costs accuracy
-/// until the next one and never leaves this class believing something that has
-/// stopped being true.
+/// State rather than events: every field is the last value seen for a control that
+/// sends its complete position, so a dropped message costs accuracy until the next
+/// one and never leaves this class believing something that has stopped being true.
 ///
 /// Not thread-safe; its caller holds a lock.
 /// </summary>

@@ -1,3 +1,4 @@
+using Flux.Beat;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
@@ -59,40 +60,23 @@ internal sealed record WindowPlacement(int X, int Y, int Width, int Height, bool
 ///
 /// Failures are swallowed both ways, as the other stores do. A placement that cannot
 /// be read opens the window centred, and one that cannot be written is forgotten -
-/// neither is worth a message to anybody.
+/// neither is worth a message to anybody, so both are reported at debug level.
 /// </summary>
 internal sealed class WindowPlacementStore {
-  private const string FileName = "window.json";
-
-  private readonly string path;
-  private readonly ILogger log;
+  private readonly JsonSettingsStore<WindowPlacement?> file;
 
   internal WindowPlacementStore(string directory, ILogger log) {
     ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
-    this.path = Path.Combine(directory, FileName);
-    this.log = log;
+    this.file = new JsonSettingsStore<WindowPlacement?>(
+      Path.Combine(directory, "window.json"), new JsonSerializerOptions(), log, "window placement", WriteFailure.Log, LogLevel.Debug);
   }
 
   internal WindowPlacement? Load() {
-    if(!File.Exists(this.path)) {
-      return null;
-    }
-
-    try {
-      return JsonSerializer.Deserialize<WindowPlacement>(File.ReadAllText(this.path));
-    } catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException) {
-      this.log.LogDebug(e, "The window placement in {Path} could not be read.", this.path);
-      return null;
-    }
+    return this.file.Load(null);
   }
 
   internal void Save(WindowPlacement placement) {
-    try {
-      Directory.CreateDirectory(Path.GetDirectoryName(this.path)!);
-      File.WriteAllText(this.path, JsonSerializer.Serialize(placement));
-    } catch(Exception e) when(e is IOException or UnauthorizedAccessException) {
-      this.log.LogDebug(e, "The window placement could not be saved to {Path}.", this.path);
-    }
+    this.file.Save(placement);
   }
 }

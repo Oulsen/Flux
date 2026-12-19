@@ -26,8 +26,8 @@ internal interface IAudioDeviceCatalog {
 /// What Windows can hear, and which of it Flux should listen to.
 ///
 /// Both halves of that are here because the second one is the part with an
-/// opinion. Picking a device is not "find something with a signal": Phase 0 swept
-/// every render endpoint on this machine while a track was audible and the only
+/// opinion. Picking a device is not "find something with a signal": sweeping
+/// every render endpoint on this machine while a track was audible found the only
 /// one carrying audio was a browser playing Netflix. Finding audio is not finding
 /// <em>the</em> audio, and defaulting to the default render endpoint is
 /// confidently wrong in exactly the situation the app exists for.

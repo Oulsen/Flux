@@ -11,20 +11,16 @@ public static class ServiceCollectionExtensions {
   /// Registers the parts that exist once regardless of how many sync sources
   /// there are: the clock, the grid and the scheduler.
   ///
-  /// Split from the sources deliberately, because the counting of beats is not a
-  /// source's business. There is exactly one grid and exactly one scheduler
-  /// however many sources are registered, so adding a source can never change
-  /// how a beat is numbered, fired or reported - it can only change which
-  /// timeline the grid is being told about.
+  /// Split from the sources because the counting of beats is not a source's
+  /// business: one grid and one scheduler however many sources are registered, so a
+  /// source can only change which timeline the grid is told about.
   ///
-  /// <see cref="BeatScheduler"/> is registered twice on purpose - once as a
-  /// singleton and once as the hosted service resolving to that same instance -
-  /// so that subscribing to <see cref="BeatScheduler.Beat"/> reaches the
-  /// instance the host is actually running rather than a second, idle copy.
+  /// <see cref="BeatScheduler"/> is registered twice on purpose - as a singleton and
+  /// as the hosted service resolving to that same instance - so subscribing to
+  /// <see cref="BeatScheduler.Beat"/> reaches the instance the host runs.
   ///
-  /// The settings are validated on start rather than on first use, because the
-  /// first use of most of them is on a background thread where a bad value reads
-  /// as a hardware problem.
+  /// The settings are validated on start rather than on first use, because first use
+  /// is mostly on a background thread where a bad value reads as a hardware problem.
   /// </summary>
   public static IServiceCollection AddBeatCore(this IServiceCollection services, IConfiguration configuration) {
     ArgumentNullException.ThrowIfNull(services);

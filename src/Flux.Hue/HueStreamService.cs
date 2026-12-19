@@ -111,6 +111,7 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
   /// <summary>
   /// The attempt that owns the service's state, or null when nothing does.
   /// </summary>
+  [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Each session is closed by the attempt that ends it, not by the service's own disposal.")]
   private Session? current;
 
   /// <summary>

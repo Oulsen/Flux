@@ -48,22 +48,16 @@ public static class SpectrumBands {
 /// <summary>
 /// Where the analyzer learns how many display columns to produce.
 ///
-/// A live reading rather than an option bound at startup, because this is a setting
-/// somebody drags while music is playing. It is pulled once per frame on the analyzer
-/// thread, so an implementation has to be safe to read from there and must not block:
-/// anything slow here delays the next frame, and the frame rate is what the detector's
-/// history windows are measured in.
+/// A live reading rather than an option bound at startup, because somebody drags
+/// this while music is playing. It is pulled once per frame on the analyzer
+/// thread, so an implementation must be safe to read there and must not block:
+/// the frame rate is what the detector's history windows are measured in.
 ///
-/// The alternative was to keep producing the maximum and let the browser fold the
-/// columns down, which needs no seam at all. It was rejected because folding is only
-/// exact where the counts nest - 64 from 128 is the loudest of each pair, but 100 from
-/// 128 leaves some bars covering two source columns and their neighbours one, which
-/// reads as a faint comb across a smooth spectrum. Computing the columns here makes
-/// every count exact and evenly spaced, and sends less over the wire at a low one.
-///
-/// Nothing the detector decides is affected. It reads band energies over the whole
-/// transform and never these columns, which is why this is a resolution knob and not a
-/// re-calibration.
+/// Folding the maximum count down in the browser is exact only where the counts
+/// nest: 100 from 128 leaves a faint comb across a smooth spectrum. Computing the
+/// columns here makes every count exact and sends less over the wire at a low one.
+/// The detector reads band energies, never these columns, so this is a
+/// resolution knob, not a re-calibration.
 /// </summary>
 public interface ISpectrumBands {
   /// <summary>How many columns to produce, inside <see cref="SpectrumBands"/>' bounds.</summary>

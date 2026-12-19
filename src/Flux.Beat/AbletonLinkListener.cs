@@ -23,7 +23,7 @@ namespace Flux.Beat;
 /// network that is not up yet, an adapter that flaps mid-set - none of those end
 /// the listener, and none of them take the host process down.
 /// </summary>
-public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
+public sealed partial class AbletonLinkListener: BackgroundService, ISyncSource {
   /// <summary>Big enough for any Link datagram; the observed ALIVE packet is 107 bytes.</summary>
   private const int ReceiveBufferBytes = 2048;
 
@@ -70,12 +70,13 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
   /// never contended and the alternative - volatile reads of a double - would
   /// only be harder to read.
   /// </summary>
-  private readonly object statusGate = new object();
+  private readonly Lock statusGate = new();
 
   /// <summary>
   /// Cancels the bind-join-receive cycle currently running, so a network change
   /// or the watchdog can force a fresh join. Null between cycles.
   /// </summary>
+  [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Points at the cycle's source, which ListenOnceAsync disposes with a using.")]
   private CancellationTokenSource? membership;
 
   /// <summary>
@@ -90,7 +91,7 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
   /// Packets this listener has accepted, counted here rather than read back from
   /// the grid.
   ///
-  /// That distinction is load-bearing now that the grid only hears the active
+  /// That distinction is load-bearing because the grid only hears the active
   /// source. Reading the grid's count would leave this listener's own watchdog
   /// blind whenever Link is not selected: the count would sit still, the watchdog
   /// would read that as a lost multicast membership, and it would rejoin the group
@@ -234,7 +235,7 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
     NetworkCandidate joined;
     try {
       // Every Link peer on the machine shares this port through SO_REUSEADDR -
-      // it is how rekordbox and Flux listen at the same time, verified in Phase 0.
+      // it is how rekordbox and Flux listen at the same time, verified on the DJ rig.
       socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
       socket.Bind(new IPEndPoint(bindTo, this.options.Port));
 
@@ -263,7 +264,9 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
       joined.Address);
 
     this.membership = cycle;
+#pragma warning disable CA2025 // The finally below cancels the cycle and awaits the watchdog before the using disposes it.
     Task watchdog = this.WatchAsync(joined, cycle);
+#pragma warning restore CA2025
 
     try {
       await this.ReceiveAsync(socket, cycle.Token).ConfigureAwait(false);
@@ -279,8 +282,8 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
   /// Reports every tempo this session publishes, including the first.
   ///
   /// Driven by the listener's own decode rather than by
-  /// <see cref="BeatGrid.TempoChanged"/>, which it used to subscribe to. The grid
-  /// now hears whichever source is active, so a line saying "Link tempo" would
+  /// <see cref="BeatGrid.TempoChanged"/>. The grid hears whichever source is
+  /// active, so a line saying "Link tempo" would
   /// eventually be printed for an audio tempo change - a log that names the wrong
   /// source is worse than no log, because it is believed.
   ///
@@ -315,7 +318,7 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
   /// Re-joins the group whenever a local address changes.
   ///
   /// Multicast membership is per interface, so an adapter that drops, returns or
-  /// changes address leaves the socket waiting on a group it is no longer in.
+  /// changes address leaves the socket waiting on a group it has left.
   /// Nothing surfaces from that: no error, no packets, just a silence that reads
   /// exactly like LINK being switched off at the other end.
   /// </summary>
@@ -387,9 +390,7 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
     byte[] buffer = new byte[ReceiveBufferBytes];
     EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
 
-    ulong? following = null;
-    double lastFollowedMicros = 0;
-    bool warnedAboutRival = false;
+    FollowedSession followed = new FollowedSession();
 
     while(!cycleToken.IsCancellationRequested) {
       SocketReceiveFromResult received;
@@ -400,7 +401,7 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
       } catch(SocketException ex) {
         // A transient ICMP-driven error must not end the session: the next
         // datagram is 250 ms away and the grid keeps extrapolating meanwhile.
-        this.log.LogWarning(ex, "Link receive failed ({Error}). Continuing.", ex.SocketErrorCode);
+        this.LogReceiveFailed(ex, ex.SocketErrorCode);
         continue;
       }
 
@@ -409,42 +410,12 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
         continue;
       }
 
-      // A datagram carrying no session chunk cannot be told apart from the
-      // followed peer's, so it is credited to the session already being followed
-      // rather than treated as a rival.
-      ulong session = announced ?? following ?? 0;
+      ulong session = followed.CreditedSession(announced);
       double nowMicros = this.clock.NowMicros;
 
-      if(following is ulong current && session != current) {
-        double quietMicros = nowMicros - lastFollowedMicros;
-        if(quietMicros < SessionHandoverAfter.TotalMilliseconds * 1000.0) {
-          if(!warnedAboutRival) {
-            this.log.LogWarning(
-              "A second Ableton Link session ({Rival:X16} from {Peer}) is on this network. Ignoring it and staying with {Session:X16}.",
-              session,
-              received.RemoteEndPoint,
-              current);
-            warnedAboutRival = true;
-          }
-
-          continue;
-        }
-
-        this.log.LogInformation(
-          "Ableton Link session {Session:X16} went quiet. Following {Rival:X16} from {Peer} instead.",
-          current,
-          session,
-          received.RemoteEndPoint);
-        warnedAboutRival = false;
-      } else if(following is null) {
-        this.log.LogInformation(
-          "Following Ableton Link session {Session:X16} from {Peer}.",
-          session,
-          received.RemoteEndPoint);
+      if(!followed.TryFollow(session, nowMicros, received.RemoteEndPoint, this.log)) {
+        continue;
       }
-
-      following = session;
-      lastFollowedMicros = nowMicros;
 
       // Only a datagram that names its session can prove the session changed; an
       // anonymous one is already credited to the session being followed above.
@@ -473,6 +444,59 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
       }
 
       this.sink.Publish(timeline, sessionChanged);
+    }
+  }
+
+  /// <summary>
+  /// Which Link session the grid follows, and when a rival is ignored or taken over from.
+  /// Only the receive loop uses it.
+  /// </summary>
+  private sealed class FollowedSession {
+    private ulong? following;
+    private double lastFollowedMicros;
+    private bool warnedAboutRival;
+
+    /// <summary>
+    /// A datagram carrying no session chunk cannot be told apart from the followed peer's, so it
+    /// is credited to the session already being followed rather than treated as a rival.
+    /// </summary>
+    internal ulong CreditedSession(ulong? announced) {
+      return announced ?? this.following ?? 0;
+    }
+
+    /// <summary>
+    /// Whether the datagram of <paramref name="session"/> is from the session followed, or one to
+    /// take over to.
+    /// </summary>
+    internal bool TryFollow(ulong session, double nowMicros, EndPoint? peer, ILogger log) {
+      if(this.following is ulong current && session != current) {
+        double quietMicros = nowMicros - this.lastFollowedMicros;
+        if(quietMicros < SessionHandoverAfter.TotalMilliseconds * 1000.0) {
+          if(!this.warnedAboutRival) {
+            log.LogWarning(
+              "A second Ableton Link session ({Rival:X16} from {Peer}) is on this network. Ignoring it and staying with {Session:X16}.",
+              session,
+              peer,
+              current);
+            this.warnedAboutRival = true;
+          }
+
+          return false;
+        }
+
+        log.LogInformation(
+          "Ableton Link session {Session:X16} went quiet. Following {Rival:X16} from {Peer} instead.",
+          current,
+          session,
+          peer);
+        this.warnedAboutRival = false;
+      } else if(this.following is null) {
+        log.LogInformation("Following Ableton Link session {Session:X16} from {Peer}.", session, peer);
+      }
+
+      this.following = session;
+      this.lastFollowedMicros = nowMicros;
+      return true;
     }
   }
 
@@ -587,4 +611,7 @@ public sealed class AbletonLinkListener: BackgroundService, ISyncSource {
     TimeSpan doubled = delay * 2;
     return doubled > MaxRetryDelay ? MaxRetryDelay : doubled;
   }
+
+  [LoggerMessage(Level = LogLevel.Warning, Message = "Link receive failed ({Error}). Continuing.")]
+  private partial void LogReceiveFailed(Exception exception, SocketError error);
 }

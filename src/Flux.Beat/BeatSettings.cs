@@ -44,55 +44,26 @@ public interface IBeatSettingsStore {
 
 /// <summary>Plain JSON in the same per-user folder as everything else Flux remembers.</summary>
 internal sealed class JsonBeatSettingsStore: IBeatSettingsStore {
-  private const string FileName = "beat-settings.json";
-
   private static readonly JsonSerializerOptions Formatted = new JsonSerializerOptions { WriteIndented = true };
 
-  private readonly string directory;
-  private readonly ILogger<JsonBeatSettingsStore> logger;
-  private readonly object gate = new();
+  private readonly JsonSettingsStore<BeatSettings> file;
 
   public JsonBeatSettingsStore(string directory, ILogger<JsonBeatSettingsStore> logger) {
     ArgumentException.ThrowIfNullOrWhiteSpace(directory);
     ArgumentNullException.ThrowIfNull(logger);
 
-    this.directory = directory;
-    this.logger = logger;
+    // Log rather than throw: this is saved as a side effect of changing source mid-set.
+    this.file = new JsonSettingsStore<BeatSettings>(
+      Path.Combine(directory, "beat-settings.json"), Formatted, logger, "beat settings", WriteFailure.Log);
   }
 
-  private string Path => System.IO.Path.Combine(this.directory, FileName);
-
   public BeatSettings Load() {
-    lock(this.gate) {
-      if(!File.Exists(this.Path)) {
-        return BeatSettings.Empty;
-      }
-
-      try {
-        return JsonSerializer.Deserialize<BeatSettings>(File.ReadAllText(this.Path), Formatted) ?? BeatSettings.Empty;
-      } catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException) {
-        // A preference nobody can read is not worth failing a launch over: the cost is
-        // one forgotten choice and a fall back to the configured default, which is
-        // exactly where a machine that had never been told otherwise would start.
-        this.logger.LogWarning(e, "Beat settings at {Path} could not be read. Starting with none.", this.Path);
-        return BeatSettings.Empty;
-      }
-    }
+    return this.file.Load(BeatSettings.Empty);
   }
 
   public void Save(BeatSettings settings) {
     ArgumentNullException.ThrowIfNull(settings);
 
-    lock(this.gate) {
-      try {
-        Directory.CreateDirectory(this.directory);
-        File.WriteAllText(this.Path, JsonSerializer.Serialize(settings, Formatted));
-      } catch(Exception e) when(e is IOException or UnauthorizedAccessException) {
-        // Swallowed, like the audio device and unlike the Hue keys. This is saved as a
-        // side effect of changing source mid-set, and failing there would turn a full
-        // disk into a source selection that appears to have been refused.
-        this.logger.LogWarning(e, "The chosen sync source could not be remembered in {Path}.", this.Path);
-      }
-    }
+    this.file.Save(settings);
   }
 }

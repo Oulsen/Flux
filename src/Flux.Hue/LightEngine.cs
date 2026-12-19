@@ -297,7 +297,6 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   /// visualizer needs - see the argument on that method.
   /// </summary>
   private readonly IAudioSpectrum? spectrum;
-  private readonly ILogger<LightEngine> logger;
   private readonly Random random;
   private readonly object gate = new();
 
@@ -486,7 +485,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     this.bridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
     this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
     this.spectrum = spectrum;
-    this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    ArgumentNullException.ThrowIfNull(logger);
     this.random = random ?? throw new ArgumentNullException(nameof(random));
 
     // One draw and not one per slot, which keeps a seeded engine's first colour the

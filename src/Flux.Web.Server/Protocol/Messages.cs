@@ -72,15 +72,10 @@ public sealed record SourceReportData(string Name, string State, double Confiden
 public sealed record AlignmentData(bool Aligned, string? Method);
 
 /// <summary>
-/// Health counters for the active source, and the one number that belongs to the
-/// grid itself.
-///
-/// One record with per-source nullable fields rather than a union type, because
-/// the source generator cannot serialise a polymorphic payload and reflection is
-/// not on the table here. A field that does not apply is omitted from the frame
-/// entirely, so a client renders a blank rather than a zero that looks like a
-/// measurement. The ignore condition is per property rather than global on
-/// purpose: the mandatory <c>grid: null</c> in a state frame has to survive.
+/// Health counters for the active source, plus the grid's own drift metric. Per-source nullable
+/// fields rather than a union, because the
+/// source generator cannot serialise a polymorphic payload; one that does not apply is omitted, so
+/// a client renders a blank, not a zero.
 /// </summary>
 /// <param name="ReanchorMaxBeats">Largest disagreement between an outgoing timeline and its replacement. The grid's own metric, so it is sent for every source and should stay at zero forever.</param>
 /// <param name="Packets">Link: ALIVE packets accepted so far.</param>
@@ -117,9 +112,8 @@ public sealed record DiagnosticsData(
 /// <param name="Light">Null exactly when Flux is not streaming to a bridge. The single authority on whether it is.</param>
 /// <param name="Diagnostics">Counters for the active source, plus the grid's own drift metric.</param>
 /// <param name="Preview">
-/// What the light engine would be sending, while nothing is streaming, or null. Never
-/// present alongside <paramref name="Light"/>: that stays the one authority on whether
-/// Flux is streaming, and this is the picture for when it is not.
+/// What the light engine would be sending, while nothing is streaming, or null. Never present
+/// alongside <paramref name="Light"/>, which stays the one authority on whether Flux is streaming.
 /// </param>
 /// <param name="Deck">The DJ program's deck being followed and where its playhead is, or null while none is.</param>
 public sealed record StateData(
@@ -164,33 +158,20 @@ public sealed record DeckData(int Number, string Track, double PositionMs, doubl
 public sealed record PreviewData(LightColorData Color, IReadOnlyList<LightChannelData> Channels);
 
 /// <summary>
-/// What the light stream is achieving, and the only field that says Flux is
-/// streaming at all.
-///
-/// It rides the 20 Hz state frame rather than the <c>hue</c> message because it is
-/// a moving measurement and <c>hue</c> is pushed on change: a frame rate there would
-/// re-send the entertainment area list once a second, which is the objection that
-/// gave Hue its own message in the first place.
+/// What the light stream is achieving, and the only field that says Flux is streaming at all.
+/// It rides the 20 Hz state frame rather than the <c>hue</c> message because it is a moving
+/// measurement and <c>hue</c> is pushed on change.
 /// </summary>
 /// <param name="Fps">
-/// Frames a second reaching the bridge, measured over the last second and never the
-/// configured rate echoed back. Not the rate a bulb renders: the bridge forwards over
-/// Zigbee at roughly 25 updates a second per light and drops the excess, so the two
-/// are different layers and both are correct.
+/// Frames a second reaching the bridge, measured over the last second, never the configured rate
+/// echoed back. Not the rate a bulb renders: the bridge forwards over Zigbee at roughly 25 updates
+/// a second per light and drops the excess.
 /// </param>
 /// <param name="Color">
-/// The colour the room is on, or absent until a frame has gone out.
-///
-/// It is here so that a page can draw what the room is doing rather than compute its
-/// own guess at it. A second beat-to-colour engine in the browser would be quicker to
-/// build and would drift from this one the first time either was retuned, leaving a
-/// screen and a room that disagree with nobody able to say which is right.
-///
-/// <b>Protocol 2 changed what this means</b>, which is why the version moved: it was
-/// the colour every light was sent, and it is now the colour the engine chose before
-/// any one light's own band was taken into account. A protocol 1 client reading it
-/// would draw a room slightly brighter than the real one, which is exactly the sort of
-/// quiet misreading the version exists to prevent.
+/// The colour the room is on, or absent until a frame has gone out, so a page draws what the
+/// room is doing instead of running a second engine that would drift from this one. Under
+/// protocol 2 it is the colour before any one light's own band is applied (protocol 1 sent
+/// every light's colour), so a version 1 client would draw a slightly brighter room.
 /// </param>
 /// <param name="Channels">
 /// What each light was sent, and where it listens. Empty until a frame has gone out.
@@ -205,13 +186,10 @@ public sealed record LightData(
 /// </summary>
 /// <param name="At">
 /// Where this light listens on the frequency axis, 0 for the kick and 1 for the top.
-///
-/// The server's answer rather than something a page derives from array order, and that
-/// is the same rule that put the colour engine on the server: the mapping from a room's
-/// geometry to a frequency is tuned in one place or it disagrees with itself. It is
-/// fixed for the life of a stream, since the geometry belongs to the area the session
-/// opened against, but it is sent every frame rather than once - a page that connected
-/// mid-show would otherwise be waiting for a message it already missed.
+/// The server's answer rather than something a page derives from array order, so the mapping
+/// from a room's geometry to a frequency is tuned in one place. Fixed for the life of a
+/// stream, but sent every frame so a page that connected mid-show does not wait for a
+/// message it already missed.
 /// </param>
 /// <param name="R">Red, 0 to 1.</param>
 /// <param name="G">Green, 0 to 1.</param>
@@ -251,16 +229,10 @@ public sealed record HueBridgeData(string Id, string Address);
 public sealed record HueAreaData(Guid Id, string Name, int ChannelCount, bool Streaming);
 
 /// <summary>
-/// Everything the page knows about the bridge, as one snapshot.
-///
-/// Pushed on change rather than folded into <see cref="StateData"/>: state goes out
-/// twenty times a second, and an area list sent at that rate is twelve hundred copies
-/// a minute of something that changes when a user opens the Hue app.
-///
-/// Nothing here is omitted when null. Every nullable field is a documented value
-/// rather than an absence - a null bridge is "none paired", a null countdown is "no
-/// window is running" - and a client that had to distinguish absent from null would
-/// be doing the server's job.
+/// Everything the page knows about the bridge, as one snapshot. Pushed on change rather than
+/// folded into <see cref="StateData"/>, which goes out twenty times a second: an area list at
+/// that rate is twelve hundred copies a minute. Nothing here is omitted when null; every
+/// nullable field is a documented value ("none paired", "no window is running").
 /// </summary>
 /// <param name="State">"disabled", "unpaired", "discovering", "pairing", "connecting", "ready" or "failed".</param>
 /// <param name="Bridge">The paired bridge, or null before there is one.</param>
@@ -283,17 +255,9 @@ public sealed record HueData(
   string? Message);
 
 /// <summary>
-/// How the light engine turns beats into colour, as the controls for it have to show.
-///
-/// Named for the engine and not for the lights, because <c>state.light</c> already
-/// exists and means something else entirely - what the stream is achieving. Two keys
-/// spelled the same with unrelated contents is a twenty-minute detour for whoever
-/// reads the document next.
-///
-/// Its own object inside <c>hue</c> rather than three more fields alongside the bridge,
-/// because these three are set together by one message and read together by the
-/// engine. A page that had to gather them from the top level would be free to send two
-/// of them, and there is no such thing as two thirds of a look.
+/// How the light engine turns beats into colour, as the controls for it have to show. Named for
+/// the engine because <c>state.light</c> already means what the stream is achieving; its own object
+/// inside <c>hue</c> because one message sets them together and there is no two thirds of a look.
 /// </summary>
 /// <param name="Palette">Which colours the engine draws from: "random", "warm", "cool", "neon", "sunset", "ocean", "forest" or "party".</param>
 /// <param name="ColorChangeBars">Bars between colour changes, 0 to 16, where 0 means a new colour on every beat.</param>
@@ -333,13 +297,10 @@ public sealed record SpectrumData(
 /// <summary>
 /// One audio endpoint Flux can see, and what it is currently hearing from it.
 ///
-/// Only the selected device is measured, so <c>state</c>, <c>rms</c> and
-/// <c>peak</c> are omitted for the rest rather than sent as zeroes. Measuring
-/// every endpoint would mean holding twenty of them open for the length of a set,
-/// which is a real cost - exclusive-mode drivers, and devices shown as in use in
-/// every other application on the machine - paid to fill in meters nobody is
-/// reading. An omitted field says "not measured"; a zero would say "measured, and
-/// silent", which is a claim about somebody's hardware that Flux has not earned.
+/// Only the selected device is measured, so <c>state</c>, <c>rms</c> and <c>peak</c> are
+/// omitted for the rest rather than sent as zeroes: measuring every endpoint would mean
+/// holding twenty of them open for a set, with real costs (exclusive-mode drivers). An
+/// omitted field says "not measured"; a zero would claim the hardware is silent.
 /// </summary>
 /// <param name="Id">Opaque and stable while the device exists. The only value selectAudioDevice accepts.</param>
 /// <param name="Name">What the operating system calls it, for a human to recognise.</param>

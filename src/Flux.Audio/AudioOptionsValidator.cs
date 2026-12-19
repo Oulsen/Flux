@@ -9,8 +9,8 @@ namespace Flux.Audio;
 /// like a mistake at all: a <see cref="AudioOptions.PreferDeviceNamed"/> made
 /// only of spaces. It is not empty, so it is treated as a real preference, and
 /// almost every endpoint name contains a space - so it silently selects whichever
-/// device happens to be enumerated first. That is the failure Phase 0 spent an
-/// evening on: a render endpoint that produced a plausible level from a browser
+/// device happens to be enumerated first. That is a failure that cost an
+/// evening to find: a render endpoint that produced a plausible level from a browser
 /// tab while rekordbox's audio was somewhere else entirely.
 /// </summary>
 internal sealed class AudioOptionsValidator: IValidateOptions<AudioOptions> {

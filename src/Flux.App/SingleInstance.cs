@@ -6,27 +6,18 @@ namespace Flux.App;
 /// One Flux per Windows session, and a second launch brings the first one forward.
 ///
 /// Two copies cannot both work - the second cannot have the port, the audio device or
-/// the bridge's one entertainment stream - so the only question is how the second one
-/// fails. Without this it failed on the port, with a message about another program,
-/// while the first copy sat hidden in the tray: exactly the situation somebody
-/// double-clicking the shortcut again is in. Now it shows them the copy they already
-/// have and leaves.
+/// the bridge's one entertainment stream - so the question is how the second one fails.
+/// It shows the copy the user already has, which may be hidden in the tray, and leaves.
+/// A named event rather than a pipe, because the only thing ever said is "show yourself".
 ///
-/// A named event rather than a pipe, because the only thing ever said is "show
-/// yourself". An auto-reset event holds that until the first copy is listening, so a
-/// second launch during the first one's startup is not lost.
+/// The copy that runs is the one that owns the mutex, not the one that created it: a
+/// copy on its way out keeps its handle open until it has stopped, and asking who created
+/// it would turn away a launch in that window.
 ///
-/// The copy that runs is the one that owns the mutex, not the one that created it. A
-/// copy on its way out keeps its handle open until it has stopped, so the mutex still
-/// exists for a launch in that window: asking who created it would call that launch a
-/// second copy, and it would leave without starting.
-///
-/// Both objects keep the default security, so any process in the same session could
-/// take the mutex first and every Flux launch would then leave at once. Left that way
-/// on purpose: only code already running as this user in this session can do it, and
-/// that code has easier ways to stop Flux than this one.
+/// The default security is kept: a process in the session that takes the mutex first has
+/// easier ways to stop Flux.
 /// </summary>
-internal sealed class SingleInstance: IDisposable {
+internal sealed partial class SingleInstance: IDisposable {
   // Per edition, so the installed Flux and a build run from source each have one.
   private static readonly string SessionPrefix = $@"Local\{FluxEdition.Name}";
 
@@ -126,7 +117,8 @@ internal sealed class SingleInstance: IDisposable {
     this.running.Dispose();
   }
 
-  [DllImport("user32.dll")]
+  [LibraryImport("user32.dll")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool AllowSetForegroundWindow(int processId);
+  private static partial bool AllowSetForegroundWindow(int processId);
 }

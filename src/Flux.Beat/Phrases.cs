@@ -27,16 +27,12 @@ public readonly record struct PhraseMark(PhraseKind Kind, int Variant, double St
 ///
 /// <b>Moments rather than beat numbers</b>, for the reason a downbeat from rekordbox is
 /// one (<see cref="ITimelineSink.AlignBarAt"/>): the phrases are a statement about the
-/// track, and they hold whichever source is keeping time. With Link selected the beats
-/// are numbered by Link, and a phrase start given as rekordbox's beat number would name
-/// the wrong beat; given as a moment, it names the beat of any timeline that lands
-/// within half a beat of it.
+/// track and hold whichever source is keeping time. With Link selected a phrase start
+/// given as rekordbox's beat number would name the wrong beat; given as a moment, it
+/// names the beat of any timeline that lands within half a beat of it.
 ///
-/// A moment on the local clock is only as good as the timeline it was worked out on, so
-/// a source republishes the map whenever it republishes a different timeline. Phrase
-/// starts already behind the playhead are worked out on the same timeline as the ones
-/// ahead of it, which keeps the beats between any two of them a whole number even where
-/// the tempo has moved since.
+/// A moment is only as good as the timeline it was worked out on, so a source
+/// republishes the map whenever it republishes a different timeline.
 /// </summary>
 /// <param name="Phrases">Every phrase of the track in order, each starting after the one before.</param>
 /// <param name="EndMicros">Where the last phrase ends. Past it no phrase is playing.</param>
