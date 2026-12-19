@@ -5,8 +5,8 @@
  * would make the meter useless: a healthy master bus sits around -20 dBFS, which
  * is 0.1 linear, so every real signal would be a tenth of a bar and the whole
  * top nine tenths would be reserved for clipping. Ears are logarithmic and so are
- * the measurements this project has been taking since Phase 0, which are all
- * written in dBFS. The meter matches them.
+ * this project's measurements, which are all written in dBFS. The meter matches
+ * them.
  */
 
 import { UNKNOWN } from './format.ts';

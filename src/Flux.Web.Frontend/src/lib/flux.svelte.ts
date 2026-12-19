@@ -1,9 +1,23 @@
 import {
   PROTOCOL_VERSION,
+  decodeAudio,
+  decodeBeat,
+  decodeDevices,
+  decodeError,
+  decodeHello,
+  decodeHue,
+  decodeProtocolVersion,
+  decodePhone,
+  decodePong,
+  decodeSpectrum,
+  decodeStage,
+  decodeState,
+  decodeUpdate,
   type AlignmentData,
   type BeatData,
   type DeviceData,
   type DevicesData,
+  type EchoData,
   type DiagnosticsData,
   type ErrorData,
   type GridData,
@@ -209,138 +223,187 @@ export class FluxStore {
       return;
     }
 
+    // A payload a decoder rejects is dropped like an unknown type: one malformed
+    // frame must not take the page down or leave a half-applied picture.
     switch (message.type) {
-      case 'hello': {
-        const hello = message.data as HelloData;
-        this.protocol = hello.protocol;
-        this.app = hello.app;
-        this.phoneUrl = hello.phoneUrl ?? null;
-        this.quantum = hello.quantum;
-        this.stateHz = hello.stateHz;
-        // Cleared on every greeting: the update frame follows it from a host that has an
-        // updater, and a page reconnecting to one that has none should not keep the
-        // last host's answer.
-        this.update = null;
-        break;
-      }
-
+      case 'hello':
+        return this.applyHello(decodeHello(message.data), decodeProtocolVersion(message.data));
       case 'update':
-        this.update = message.data as UpdateData;
-        break;
-
-      case 'state': {
-        const state = message.data as StateData;
-        // Read before the assignment below overwrites what it is compared to.
-        const sourceChanged = state.source !== this.source;
-
-        this.source = state.source;
-        this.sourceState = state.sourceState;
-        this.sources = state.sources;
-        this.alignment = state.alignment;
-        this.grid = state.grid;
-        this.light = state.light;
-        this.preview = state.preview ?? null;
-        this.deck = state.deck ? { deck: state.deck, receivedAt: performance.now() } : null;
-        this.diagnostics = state.diagnostics;
-        this.pendingSource = resolvePending(this.pendingSource, state.source);
-
-        if (retiresHeldBeat(this.beat, state.grid, sourceChanged)) {
-          this.beat = null;
-        }
-
-        break;
-      }
-
-      case 'devices': {
-        const data = message.data as DevicesData;
-        this.devices = data.devices;
-
-        // Confirmed by the list itself rather than by a reply, because the
-        // selection is a property of the server and not the answer to a
-        // question. A device that was asked for and could not be opened still
-        // comes back selected, labelled failed, which is the useful outcome and
-        // must not leave the control spinning.
-        const selected = data.devices.find((device) => device.selected)?.id;
-        if (selected !== undefined) {
-          this.pendingDevice = resolvePending(this.pendingDevice, selected);
-        }
-
-        break;
-      }
-
-      case 'phone': {
-        this.phoneUrl = (message.data as PhoneData).phoneUrl;
-        break;
-      }
-
-      case 'audio': {
-        this.sensitivity = (message.data as AudioData).sensitivity;
-        this.pendingSensitivity = resolvePending(this.pendingSensitivity, this.sensitivity);
-        break;
-      }
-
-      case 'stage': {
-        // Replaced wholesale rather than merged: the frame is a complete statement of
-        // the look, which is exactly what the message that set it was.
-        const stage = message.data as StageData;
-
-        this.stage = stage;
-        this.pendingStage = resolvePendingFields(this.pendingStage, stage);
-        break;
-      }
-
-      case 'hue': {
-        // Replaced wholesale rather than merged. The frame is a complete snapshot
-        // and the server compares it field by field before sending, so anything
-        // that arrives is genuinely different from what is held.
-        const hue = message.data as HueData;
-
-        this.hue = hue;
-        this.pendingEngine = resolvePendingFields(this.pendingEngine, hue.engine);
-        break;
-      }
-
-      case 'spectrum': {
-        // Held as the object it arrived as, because the visualizer tells one
-        // frame from the next by identity: a frame that redraws several times
-        // must trigger its beat flash exactly once.
-        this.latestSpectrum = message.data as SpectrumData;
-        break;
-      }
-
-      case 'beat': {
-        this.beat = message.data as BeatData;
-        this.beatTick += 1;
-        break;
-      }
-
-      case 'pong': {
-        const echo = message.data as { t: number };
-        this.latencyMs = Date.now() - echo.t;
-        break;
-      }
-
-      case 'error': {
-        const error = message.data as ErrorData;
-        this.lastError = error;
-
-        if (clearsPendingSelection(error.code)) {
-          this.pendingSource = null;
-          this.pendingDevice = null;
-          this.pendingEngine = {};
-          this.pendingStage = {};
-          this.pendingSensitivity = null;
-        }
-
-        console.warn('Flux rejected a message:', error);
-        break;
-      }
-
+        return this.applyUpdate(decodeUpdate(message.data));
+      case 'state':
+        return this.applyState(decodeState(message.data));
+      case 'devices':
+        return this.applyDevices(decodeDevices(message.data));
+      case 'phone':
+        return this.applyPhone(decodePhone(message.data));
+      case 'audio':
+        return this.applyAudio(decodeAudio(message.data));
+      case 'stage':
+        return this.applyStage(decodeStage(message.data));
+      case 'hue':
+        return this.applyHue(decodeHue(message.data));
+      case 'spectrum':
+        return this.applySpectrum(decodeSpectrum(message.data));
+      case 'beat':
+        return this.applyBeat(decodeBeat(message.data));
+      case 'pong':
+        return this.applyPong(decodePong(message.data));
+      case 'error':
+        return this.applyError(decodeError(message.data));
       default:
         // Unknown types are ignored on purpose: it is what lets a newer server
         // add a message without breaking a page left open on a phone.
-        break;
+        return;
     }
+  }
+
+  private applyHello(hello: HelloData | null, protocol: number | null): void {
+    if (hello === null) {
+      this.protocol = protocol ?? this.protocol;
+      return;
+    }
+
+    this.protocol = hello.protocol;
+    this.app = hello.app;
+    this.phoneUrl = hello.phoneUrl ?? null;
+    this.quantum = hello.quantum;
+    this.stateHz = hello.stateHz;
+    // Cleared on every greeting: the update frame follows it from a host that has an
+    // updater, and a page reconnecting to one that has none should not keep the
+    // last host's answer.
+    this.update = null;
+  }
+
+  private applyUpdate(update: UpdateData | null): void {
+    if (update !== null) {
+      this.update = update;
+    }
+  }
+
+  private applyState(state: StateData | null): void {
+    if (state === null) {
+      return;
+    }
+
+    // Read before the assignment below overwrites what it is compared to.
+    const sourceChanged = state.source !== this.source;
+
+    this.source = state.source;
+    this.sourceState = state.sourceState;
+    this.sources = state.sources;
+    this.alignment = state.alignment;
+    this.grid = state.grid;
+    this.light = state.light;
+    this.preview = state.preview ?? null;
+    this.deck = state.deck ? { deck: state.deck, receivedAt: performance.now() } : null;
+    this.diagnostics = state.diagnostics;
+    this.pendingSource = resolvePending(this.pendingSource, state.source);
+
+    if (retiresHeldBeat(this.beat, state.grid, sourceChanged)) {
+      this.beat = null;
+    }
+  }
+
+  private applyDevices(data: DevicesData | null): void {
+    if (data === null) {
+      return;
+    }
+
+    this.devices = data.devices;
+
+    // Confirmed by the list itself rather than by a reply, because the
+    // selection is a property of the server and not the answer to a
+    // question. A device that was asked for and could not be opened still
+    // comes back selected, labelled failed, which is the useful outcome and
+    // must not leave the control spinning.
+    const selected = data.devices.find((device) => device.selected)?.id;
+    if (selected !== undefined) {
+      this.pendingDevice = resolvePending(this.pendingDevice, selected);
+    }
+  }
+
+  private applyPhone(phone: PhoneData | null): void {
+    if (phone !== null) {
+      this.phoneUrl = phone.phoneUrl;
+    }
+  }
+
+  private applyAudio(audio: AudioData | null): void {
+    if (audio === null) {
+      return;
+    }
+
+    this.sensitivity = audio.sensitivity;
+    this.pendingSensitivity = resolvePending(this.pendingSensitivity, this.sensitivity);
+  }
+
+  private applyStage(stage: StageData | null): void {
+    if (stage === null) {
+      return;
+    }
+
+    // Replaced wholesale rather than merged: the frame is a complete statement of
+    // the look, which is exactly what the message that set it was.
+    this.stage = stage;
+    this.pendingStage = resolvePendingFields(this.pendingStage, stage);
+  }
+
+  private applyHue(hue: HueData | null): void {
+    if (hue === null) {
+      return;
+    }
+
+    // Replaced wholesale rather than merged. The frame is a complete snapshot
+    // and the server compares it field by field before sending, so anything
+    // that arrives is genuinely different from what is held.
+    this.hue = hue;
+    this.pendingEngine = resolvePendingFields(this.pendingEngine, hue.engine);
+  }
+
+  private applySpectrum(spectrum: SpectrumData | null): void {
+    // Held as the object it arrived as, because the visualizer tells one
+    // frame from the next by identity: a frame that redraws several times
+    // must trigger its beat flash exactly once.
+    if (spectrum !== null) {
+      this.latestSpectrum = spectrum;
+    }
+  }
+
+  private applyBeat(beat: BeatData | null): void {
+    if (beat === null) {
+      return;
+    }
+
+    this.beat = beat;
+    this.beatTick += 1;
+  }
+
+  private applyPong(echo: EchoData | null): void {
+    if (echo !== null) {
+      this.latencyMs = Date.now() - echo.t;
+    }
+  }
+
+  private applyError(error: ErrorData | null): void {
+    if (error === null) {
+      return;
+    }
+
+    this.lastError = error;
+
+    if (clearsPendingSelection(error.code)) {
+      this.clearPending();
+    }
+
+    console.warn('Flux rejected a message:', error);
+  }
+
+  private clearPending(): void {
+    this.pendingSource = null;
+    this.pendingDevice = null;
+    this.pendingEngine = {};
+    this.pendingStage = {};
+    this.pendingSensitivity = null;
   }
 
   /** Called when the socket drops, so nothing on screen claims to be live. */
@@ -350,11 +413,7 @@ export class FluxStore {
     // A request made over a socket that then died may never have arrived, and
     // nothing is coming back to resolve it either way. Leaving the control
     // pending would leave it pending until the page is reloaded.
-    this.pendingSource = null;
-    this.pendingDevice = null;
-    this.pendingEngine = {};
-    this.pendingStage = {};
-    this.pendingSensitivity = null;
+    this.clearPending();
 
     // A subscription is a preference held by the connection that is now gone, so
     // the list it filled is gone with it. Keeping the rows would show meters

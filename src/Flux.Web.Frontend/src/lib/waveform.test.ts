@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  bandHeight,
   beatAt,
+  beatMarks,
   decodeTrack,
+  type DeckTrack,
+  drawsRgb,
   fluxDownbeat,
   isFluxDownbeat,
   peakOver,
   playheadAt,
+  rgbBar,
   rgbOver,
   settleOffset,
   SETTLE_MS,
   SNAP_MS,
+  viewSpanMs,
 } from './waveform.ts';
 
 const deck = { number: 2, track: 'abc', positionMs: 1000, rate: 1.05, playing: true };
@@ -106,4 +112,56 @@ test('an RGB pixel shows the tallest column under it in that column\'s colour', 
   assert.deepEqual(rgbOver(columns, 2, 2.5), [9, 0, 7, 0]);
   assert.equal(rgbOver(columns, 5, 8), null);
   assert.equal(rgbOver(columns, -40, -39), null);
+});
+
+const barTrack: DeckTrack = {
+  entriesPerSecond: 100,
+  lowMidHigh: new Uint8Array(0),
+  heightRgb: new Uint8Array(0),
+  beatTimesMs: [0, 500, 1000, 1500],
+  beatsInBar: [1, 2, 3, 4],
+};
+
+test('the strip shows four seconds on a phone and twelve on a wide screen', () => {
+  assert.equal(viewSpanMs(100), 4000);
+  assert.equal(viewSpanMs(900), 6000);
+  assert.equal(viewSpanMs(5000), 12000);
+});
+
+test('the RGB waveform is drawn when asked for, or when it is the only one', () => {
+  const both = { ...barTrack, heightRgb: new Uint8Array(4), lowMidHigh: new Uint8Array(3) };
+
+  assert.equal(drawsRgb(both, 'rgb'), true);
+  assert.equal(drawsRgb(both, '3-band'), false);
+  assert.equal(drawsRgb({ ...both, lowMidHigh: new Uint8Array(0) }, '3-band'), true);
+  assert.equal(drawsRgb({ ...both, heightRgb: new Uint8Array(0) }, 'rgb'), false);
+});
+
+test('an RGB column draws at its share of the half height in its own colour index', () => {
+  const column = new Uint8Array([31, 7, 0, 3]);
+
+  assert.deepEqual(rgbBar(column, 0, 1, 40), { height: 40, style: (7 * 8 + 0) * 8 + 3 });
+  assert.equal(rgbBar(new Uint8Array([0, 7, 7, 7]), 0, 1, 40), null);
+  assert.equal(rgbBar(column, -3, 0, 40), null);
+});
+
+test('a band column draws at its share of the half height, and nothing before the track', () => {
+  const bands = new Uint8Array([127, 64, 0]);
+
+  assert.equal(bandHeight(bands, 0, 1, 0, 50), 50);
+  assert.equal(bandHeight(bands, 0, 1, 2, 50), 0);
+  assert.equal(bandHeight(bands, -5, -1, 0, 50), 0);
+});
+
+test('beat marks cover the visible span, the track downbeats and Flux bar 1', () => {
+  const marks = beatMarks(barTrack, 250, 1000, 10, 0, 4);
+
+  assert.deepEqual(marks.map((mark) => mark.x), [-25, 25, 75, 125]);
+  assert.deepEqual(marks.map((mark) => mark.trackDownbeat), [true, false, false, false]);
+  assert.deepEqual(marks.map((mark) => mark.fluxDownbeat), [true, false, false, false]);
+});
+
+test('beat marks with no Flux bar 1 mark none, and a track with no grid has no marks', () => {
+  assert.ok(beatMarks(barTrack, 0, 2000, 10, null, 4).every((mark) => !mark.fluxDownbeat));
+  assert.deepEqual(beatMarks({ ...barTrack, beatTimesMs: [], beatsInBar: [] }, 0, 2000, 10, null, 4), []);
 });

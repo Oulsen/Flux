@@ -9,7 +9,6 @@
    * stage is the fix. Green because neither palette's bands use it: a small blue tick,
    * the first try, disappeared into Flux's own blue bands. Drawn only while Flux's bar
    * is anchored, since an unanchored count has no bar 1 to show.
-   * Before this, whether bar 1 was right was something to listen for.
    *
    * The waveform comes once per track over HTTP and the playhead with every state frame;
    * between frames the playhead is carried on at the deck's own rate and eased onto each
@@ -23,21 +22,8 @@
    */
 
   import type { GridData, TrackData } from '../lib/protocol.ts';
-  import {
-    beatAt,
-    decodeTrack,
-    type DeckTrack,
-    fluxDownbeat,
-    type HeldDeck,
-    isFluxDownbeat,
-    MAX_HEIGHT,
-    peakOver,
-    playheadAt,
-    RGB_MAX_COLOR,
-    RGB_MAX_HEIGHT,
-    rgbOver,
-    settleOffset,
-  } from '../lib/waveform.ts';
+  import { beatAt, decodeTrack, type DeckTrack, fluxDownbeat, type HeldDeck } from '../lib/waveform.ts';
+  import { WaveformPainter } from '../lib/waveformPainter.ts';
   import type { WaveformStyle } from '../lib/preferences.ts';
 
   interface Props {
@@ -55,45 +41,11 @@
   const { held, grid, aligned, quantum, style }: Props = $props();
 
   /**
-   * rekordbox's 3-band colours as its screen shows them: dark blue lows, amber mids,
-   * white highs. Picked by eye, not read from rekordbox, and drawn in order rather than
-   * blended, so where low and mid overlap the mid shows: close to rekordbox's screen,
-   * not a copy of how it mixes them.
-   */
-  const REKORDBOX_BANDS: [string, number][] = [
-    ['#1d4ed8', 1],
-    ['#f59e0b', 0.9],
-    ['#ffffff', 0.9],
-  ];
-
-  /**
-   * Every colour an RGB column can be, built once: three bits a channel is 512 colours,
-   * and a fresh string per pixel per frame was a quarter of a million a second.
-   */
-  const RGB_STYLES: string[] = Array.from({ length: (RGB_MAX_COLOR + 1) ** 3 }, (_, i) => {
-    const levels = RGB_MAX_COLOR + 1;
-    const scale = 255 / RGB_MAX_COLOR;
-    const r = Math.floor(i / (levels * levels));
-    const g = Math.floor(i / levels) % levels;
-    const b = i % levels;
-    return `rgb(${Math.round(r * scale)} ${Math.round(g * scale)} ${Math.round(b * scale)})`;
-  });
-
-  /**
    * How long to wait before asking again for a track that did not arrive. Flux's own
    * number: soon enough after a restart or a dropped Wi-Fi that the strip fills in while
    * the track is still playing, rare enough not to matter to anyone.
    */
   const RETRY_MS = 2000;
-
-  /**
-   * How many seconds of track the strip shows, by its width. Flux's own numbers: a
-   * second for every 150 pixels keeps a beat at 120 BPM about 75 pixels wide, as rekordbox's
-   * own detail view roughly is, within four seconds on a phone and twelve on a wide screen.
-   */
-  const PIXELS_PER_SECOND = 150;
-  const MIN_SECONDS = 4;
-  const MAX_SECONDS = 12;
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let track = $state<DeckTrack | null>(null);
@@ -171,138 +123,36 @@
       return;
     }
 
-    const ink = paletteColor(element, '--ink', '#e8ecf4');
-    const dim = paletteColor(element, '--ink-dim', '#8b93a7');
-    const faint = paletteColor(element, '--ink-faint', '#5b6274');
-    const accent = paletteColor(element, '--accent', '#60a5fa');
-    const live = paletteColor(element, '--live', '#4ade80');
+    const painter = new WaveformPainter(
+      element,
+      context,
+      {
+        ink: paletteColor(element, '--ink', '#e8ecf4'),
+        dim: paletteColor(element, '--ink-dim', '#8b93a7'),
+        faint: paletteColor(element, '--ink-faint', '#5b6274'),
+        accent: paletteColor(element, '--accent', '#60a5fa'),
+        live: paletteColor(element, '--live', '#4ade80'),
+      },
+      performance.now(),
+    );
 
-    let cssWidth = element.clientWidth;
-    let cssHeight = element.clientHeight;
     const observer = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect;
       if (box !== undefined) {
-        cssWidth = box.width;
-        cssHeight = box.height;
+        painter.cssWidth = box.width;
+        painter.cssHeight = box.height;
       }
     });
     observer.observe(element);
 
-    /** The correction the playhead is drawn with, and what it was last measured against. */
-    let offset = 0;
-    let lastHeld: HeldDeck | null = null;
-    let lastAt = performance.now();
-    let frame = 0;
-
+    // The values are read inside the callback so that a new frame is not a dependency of
+    // the effect: reading them here would tear the loop down on every state frame.
     const draw = (): void => {
       frame = requestAnimationFrame(draw);
-
-      const ratio = window.devicePixelRatio || 1;
-      const width = Math.round(cssWidth * ratio);
-      const height = Math.round(cssHeight * ratio);
-      if (element.width !== width || element.height !== height) {
-        element.width = width;
-        element.height = height;
-      }
-
-      context.clearRect(0, 0, width, height);
-      if (width === 0 || height === 0) {
-        return;
-      }
-
-      // A new frame moves the playhead by however far it disagrees with the one before.
-      // The offset takes that up so the strip does not leap, and fades away; between
-      // frames there is nothing to correct, so a steady deck is drawn exactly where it is.
-      const now = performance.now();
-      const jump = lastHeld !== null && lastHeld !== held && lastHeld.deck.track === held.deck.track
-        ? playheadAt(lastHeld, now) - playheadAt(held, now)
-        : 0;
-      offset = settleOffset(offset, jump, now - lastAt);
-      lastHeld = held;
-      lastAt = now;
-      const shown = playheadAt(held, now) + offset;
-      const spanMs = Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, cssWidth / PIXELS_PER_SECOND)) * 1000;
-      const msPerPixel = spanMs / width;
-      const leftMs = shown - spanMs / 2;
-      const centre = height / 2;
-      const half = centre - 2 * ratio;
-
-      const perMs = track === null ? 0 : track.entriesPerSecond / 1000;
-      const drawsRgb = track !== null && track.heightRgb.length > 0 && (style === 'rgb' || track.lowMidHigh.length === 0);
-      if (track !== null && drawsRgb) {
-        // Each column in its own colour, so one fill per pixel: the colour is the column's
-        // and changes from one to the next.
-        for (let x = 0; x < width; x++) {
-          const from = (leftMs + x * msPerPixel) * perMs;
-          const column = rgbOver(track.heightRgb, from, from + msPerPixel * perMs);
-          if (column === null || column[0] === 0) {
-            continue;
-          }
-
-          const h = (column[0] / RGB_MAX_HEIGHT) * half;
-          const levels = RGB_MAX_COLOR + 1;
-          context.fillStyle = RGB_STYLES[(column[1] * levels + column[2]) * levels + column[3]];
-          context.fillRect(x, centre - h, 1, 2 * h);
-        }
-      } else if (track !== null && track.lowMidHigh.length > 0) {
-        const palette: [string, number][] =
-          style === '3-band'
-            ? REKORDBOX_BANDS
-            : [
-                [accent, 0.35],
-                [accent, 0.75],
-                [ink, 0.85],
-              ];
-
-        for (let band = 0; band < 3; band++) {
-          const [colour, alpha] = palette[band];
-          context.globalAlpha = alpha;
-          context.fillStyle = colour;
-          for (let x = 0; x < width; x++) {
-            const from = (leftMs + x * msPerPixel) * perMs;
-            if (from + msPerPixel * perMs < 0) {
-              continue;
-            }
-
-            const peak = peakOver(track.lowMidHigh, from, from + msPerPixel * perMs)[band];
-            const h = (peak / MAX_HEIGHT) * half;
-            if (h > 0) {
-              context.fillRect(x, centre - h, 1, 2 * h);
-            }
-          }
-        }
-
-        context.globalAlpha = 1;
-      }
-
-      if (track !== null && track.beatTimesMs.length > 0) {
-        const first = Math.max(0, Math.floor(beatAt(track.beatTimesMs, leftMs)));
-        const last = Math.min(track.beatTimesMs.length - 1, Math.ceil(beatAt(track.beatTimesMs, leftMs + spanMs)));
-        for (let beat = first; beat <= last; beat++) {
-          const x = Math.round((track.beatTimesMs[beat] - leftMs) / msPerPixel);
-          const trackDownbeat = track.beatsInBar[beat] === 1;
-
-          context.fillStyle = trackDownbeat ? dim : faint;
-          context.globalAlpha = trackDownbeat ? 0.9 : 0.5;
-          context.fillRect(x, 0, Math.max(1, Math.round((trackDownbeat ? 2 : 1) * ratio)), height);
-          context.globalAlpha = 1;
-
-          if (downbeat !== null && isFluxDownbeat(beat, downbeat, quantum)) {
-            const line = Math.max(2, Math.round(2 * ratio));
-            context.fillStyle = live;
-            context.fillRect(x - Math.floor(line / 2), 0, line, height);
-            context.font = `600 ${Math.round(11 * ratio)}px system-ui, sans-serif`;
-            context.textBaseline = 'top';
-            context.fillText('1', x + 3 * ratio, 2 * ratio);
-          }
-        }
-      }
-
-      context.fillStyle = ink;
-      context.fillRect(Math.round(width / 2) - Math.round(ratio), 0, Math.max(1, Math.round(2 * ratio)), height);
+      painter.draw(performance.now(), { held, track, downbeat, quantum, style });
     };
 
-    frame = requestAnimationFrame(draw);
+    let frame = requestAnimationFrame(draw);
 
     return () => {
       cancelAnimationFrame(frame);

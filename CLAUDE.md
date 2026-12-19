@@ -96,8 +96,8 @@ numbers nobody has ever heard.
 - After C# edits are complete, run
   `dotnet format style --severity warn --verbosity quiet` (this repo opts in;
   it strips unused usings), then build, then run the tests.
-- After frontend edits, `npm run lint` too. It reports warnings only, in CI as
-  well, so read what it says about the lines you changed.
+- After frontend edits, `npm run lint` too. It fails on any warning
+  (`--max-warnings 0`), and CI runs it as a gate.
 - `.github/workflows/ci.yml` runs all of the above on every pull request, and
   adds four rules the local commands do not enforce: the restore is
   `--locked-mode`, so a changed package reference needs its `packages.lock.json`
@@ -166,8 +166,9 @@ numbers nobody has ever heard.
   so a number is never reused or lowered.
 - New and changed code follows `docs/CODING-STANDARDS.md`: the judgment rules,
   with the mechanical ones in `.editorconfig`, `Directory.Build.props` and
-  `eslint.config.js` (most of them only report until they are raised to warning). Existing code is brought up to it by refactor PRs of
-  its own, never by a drive-by rewrite.
+  `eslint.config.js` (an analyzer rule at suggestion only reports until it is
+  raised to warning; an ESLint warning fails the lint). Existing code is brought
+  up to it by refactor PRs of its own, never by a drive-by rewrite.
 - Comments explain why, not what, and never tell history (C1 there). Match the
   existing register: file-level summaries argue the design decision the code
   cannot show.

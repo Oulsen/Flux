@@ -50,13 +50,10 @@ jobs:
         working-directory: src/Flux.Web.Frontend
         run: npm test
 
-      # Reports only, for now: the lint still has warnings, and a step that fails
-      # on every pull request would be one nobody reads. It becomes a gate when
-      # the count reaches zero.
+      # A gate: the script is `eslint . --max-warnings 0`, so a warning fails it.
       - name: Lint frontend
         working-directory: src/Flux.Web.Frontend
         run: npm run lint
-        continue-on-error: true
 
       - name: Build frontend
         working-directory: src/Flux.Web.Frontend

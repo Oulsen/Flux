@@ -100,8 +100,8 @@ test('a failed bridge still shows the pairing screen', () => {
 });
 
 test('the room controls survive a refresh passing through connecting', () => {
-  // The panel used to be keyed on state === 'ready', so pressing refresh made the
-  // thing being refreshed vanish for as long as it took.
+  // Keyed on state === 'ready', pressing refresh would make the thing being
+  // refreshed vanish for as long as it took.
   const withRooms = [area()];
 
   assert.equal(showsRooms(connection({ state: 'ready', areas: withRooms })), true);
