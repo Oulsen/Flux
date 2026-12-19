@@ -16,14 +16,11 @@ namespace Flux.Hue;
 /// <param name="Color">
 /// The colour the room is on, or null when no frame has gone out.
 ///
-/// This is what the bridge was <em>sent</em>, read back after the fact, and never a
-/// second opinion about what it should have been: <see cref="ILightSource.Render"/> is
-/// documented as having exactly one caller, so a page wanting to know what the room
-/// looks like has to be told rather than allowed to ask.
-///
-/// The shared colour before any one light's own band is taken into account, which is a
-/// value the engine computes rather than an average of <paramref name="Channels"/>: the
-/// mean of nine bulbs is a colour nothing in the room is showing.
+/// What the bridge was <em>sent</em>, read back after the fact and never a second
+/// opinion: <see cref="ILightSource.Render"/> has one caller at a time, so a page wanting
+/// to know what the room looks like has to be told. The shared colour before any one
+/// light's own band is taken into account, computed by the engine rather than averaged
+/// from <paramref name="Channels"/>: the mean of nine bulbs is a colour nothing shows.
 /// </param>
 /// <param name="Channels">
 /// What each light was sent, and where it listens on the frequency axis. Empty until a
@@ -45,16 +42,15 @@ public readonly record struct LightChannel(double At, HueColor Color);
 ///
 /// The loop is a dedicated thread rather than a timer, and it aims at absolute targets
 /// rather than sleeping "one period" each pass, because both of those lessons were
-/// paid for by <c>BeatScheduler</c> in Phase 1: sleeping a duration accumulates every
+/// paid for by <c>BeatScheduler</c>: sleeping a duration accumulates every
 /// scheduling error, and a loop that re-aims at the next deadline the instant it
 /// misses one produces nothing at all with no error anywhere.
 ///
-/// The frame rate is <em>measured</em> and not the configured rate echoed back, which
-/// is the whole of acceptance criterion 5. A stream quietly achieving half its rate
-/// looks, from outside, exactly like lights that are less smooth than somebody
-/// expected, on a night when everything else is also a suspect.
+/// The frame rate is <em>measured</em> and not the configured rate echoed back: a stream
+/// quietly achieving half its rate looks, from outside, exactly like lights that are less
+/// smooth than somebody expected, on a night when everything else is also a suspect.
 /// </summary>
-public sealed class HueStreamService: IDisposable, IStreamActivity {
+public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   /// <summary>
   /// The longest single sleep, so a stop is noticed promptly rather than at the end of
   /// whatever the loop was waiting out.
@@ -105,8 +101,8 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
   /// looks at it.
   /// </summary>
   private readonly ILightSource? lights;
-  private readonly object gate = new();
-  private readonly object colorGate = new();
+  private readonly Lock gate = new();
+  private readonly Lock colorGate = new();
 
   /// <summary>
   /// The attempt that owns the service's state, or null when nothing does.
@@ -269,7 +265,7 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
         session.Thread.Start();
       }
 
-      // Whatever was said about the last attempt no longer applies.
+      // Whatever was said about the last attempt does not apply to this one.
       this.bridge.Note(null);
       this.Changed?.Invoke();
       return true;
@@ -471,9 +467,8 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
       //
       // This runs on a dedicated thread, so anything that escapes it is an unhandled
       // exception and the process is gone - taking the beat grid, the web server and
-      // every other page down with a light stream. Phase 1 recorded the same lesson for
-      // the Link listener: a peripheral that cannot be reached must never be able to
-      // stop Flux. It cost a crash here before it was applied.
+      // every other page down with a light stream. The same rule holds for the Link
+      // listener: a peripheral that cannot be reached must never be able to stop Flux.
       this.logger.LogError(e, "The light stream ended with an error.");
     } finally {
       try {
@@ -528,7 +523,7 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
       double remainingMillis = (next - now) * 1000.0 / Stopwatch.Frequency;
 
       if(remainingMillis > 0) {
-        // Sleeping rather than spinning, which Phase 0 measured: a hybrid burned a
+        // Sleeping rather than spinning, which was measured: a hybrid burned a
         // whole core to buy an accuracy nothing downstream can use. The cap is so a
         // cancellation is noticed inside a frame rather than at the end of one.
         Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(remainingMillis, MaxSleepMillis)));
@@ -568,7 +563,7 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
       next += period;
 
       if(next < now - (period * MaxFramesBehind)) {
-        this.logger.LogWarning("The light stream fell more than {Frames} frames behind and re-based its schedule.", MaxFramesBehind);
+        this.LogFellBehind(MaxFramesBehind);
         next = Stopwatch.GetTimestamp() + period;
       }
 
@@ -580,6 +575,12 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
       }
     }
   }
+
+  // Source-generated because this sits on the frame loop: a stream that keeps falling
+  // behind logs on every re-base, and the delegate form allocates nothing when the
+  // level is off.
+  [LoggerMessage(Level = LogLevel.Warning, Message = "The light stream fell more than {Frames} frames behind and re-based its schedule.")]
+  private partial void LogFellBehind(int frames);
 
   bool IStreamActivity.IsStreaming {
     get {
@@ -627,7 +628,7 @@ public sealed class HueStreamService: IDisposable, IStreamActivity {
   /// only after a check that it is still the current one.
   /// </summary>
   private sealed class Session: IDisposable {
-    private readonly object paint = new();
+    private readonly Lock paint = new();
     private double fps;
     private HueColor? rendered;
 

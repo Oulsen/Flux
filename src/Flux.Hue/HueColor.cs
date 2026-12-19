@@ -20,9 +20,9 @@ public readonly record struct HueColor(double R, double G, double B) {
   /// The same colour with every channel inside 0 to 1.
   ///
   /// Applied at the boundary rather than trusted from the caller: the light engine
-  /// arriving in Phase 4 will scale colours by a beat envelope, and an overshoot
-  /// reaching the bridge as a wrapped or negative value is a class of bug that shows
-  /// up as one wrong light for one frame and never reproduces.
+  /// scales colours by a beat envelope, and an overshoot reaching the bridge as a
+  /// wrapped or negative value is a class of bug that shows up as one wrong light for
+  /// one frame and never reproduces.
   /// </summary>
   public HueColor Clamped() {
     return new HueColor(Clamp(R), Clamp(G), Clamp(B));

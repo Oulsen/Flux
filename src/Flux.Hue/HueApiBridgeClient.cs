@@ -133,7 +133,7 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
   /// How long a remembered address gets to answer before discovery takes over.
   ///
   /// Flux's own number, reasoned rather than measured: a bridge on the same LAN
-  /// answers its config in well under a second, and the hint is now tried before
+  /// answers its config in well under a second, and the hint is tried before
   /// discovery on every start, so an address that leads nowhere - a stale lease no
   /// host answers on - must not cost more than discovery would have saved. The HTTP
   /// client's own default would wait a hundred seconds.

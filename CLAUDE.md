@@ -19,7 +19,8 @@ degrees, the 0.12 hue separation, 50 attempts at meeting it, the
 5.0-per-second transition rate, the 240 ms default pulse and the strobe's
 quarter-cycle flash all come from the
 scene this project reimplements, and each is documented where it is declared -
-`src/Flux.Hue/LightPalette.cs`, `LightSettings.cs` and `LightEngine.cs`. How
+`src/Flux.Hue/LightPalette.cs`, `LightSettings.cs`, `HuePicker.cs`, `BeatPulse.cs` and
+`StrobeFlash.cs`, with the longer arguments in `docs/light-engine.md`. How
 long a bar is is not among them: it is `Beat:Quantum`, which predates the light
 engine and is Flux's own, and the engine takes its bar count from the beat grid,
 which reads it, rather than restating four.
@@ -38,9 +39,9 @@ never compared one frequency band against another, so everything in
 to - the per-band and per-room reference windows, the transient ratio, the kick
 presence ramp and the sub-band punch that size the pulse, the section energy that
 scales it, the hi-hat hit detector, the swell a break follows - as are `ShimmerShare`, `MinimumLitFraction`,
-`StrobeStaleBeats`, the two beat accents, the sparkle, the break follow and
-wave (`ContourShare`, `SwellBase`, `WaveWidth`) and the lift smoothing in
-`LightEngine.cs`, the hat and sub bands
+`StrobeStaleBeats` (in `StrobeFlash.cs`), the two beat accents (`BeatPulse.cs`),
+the sparkle (`Sparkles.cs`), the break follow and wave (`ContourShare`,
+`SwellBase`, `WaveWidth`) and the lift smoothing in `BreakFollow.cs`, the hat and sub bands
 (`HatLowHz`, `HatHighHz`, `SubLowHz`, `SubHighHz`) in `AudioConstants.cs`, which
 the beat detector never reads, and the six
 stand-in lights in `LightPreview.cs`. The stage's afterimage trail in

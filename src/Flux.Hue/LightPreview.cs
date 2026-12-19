@@ -17,26 +17,19 @@ public sealed record LightPreviewFrame(HueColor Color, IReadOnlyList<LightChanne
 /// <summary>
 /// The light engine, run for the page while nothing is streaming to a bridge.
 ///
-/// The engine is pulled rather than pushed, and until this existed the only thing that
-/// pulled it was the stream: with no session open there was no colour anywhere, so the
-/// stage drew a neutral placeholder and every look chosen in the drawer was invisible
-/// until the bulbs were on. This pulls it instead whenever the stream does not, at the
-/// stream's own rate, so the screen shows what the room would be doing and the settings
-/// can be judged with the lights off - or with no bridge at all, since the look is stored
-/// on this machine and not on the bridge.
+/// The engine is pulled rather than pushed, and the stream is what pulls it while a
+/// session is open. This pulls it whenever the stream does not, at the stream's own rate,
+/// so the settings can be judged with the lights off, or with no bridge at all.
 ///
 /// <b>It hands over rather than competes.</b> Every tick first asks whether a session is
 /// rendering, and stops publishing the moment one is; the engine itself serialises the
 /// two callers, so the tick that overlaps a session opening waits rather than tearing the
-/// engine's state. Two callers taking turns are safe because everything the engine keeps
-/// integrates over the time since the last render, whoever made it.
+/// engine's state.
 ///
-/// <b>The room is the selected area as the bridge laid it out</b>, read from the same
-/// answer that lists the areas, so where each light listens - and which colour group it
-/// falls in above one colour - is what the stream would work out. With no area to read,
-/// the preview lights <see cref="StandInLights"/> stand-ins spread evenly across the
-/// spectrum instead of none: a colour split needs lights to split, and with none the
-/// page could only ever show the first colour of two or three.
+/// <b>The room is the selected area as the bridge laid it out</b>, so where each light
+/// listens - and which colour group it falls in - is what the stream would work out. With
+/// no area to read, the preview lights <see cref="StandInLights"/> stand-ins spread
+/// evenly across the spectrum: a colour split needs lights to split.
 /// </summary>
 public sealed class LightPreview: BackgroundService {
   /// <summary>
@@ -96,7 +89,7 @@ public sealed class LightPreview: BackgroundService {
       // Shutdown.
     } catch(Exception e) {
       // A preview is worth nothing next to the application it decorates: it stops, and
-      // the stage falls back to the placeholder it drew before this existed.
+      // the stage falls back to its placeholder lights.
       this.logger.LogError(e, "The light preview stopped.");
       Volatile.Write(ref this.latest, null);
     }
