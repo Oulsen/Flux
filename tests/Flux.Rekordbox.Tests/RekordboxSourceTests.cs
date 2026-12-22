@@ -3,6 +3,7 @@ using Flux.TestSupport;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using System.Text;
 using Xunit;
 
 namespace Flux.Rekordbox.Tests;
@@ -94,6 +95,65 @@ public sealed class RekordboxSourceTests {
     Assert.True(deck.Playing);
     Assert.Equal(1.0, deck.Rate, precision: 3);
     Assert.InRange(deck.PositionMs, 1_100, 1_120);
+  }
+
+  [Fact]
+  public void GivesTheDecksTempoAndTheFileNameWhenThereIsNoChainForTheNames() {
+    using Rig rig = new Rig(table: Rekordbox7219.TableWithoutNames());
+    rig.Attach();
+
+    rig.Play(deck: 0, fromMs: 1_000, forMs: 100, bpm: 124.8f);
+
+    RekordboxDeck deck = rig.Source.Deck()!;
+    Assert.Equal(124.8, deck.Bpm!.Value, precision: 3);
+    Assert.Null(deck.Title);
+    Assert.Null(deck.Artist);
+    Assert.Null(deck.Key);
+    Assert.Equal("track", deck.FileName);
+  }
+
+  [Fact]
+  public void NamesTheTrackFromRekordboxWhereTheEntryHasChainsForIt() {
+    using Rig rig = new Rig();
+    rig.Title = "First Invention";
+    rig.Attach();
+
+    rig.Play(deck: 0, fromMs: 1_000, forMs: 100);
+
+    RekordboxDeck deck = rig.Source.Deck()!;
+    Assert.Equal("First Invention", deck.Title);
+    Assert.Equal("Nobody", deck.Artist);
+    Assert.Equal("8A", deck.Key);
+  }
+
+  [Fact]
+  public void NamesTheOtherDecksTrackOnceTheMasterMovesToIt() {
+    using Rig rig = new Rig();
+    rig.Title = "First Invention";
+    rig.Attach();
+    rig.Play(deck: 0, fromMs: 1_000, forMs: 100, track: "a");
+
+    rig.Title = "Second Invention";
+    rig.Play(deck: 1, fromMs: 20_000, forMs: 100, track: "b");
+
+    RekordboxDeck deck = rig.Source.Deck()!;
+    Assert.Equal(2, deck.Deck);
+    Assert.Equal("Second Invention", deck.Title);
+  }
+
+  [Fact]
+  public void ReadsTheNamesAgainAfterAMomentOnTheSameTrack() {
+    using Rig rig = new Rig();
+    rig.Title = "First Invention";
+    rig.Attach();
+    rig.Play(deck: 0, fromMs: 1_000, forMs: 100);
+    string id = rig.Source.Deck()!.TrackId;
+
+    rig.Title = "Edited Invention";
+    rig.Play(deck: 0, fromMs: 1_100, forMs: 300);
+
+    Assert.Equal("Edited Invention", rig.Source.Deck()!.Title);
+    Assert.Equal(id, rig.Source.Deck()!.TrackId);
   }
 
   [Fact]
@@ -344,7 +404,7 @@ public sealed class RekordboxSourceTests {
     private int attaches;
     private bool started;
 
-    internal Rig(bool enabled = true, int quantum = 4) {
+    internal Rig(bool enabled = true, int quantum = 4, IReadOnlyDictionary<Version, RekordboxChains>? table = null) {
       this.Grid = new BeatGrid(this.Clock, quantum, TimeSpan.FromSeconds(2.5));
       SyncSourceManager manager = new SyncSourceManager(
         this.Grid,
@@ -358,7 +418,8 @@ public sealed class RekordboxSourceTests {
         Options.Create(new RekordboxOptions { Enabled = enabled }),
         Options.Create(new BeatOptions { Quantum = quantum }),
         this.Log,
-        this.NextAttach);
+        this.NextAttach,
+        table);
 
       this.WriteTrack("a", firstBeatInBar: 1);
       this.WriteTrack("b", firstBeatInBar: 3);
@@ -373,6 +434,9 @@ public sealed class RekordboxSourceTests {
     internal RekordboxSource Source { get; }
 
     internal FakeRekordbox Process { get; } = new FakeRekordbox();
+
+    /// <summary>The title the next reads find, for a table with chains for the names.</summary>
+    internal string Title { get; set; } = "Invented Title";
 
     /// <summary>
     /// What successive attaches answer. A null throws, and an empty queue answers that
@@ -436,6 +500,7 @@ public sealed class RekordboxSourceTests {
       FakeProcessMemory memory = new FakeProcessMemory();
       Rekordbox7219.Deck(memory, deck, bpm, (long)Math.Round(positionMs * 44.1), this.PathOf(track));
       Rekordbox7219.Master(memory, (byte)deck);
+      Rekordbox7219.Names(memory, deck, Encoding.UTF8.GetBytes(this.Title), "Nobody"u8.ToArray(), "8A"u8.ToArray());
       this.Process.Memory = memory;
       this.Clock.Advance(StepMicros);
       this.Process.Step();

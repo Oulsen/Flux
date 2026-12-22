@@ -209,7 +209,7 @@ internal sealed class RekordboxFollower {
         ms += Math.Max(0, since) / 1000.0 * rate;
       }
 
-      return new DeckPlayhead(deck + 1, path, beats, ms, rate, playing);
+      return new DeckPlayhead(deck + 1, path, beats, ms, rate, playing, this.lastBpm);
     }
   }
 
@@ -683,7 +683,7 @@ internal sealed class RekordboxFollower {
   /// grid, and the playhead: milliseconds into the track at normal speed, how many of
   /// those pass per millisecond at the deck's pitch, and whether it is moving.
   /// </summary>
-  internal sealed record DeckPlayhead(int Deck, string TrackPath, IReadOnlyList<AnlzBeat> Grid, double PositionMs, double Rate, bool Playing);
+  internal sealed record DeckPlayhead(int Deck, string TrackPath, IReadOnlyList<AnlzBeat> Grid, double PositionMs, double Rate, bool Playing, double? Bpm);
 
   /// <summary>What a track's analysis files hold for the follower, why there are no phrases when there are none, and whether they are worth reading again.</summary>
   private readonly record struct TrackFiles(IReadOnlyList<AnlzBeat>? Grid, AnlzPhraseList? Phrases, string? PhraseNote, bool Incomplete);

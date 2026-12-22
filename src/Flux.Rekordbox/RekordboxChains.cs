@@ -7,6 +7,12 @@ namespace Flux.Rekordbox;
 internal readonly record struct DeckReading(float? Bpm, long? SamplePosition, string? AnlzPath);
 
 /// <summary>
+/// What rekordbox calls the track on one deck. A null is one that is not known: the
+/// version has no chain for it, it could not be read, or it did not read as text.
+/// </summary>
+internal readonly record struct TrackNames(string? Title, string? Artist, string? Key);
+
+/// <summary>
 /// What one read of rekordbox found. <see cref="MasterDeck"/> is 0-based, and null when
 /// it could not be read or named a deck the version does not have.
 /// </summary>
@@ -24,6 +30,10 @@ internal sealed record RekordboxReading(IReadOnlyList<DeckReading> Decks, int? M
 /// A new version gets its own entry once its chains are found and have survived a
 /// restart; <c>docs/rekordbox-chains.md</c> says how, and what each entry rests on.
 ///
+/// The chains for a track's title, artist and key are optional. Nothing the lights do
+/// rests on them, so a version is followed as soon as its other chains are proven, and
+/// the page names a track by its file until these are.
+///
 /// The table is checked when it loads, and a malformed entry throws with the version and
 /// field named. The tests load the built-in table, so such an entry fails before it ships.
 /// </summary>
@@ -33,14 +43,35 @@ internal sealed class RekordboxChains {
   /// <summary>An ANLZ path is a Windows path; this is generous for one and short for anything else.</summary>
   private const int MaxPathBytes = 1024;
 
+  /// <summary>
+  /// The longest title or artist taken for one. Flux's own number, reasoned: far past
+  /// what a panel can show, and short enough that a chain landing in a block of other
+  /// text is refused rather than published.
+  /// </summary>
+  private const int MaxNameBytes = 512;
+
+  /// <summary>The longest key taken for one. rekordbox writes <c>8A</c> or <c>F#m</c>; this leaves room for a tag typed by hand.</summary>
+  private const int MaxKeyBytes = 16;
+
   private static readonly Lazy<IReadOnlyDictionary<Version, RekordboxChains>> BuiltIn = new(LoadBuiltIn);
 
   private readonly DeckChain bpm;
   private readonly DeckChain samplePosition;
   private readonly DeckChain anlzPath;
   private readonly PointerChain masterDeck;
+  private readonly DeckChain? title;
+  private readonly DeckChain? artist;
+  private readonly DeckChain? key;
 
-  private RekordboxChains(Version version, int decks, DeckChain bpm, DeckChain samplePosition, DeckChain anlzPath, PointerChain masterDeck) {
+  private RekordboxChains(
+    Version version,
+    int decks,
+    DeckChain bpm,
+    DeckChain samplePosition,
+    DeckChain anlzPath,
+    PointerChain masterDeck,
+    (DeckChain? Title, DeckChain? Artist, DeckChain? Key) names) {
+    (this.title, this.artist, this.key) = names;
     this.Version = version;
     this.Decks = decks;
     this.bpm = bpm;
@@ -111,12 +142,39 @@ internal sealed class RekordboxChains {
     for(int deck = 0; deck < this.Decks; deck++) {
       float? bpm = this.bpm.For(deck).TryReadSingle(memory, moduleBase, out float b) && float.IsFinite(b) ? b : null;
       long? position = this.samplePosition.For(deck).TryReadInt64(memory, moduleBase, out long p) ? p : null;
-      string? path = this.anlzPath.For(deck).TryReadUtf8(memory, moduleBase, MaxPathBytes, out string a) ? a : null;
-      decks[deck] = new DeckReading(bpm, position, path);
+      decks[deck] = new DeckReading(bpm, position, this.ReadAnlzPath(memory, moduleBase, deck));
     }
 
     int? master = this.masterDeck.TryReadByte(memory, moduleBase, out byte m) && m < this.Decks ? m : null;
     return new RekordboxReading(decks, master);
+  }
+
+  /// <summary>
+  /// The title, artist and key of the track on <paramref name="deck"/>, 0-based. Apart
+  /// from <see cref="Read"/>, which runs a few hundred times a second for every deck:
+  /// these change only with the track, and are only wanted for the deck followed.
+  ///
+  /// The values are untrusted like everything read here, and more visibly so, since they
+  /// are put on screen: each has a bounded length, has to be valid UTF-8 and may hold no
+  /// control characters. Anything else is not known rather than shown repaired.
+  /// </summary>
+  internal TrackNames ReadNames(IProcessMemory memory, long moduleBase, int deck) {
+    ArgumentNullException.ThrowIfNull(memory);
+    return new TrackNames(
+      Text(this.title, MaxNameBytes),
+      Text(this.artist, MaxNameBytes),
+      Text(this.key, MaxKeyBytes));
+
+    string? Text(DeckChain? chain, int maxBytes) =>
+      chain is not null && chain.For(deck).TryReadUtf8(memory, moduleBase, maxBytes, out string text)
+        && !string.IsNullOrWhiteSpace(text) && !text.Any(char.IsControl)
+          ? text : null;
+  }
+
+  /// <summary>The analysis file <paramref name="deck"/> names now, or null when it cannot be read.</summary>
+  internal string? ReadAnlzPath(IProcessMemory memory, long moduleBase, int deck) {
+    ArgumentNullException.ThrowIfNull(memory);
+    return this.anlzPath.For(deck).TryReadUtf8(memory, moduleBase, MaxPathBytes, out string path) ? path : null;
   }
 
   /// <summary>
@@ -150,7 +208,12 @@ internal sealed class RekordboxChains {
       DeckChain.From(entry.Bpm, version, "bpm", decks),
       DeckChain.From(entry.SamplePosition, version, "samplePosition", decks),
       DeckChain.From(entry.AnlzPath, version, "anlzPath", decks),
-      Chain(entry.MasterDeck?.Chain, version, "masterDeck"));
+      Chain(entry.MasterDeck?.Chain, version, "masterDeck"),
+      (Optional(entry.Title, "title"), Optional(entry.Artist, "artist"), Optional(entry.Key, "key")));
+
+    // Absent is fine; present and incomplete is refused like any other chain.
+    DeckChain? Optional(ChainTableDeckChain? chain, string field) =>
+      chain is null ? null : DeckChain.From(chain, version, field, decks);
   }
 
   private static PointerChain Chain(string? text, Version version, string field) {
@@ -206,7 +269,10 @@ internal sealed record ChainTableEntry(
   ChainTableDeckChain? Bpm,
   ChainTableDeckChain? SamplePosition,
   ChainTableDeckChain? AnlzPath,
-  ChainTableChain? MasterDeck);
+  ChainTableChain? MasterDeck,
+  ChainTableDeckChain? Title = null,
+  ChainTableDeckChain? Artist = null,
+  ChainTableDeckChain? Key = null);
 
 internal sealed record ChainTableDeckChain(string? Chain, int? DeckHop, long? DeckStride);
 

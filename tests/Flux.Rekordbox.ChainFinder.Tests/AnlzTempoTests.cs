@@ -42,10 +42,10 @@ public class AnlzTempoTests {
   [Fact]
   public void NamesTheTrackFromThePathSection() {
     // rekordbox 7 keeps "?/" and the audio file's name there; the desk wants the name.
-    Assert.Equal("track", AnlzTrack.Name(AnlzFiles.Build(174.0f, 16)));
+    Assert.Equal("track", AnlzTrackFile.Name(AnlzFiles.Build(174.0f, 16)));
   }
 
   [Fact]
   public void NamesNoTrackForAFileThatIsNotAnAnlzFile() =>
-    Assert.Null(AnlzTrack.Name("not an ANLZ file"u8));
+    Assert.Null(AnlzTrackFile.Name("not an ANLZ file"u8));
 }

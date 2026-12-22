@@ -52,6 +52,14 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
   private static readonly TimeSpan TrackIdFor = TimeSpan.FromSeconds(2);
 
   /// <summary>
+  /// How long a track's title, artist and key are trusted before they are read again.
+  /// Flux's own number, reasoned: they change with the track, which is read at once, so
+  /// this only covers a name rekordbox fills in or the user edits after the load, and a
+  /// quarter of a second is soon enough for text somebody glances at.
+  /// </summary>
+  private static readonly TimeSpan NamesFor = TimeSpan.FromMilliseconds(250);
+
+  /// <summary>
   /// Part of every track id, raised whenever what <see cref="Track"/> answers changes
   /// shape. The page keeps an answer for good under its id, so a new build that answered
   /// the same id differently would be read with the stale answer: a page that had cached a
@@ -67,10 +75,16 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
   /// <summary>The followed track's analysis path, its id, and when the id was worked out.</summary>
   private (string Path, string Id, double AtMicros)? named;
 
+  /// <summary>What the followed track is called, on which deck it was read, and when.</summary>
+  private (int Deck, string Path, TrackNames Names, string? FileName, double AtMicros)? called;
+
   /// <summary>The last track handed to the page, kept because each page that opens asks for it.</summary>
   private RekordboxTrack? served;
 
   private readonly Func<(RekordboxAttachState State, IAttachedRekordbox? Process)> attach;
+
+  /// <summary>The chain tables to follow by; null for the built-in ones.</summary>
+  private readonly IReadOnlyDictionary<Version, RekordboxChains>? table;
 
   public RekordboxSource(
     SyncSourceManager sources,
@@ -84,6 +98,8 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
   /// <summary>
   /// The form the tests use, which is handed the process to follow instead of looking for
   /// one. The attach is asked again on every pass of the loop, as the real one is.
+  /// <paramref name="table"/> stands in for the built-in chains, for the optional ones
+  /// a built-in entry may not have.
   /// </summary>
   internal RekordboxSource(
     SyncSourceManager sources,
@@ -91,7 +107,9 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
     IOptions<RekordboxOptions> options,
     IOptions<BeatOptions> beat,
     ILogger<RekordboxSource> log,
-    Func<(RekordboxAttachState State, IAttachedRekordbox? Process)> attach) {
+    Func<(RekordboxAttachState State, IAttachedRekordbox? Process)> attach,
+    IReadOnlyDictionary<Version, RekordboxChains>? table = null) {
+    this.table = table;
     this.attach = attach ?? throw new ArgumentNullException(nameof(attach));
     ArgumentNullException.ThrowIfNull(options);
     ArgumentNullException.ThrowIfNull(beat);
@@ -139,7 +157,10 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
       return null;
     }
 
-    return new RekordboxDeck(playhead.Deck, id, playhead.PositionMs, playhead.Rate, playhead.Playing);
+    (TrackNames names, string? fileName) = this.CalledOn(playhead.Deck, playhead.TrackPath);
+    return new RekordboxDeck(
+      playhead.Deck, id, playhead.PositionMs, playhead.Rate, playhead.Playing,
+      playhead.Bpm, names.Title, names.Artist, names.Key, fileName);
   }
 
   /// <summary>
@@ -245,7 +266,11 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
     }
 
     using(rekordbox) {
-      if(!RekordboxChains.TryGet(rekordbox.Version, out RekordboxChains chains)) {
+      RekordboxChains chains;
+      bool known = this.table is { } given
+        ? RekordboxChains.TryGet(given, rekordbox.Version, out chains)
+        : RekordboxChains.TryGet(rekordbox.Version, out chains);
+      if(!known) {
         // Named in full, because the fix is a tool somebody has to run, not a setting.
         this.Lose($"rekordbox {rekordbox.Version.ToString(3)} is a version Flux has no chains for; find them with tools/Flux.Rekordbox.ChainFinder");
         while(!rekordbox.HasExited) {
@@ -260,6 +285,7 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
         RekordboxReading reading = chains.Read(rekordbox, rekordbox.ModuleBase);
         this.follower.Follow(reading, this.clock.NowMicros);
         this.NameTrack();
+        this.ReadTrackNames(chains, rekordbox);
         this.LogDetail();
         await Task.Delay(PollInterval, stoppingToken).ConfigureAwait(false);
       }
@@ -314,6 +340,51 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
     }
   }
 
+  /// <summary>What was read for <paramref name="path"/> on <paramref name="deck"/>, or nothing until the poll thread has read it.</summary>
+  private (TrackNames Names, string? FileName) CalledOn(int deck, string path) {
+    lock(this.trackGate) {
+      return this.called is { } known && known.Deck == deck && known.Path == path ? (known.Names, known.FileName) : default;
+    }
+  }
+
+  /// <summary>
+  /// Reads what the followed track is called: the title, artist and key from rekordbox's
+  /// memory, and the file name from its analysis file, once per track, as the stand-in
+  /// for a title that cannot be read.
+  ///
+  /// The names are kept only while the deck still names the same analysis file after
+  /// they were read, so a track loaded halfway through does not leave the new title on
+  /// the old track.
+  /// </summary>
+  private void ReadTrackNames(RekordboxChains chains, IAttachedRekordbox rekordbox) {
+    double now = this.clock.NowMicros;
+    if(this.follower.Playhead(now) is not { } playhead) {
+      return;
+    }
+
+    string path = playhead.TrackPath;
+    (int Deck, string Path, TrackNames Names, string? FileName, double AtMicros)? known;
+    lock(this.trackGate) {
+      known = this.called;
+    }
+
+    bool same = known is { } last && last.Deck == playhead.Deck && last.Path == path;
+    if(same && now - known!.Value.AtMicros < NamesFor.TotalMicroseconds) {
+      return;
+    }
+
+    int deck = playhead.Deck - 1;
+    TrackNames names = chains.ReadNames(rekordbox, rekordbox.ModuleBase, deck);
+    if(chains.ReadAnlzPath(rekordbox, rekordbox.ModuleBase, deck) != path) {
+      return;
+    }
+
+    string? fileName = same ? known!.Value.FileName : AnlzTrackFile.Name(path);
+    lock(this.trackGate) {
+      this.called = (playhead.Deck, path, names, fileName, now);
+    }
+  }
+
   private void Lose(string why) {
     this.follower.Lose(why);
     this.LogDetail();
@@ -345,7 +416,22 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
 /// <param name="PositionMs">Where the playhead is, in milliseconds into the track at its normal speed.</param>
 /// <param name="Rate">Track milliseconds per real millisecond: 1 at normal speed, more with the pitch up.</param>
 /// <param name="Playing">Whether the playhead is moving.</param>
-public sealed record RekordboxDeck(int Deck, string TrackId, double PositionMs, double Rate, bool Playing);
+/// <param name="Bpm">The deck's tempo as rekordbox reads it, pitch included.</param>
+/// <param name="Title">The track's title from rekordbox, or null when it is not known.</param>
+/// <param name="Artist">The track's artist, or null when it is not known or the track has none.</param>
+/// <param name="Key">The track's key as rekordbox writes it, or null when it is not known.</param>
+/// <param name="FileName">The audio file's name without its extension: a stand-in for the title, never the title.</param>
+public sealed record RekordboxDeck(
+  int Deck,
+  string TrackId,
+  double PositionMs,
+  double Rate,
+  bool Playing,
+  double? Bpm = null,
+  string? Title = null,
+  string? Artist = null,
+  string? Key = null,
+  string? FileName = null);
 
 /// <summary>
 /// What the page draws of a track: rekordbox's two detail waveforms and its beatgrid.

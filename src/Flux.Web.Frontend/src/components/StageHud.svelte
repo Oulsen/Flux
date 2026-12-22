@@ -13,6 +13,7 @@
   import BeatIndicator from './BeatIndicator.svelte';
   import BpmReadout from './BpmReadout.svelte';
   import ConnectionBadge from './ConnectionBadge.svelte';
+  import DeckPanel from './DeckPanel.svelte';
   import LookChoices from './LookChoices.svelte';
   import SourceSelector from './SourceSelector.svelte';
   import StrobeButton from './StrobeButton.svelte';
@@ -185,9 +186,12 @@
   -->
   <!-- Between the look panel and the readings it explains: the beat dots count Flux's
        bars, and the strip shows where those bars fall on the track. -->
-  {#if waveformOn && store.deck !== null}
+  {#if store.deck !== null}
     <div class="deck">
-      <WaveformStrip held={store.deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
+      <DeckPanel held={store.deck} />
+      {#if waveformOn}
+        <WaveformStrip held={store.deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
+      {/if}
     </div>
   {/if}
 
@@ -387,6 +391,10 @@
 
   .deck {
     grid-row: 3;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
     margin-bottom: var(--space-3);
   }
 

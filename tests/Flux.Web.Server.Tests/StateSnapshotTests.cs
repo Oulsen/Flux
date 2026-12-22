@@ -156,6 +156,17 @@ public sealed class StateSnapshotTests {
   }
 
   [Fact]
+  public void CarriesTheDecksTempoAndNames() {
+    var decks = new FakeDeckView {
+      Now = new DeckPlayhead(1, "0123456789abcdef", 0, 1, Playing: false, 128.0, "Invented Title", "Nobody", "8A", "invented file"),
+    };
+
+    Assert.Equal(
+      new DeckData(1, "0123456789abcdef", 0, 1, Playing: false, 128.0, "Invented Title", "Nobody", "8A", "invented file"),
+      NewRig(defaultSource: "link", decks).Broadcaster.Sample().Deck);
+  }
+
+  [Fact]
   public void HasNoDeckInABuildThatReadsNoDjProgram() {
     Assert.Null(NewRig(defaultSource: "link").Broadcaster.Sample().Deck);
   }

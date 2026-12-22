@@ -1,21 +1,21 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace Flux.Rekordbox.ChainFinder;
+namespace Flux.Rekordbox;
 
 /// <summary>
-/// The name of the audio file an ANLZ file analyses, from its <c>PPTH</c> section, so the
-/// desk can see which track each deck holds rather than only its tempo. In rekordbox 7
-/// the section holds <c>?/</c> and the file name, not a path or a title
-/// (<c>docs/rekordbox-chains.md</c>); the file name is what is left once that and the
-/// extension are taken off, and it is usually the track's own name.
+/// The name of the audio file an ANLZ file analyses, from its <c>PPTH</c> section. In
+/// rekordbox 7 the section holds <c>?/</c> and the file name, not a path or a title, so
+/// this is what a track is called when its title cannot be read from rekordbox - a
+/// stand-in, which whoever shows it has to mark as one. The extension is taken off,
+/// since what is left is usually the track's own name.
 /// </summary>
-internal static class AnlzTrack {
+internal static class AnlzTrackFile {
   private const int LengthField = 12;
 
-  /// <summary>The audio file's name without its extension, or null when the file has no readable <c>PPTH</c>.</summary>
-  internal static string? Name(string anlzPath) =>
-    AnlzFile.TryReadAllBytes(anlzPath) is { } file ? Name(file) : null;
+  /// <summary>The name from the <c>.DAT</c> file at <paramref name="datPath"/>, or null when it has no readable <c>PPTH</c>.</summary>
+  internal static string? Name(string datPath) =>
+    AnlzFile.TryReadAllBytes(datPath) is { } file ? Name(file) : null;
 
   internal static string? Name(ReadOnlySpan<byte> file) {
     if(!AnlzFile.TryFindSection(file, "PPTH"u8, out ReadOnlySpan<byte> section, out int header) || header < LengthField + 4) {

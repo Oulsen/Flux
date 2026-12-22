@@ -94,7 +94,7 @@ public sealed class WireFormatTests {
       Light: null,
       new DiagnosticsData(0.0),
       Preview: null,
-      new DeckData(2, "0123456789abcdef", 61_250.5, 1.05, Playing: true));
+      new DeckData(2, "0123456789abcdef", 61_250.5, 1.05, Playing: true, 182.7, "Invented Title", Artist: null, "8A", "invented file"));
 
     JsonElement deck = Payload(Frames.State(state), "state").GetProperty("deck");
     Assert.Equal(2, deck.GetProperty("number").GetInt32());
@@ -102,6 +102,11 @@ public sealed class WireFormatTests {
     Assert.Equal(61_250.5, deck.GetProperty("positionMs").GetDouble());
     Assert.Equal(1.05, deck.GetProperty("rate").GetDouble());
     Assert.True(deck.GetProperty("playing").GetBoolean());
+    Assert.Equal(182.7, deck.GetProperty("bpm").GetDouble());
+    Assert.Equal("Invented Title", deck.GetProperty("title").GetString());
+    Assert.Equal(JsonValueKind.Null, deck.GetProperty("artist").ValueKind);
+    Assert.Equal("8A", deck.GetProperty("key").GetString());
+    Assert.Equal("invented file", deck.GetProperty("fileName").GetString());
 
     Assert.Equal(JsonValueKind.Null, Payload(Frames.State(state with { Deck = null }), "state").GetProperty("deck").ValueKind);
   }

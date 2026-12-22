@@ -654,10 +654,12 @@ Null in a build with no Hue support, which has no engine to preview.
 ### `state.deck`
 
 The deck the rekordbox source follows, whichever source is active, so the page can
-draw the track's waveform under a playhead and the track's beatgrid over it.
+draw the track's waveform under a playhead and the track's beatgrid over it, and say
+what the track is.
 
 ```json
-"deck": { "number": 2, "track": "3f9a0c27d1e84b65", "positionMs": 61250.5, "rate": 1.05, "playing": true }
+"deck": { "number": 2, "track": "3f9a0c27d1e84b65", "positionMs": 61250.5, "rate": 1.05, "playing": true,
+          "bpm": 134.4, "title": "Some Title", "artist": "Some Artist", "key": "8A", "fileName": "Some Artist - Some Title" }
 ```
 
 | Field | Type | Meaning |
@@ -667,6 +669,21 @@ draw the track's waveform under a playhead and the track's beatgrid over it.
 | `positionMs` | number | Where the playhead is, in milliseconds into the track at its normal speed, when this frame was composed. Negative before the audio starts |
 | `rate` | number | Track milliseconds per real millisecond: 1 at normal speed, 1.05 with the pitch 5% up |
 | `playing` | bool | Whether the playhead is moving. A stopped deck repeats where it stopped |
+| `bpm` | number or **null** | The deck's own tempo, pitch included, as rekordbox reads it. Not `grid.bpm`, which is the active source's and may follow something else |
+| `title` | string or **null** | The track's title. Null when it is not known: the rekordbox version has no chain for it, or what was read was not text |
+| `artist` | string or **null** | The track's artist. Null when not known, and for a track that has none |
+| `key` | string or **null** | The track's key as rekordbox writes it, such as `"8A"` or `"Dbm"`. Null when not known |
+| `fileName` | string or **null** | The audio file's name without its extension, from the analysis file. A stand-in for a title that is not known: show it as a file name, never as the title |
+
+`bpm` and the four names are absent from a server older than the fields, which a client
+reads as null. The names are cut off nowhere: a title or artist is at most 512 bytes of
+UTF-8 and a key 16, anything longer counting as not known, and none holds a control
+character. They are text from another program, to be shown as text.
+
+The names change only with the track, and travel here rather than with
+`GET /api/track/{track}` all the same: they are read from rekordbox's memory, which can
+fill one in a moment after the track loads, and that answer is kept for good under its
+id. Here each frame simply says what is known now.
 
 Sent with every `state` rather than on a change, like the rest of the snapshot. Between
 frames a page carries the playhead on as `positionMs + elapsed * rate` while `playing`,
@@ -682,6 +699,10 @@ analysis has a `deck`; its waveform is simply absent from the track below.
 The one request outside the socket: the followed track's waveforms and grid, fetched
 once per `state.deck.track` rather than pushed, because the two waveforms come to
 around 600 KB and the socket carries 20 snapshots a second. Same origin as the page.
+
+It carries no length. A track's length is its waveform's columns divided by
+`entriesPerSecond`, and the beat in the bar is `beatsInBar` at the last beat at or before
+the playhead, counting on in fours past the grid.
 
 ```json
 { "entriesPerSecond": 150, "threeBand": "BAsGBQoF...", "rgb": "AAEDBwIF...", "beatTimesMs": [-1, 468, 937], "beatsInBar": [3, 4, 1] }

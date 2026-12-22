@@ -146,10 +146,14 @@ Around them:
 - With light sync off, the stage previews the look in the colours the lights
   would get, laid out like the room, so palettes can be judged with no bulbs on
   or no bridge at all.
-- With rekordbox playing an analysed track, a strip above the beat shows the
-  master deck's waveform scrolling under a playhead, in rekordbox's RGB or 3-band
-  colours or Flux's own, with the track's beatgrid and Flux's bar 1 over it: a
-  bar 1 off the track's downbeat is something to see rather than hear.
+- With rekordbox playing an analysed track, a panel above the beat shows the
+  master deck's track: title, artist and key, with its tempo, beat in the bar and
+  time left. The key is the track's own and does not follow a key shift. A title
+  that cannot be read is stood in for by the file's name, marked as one.
+- Under the panel, a strip shows the master deck's waveform scrolling under a
+  playhead, in rekordbox's RGB or 3-band colours or Flux's own, with the track's
+  beatgrid and Flux's bar 1 over it: a bar 1 off the track's downbeat is
+  something to see rather than hear.
 - A phone can switch the visualizer off and keep the numbers.
 - The page reconnects by itself through a Flux restart or a Wi-Fi drop.
 - State, beats, spectrum and bridge status travel over a WebSocket, specified in

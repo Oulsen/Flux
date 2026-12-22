@@ -12,7 +12,8 @@ namespace Flux.Rekordbox.ChainFinder;
 /// </summary>
 internal static class ChainTableWriter {
   internal static string Entry(
-    Version version, int decks, DeckChain bpm, DeckChain position, DeckChain anlz, PointerChain master, string newLine) {
+    Version version, int decks, DeckChain bpm, DeckChain position, DeckChain anlz, PointerChain master, string newLine,
+    (DeckChain? Title, DeckChain? Artist, DeckChain? Key) names = default) {
     var text = new StringBuilder();
     text.Append("    {").Append(newLine);
     text.Append($"      \"version\": \"{version.Major}.{version.Minor}.{version.Build}\",").Append(newLine);
@@ -20,6 +21,12 @@ internal static class ChainTableWriter {
     text.Append($"      {Deck("bpm", bpm)},").Append(newLine);
     text.Append($"      {Deck("samplePosition", position)},").Append(newLine);
     text.Append($"      {Deck("anlzPath", anlz)},").Append(newLine);
+    foreach((string name, DeckChain? chain) in new[] { ("title", names.Title), ("artist", names.Artist), ("key", names.Key) }) {
+      if(chain is not null) {
+        text.Append($"      {Deck(name, chain)},").Append(newLine);
+      }
+    }
+
     text.Append($"      \"masterDeck\": {{ \"chain\": \"{master}\" }}").Append(newLine);
     text.Append("    }");
     return text.ToString();

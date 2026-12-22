@@ -354,6 +354,16 @@ export interface DeckData {
   rate: number;
   /** Whether the playhead is moving. */
   playing: boolean;
+  /** The deck's own tempo, pitch included; `grid.bpm` is the active source's. Absent from a server older than the field. */
+  bpm?: number | null;
+  /** The track's title, or null when it is not known. Absent from a server older than the field. */
+  title?: string | null;
+  /** The track's artist, or null when there is none to show. */
+  artist?: string | null;
+  /** The track's key as rekordbox writes it, or null when it is not known. */
+  key?: string | null;
+  /** The audio file's name without its extension: a stand-in for a title that is not known, never the title. */
+  fileName?: string | null;
 }
 
 /** The body of `/api/track/{track}`. */
@@ -701,7 +711,32 @@ export function decodeState(data: unknown): StateData | null {
     return null;
   }
 
-  return { ...data, grid: data.grid ?? null, light: data.light ?? null, preview: data.preview ?? null, reopening: data.reopening ?? false } as unknown as StateData;
+  return {
+    ...data,
+    grid: data.grid ?? null,
+    light: data.light ?? null,
+    preview: data.preview ?? null,
+    reopening: data.reopening ?? false,
+    ...(isRecord(data.deck) ? { deck: withReadableDetails(data.deck) } : {}),
+  } as unknown as StateData;
+}
+
+/** What each of the deck's optional details has to be to be shown. */
+const DECK_DETAILS = { bpm: 'number', title: 'string', artist: 'string', key: 'string', fileName: 'string' } as const;
+
+/**
+ * The deck with any detail of the wrong kind made unknown. These are only ever shown, so
+ * a bad one costs its own reading rather than the whole state frame.
+ */
+function withReadableDetails(deck: Record<string, unknown>): Record<string, unknown> {
+  const readable = { ...deck };
+  for (const [name, kind] of Object.entries(DECK_DETAILS)) {
+    if (name in readable && typeof readable[name] !== kind) {
+      readable[name] = null;
+    }
+  }
+
+  return readable;
 }
 
 export function decodeDevices(data: unknown): DevicesData | null {

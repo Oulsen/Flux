@@ -84,6 +84,12 @@ test('a state keeps a deck and fields it was not told about', () => {
   assert.deepEqual(decoded?.deck, deck);
 });
 
+test('a deck detail of the wrong kind is unknown rather than the end of the frame', () => {
+  const deck = { number: 1, track: 't', positionMs: 0, rate: 1, playing: true };
+  const decoded = decodeState({ ...state, deck: { ...deck, bpm: '128', title: 4, artist: null, key: '8A' } });
+  assert.deepEqual(decoded?.deck, { ...deck, bpm: null, title: null, artist: null, key: '8A' });
+});
+
 test('an update with no version reads it as null', () => {
   assert.deepEqual(decodeUpdate({ status: 'current' }), { status: 'current', version: null });
   assert.equal(decodeUpdate({ version: '1.0.0' }), null);

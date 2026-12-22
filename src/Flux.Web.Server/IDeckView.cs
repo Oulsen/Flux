@@ -6,7 +6,22 @@ namespace Flux.Web.Server;
 /// <param name="PositionMs">Milliseconds into the track at its normal speed.</param>
 /// <param name="Rate">Track milliseconds per real millisecond: 1 at normal speed.</param>
 /// <param name="Playing">Whether the playhead is moving.</param>
-public sealed record DeckPlayhead(int Deck, string Track, double PositionMs, double Rate, bool Playing);
+/// <param name="Bpm">The deck's own tempo, pitch included, whichever source drives the grid.</param>
+/// <param name="Title">The track's title, or null when it is not known.</param>
+/// <param name="Artist">The track's artist, or null when there is none to show.</param>
+/// <param name="Key">The track's key, or null when it is not known.</param>
+/// <param name="FileName">The audio file's name, a stand-in for a title that is not known.</param>
+public sealed record DeckPlayhead(
+  int Deck,
+  string Track,
+  double PositionMs,
+  double Rate,
+  bool Playing,
+  double? Bpm = null,
+  string? Title = null,
+  string? Artist = null,
+  string? Key = null,
+  string? FileName = null);
 
 /// <summary>A track's waveform and beatgrid, as the page draws them.</summary>
 /// <param name="EntriesPerSecond">Waveform columns per second of track, for both waveforms; 0 when there is neither.</param>
