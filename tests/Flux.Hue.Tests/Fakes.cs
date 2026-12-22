@@ -27,6 +27,9 @@ internal sealed class FakeHueBridgeClient: IHueBridgeClient {
   /// <summary>A question that is never answered, which is what a bridge that lost its network does.</summary>
   public bool AreasHang { get; set; }
 
+  /// <summary>Hands out the answer to the coming reads, for one that arrives when the test says so.</summary>
+  public Func<Task<IReadOnlyList<HueArea>>>? AreasAnswer { get; set; }
+
   /// <summary>Runs inside every read of the areas, for what happens while the bridge is being asked.</summary>
   public Action? AreasAsked { get; set; }
 
@@ -93,6 +96,10 @@ internal sealed class FakeHueBridgeClient: IHueBridgeClient {
   public Task<IReadOnlyList<HueArea>> GetAreasAsync(HueBridge bridge, HueCredentials credentials, CancellationToken cancellationToken) {
     AreaCalls++;
     AreasAsked?.Invoke();
+
+    if(AreasAnswer is { } answer) {
+      return answer();
+    }
 
     if(AreasHang) {
       // Deliberately ignores the token, exactly as the real one does.

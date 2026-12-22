@@ -344,6 +344,10 @@ public sealed class HueBridgeService: BackgroundService {
 
     Task<IReadOnlyList<HueArea>> asking = _client.GetAreasAsync(bridge, credentials, cancellationToken);
 
+    // Its error is read whatever happens below: a request that is given up on, or that a stop
+    // leaves behind, can still fail, and would be reported as an error nobody looked at.
+    _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
     try {
       IReadOnlyList<HueArea> areas = await asking.WaitAsync(patience, cancellationToken).ConfigureAwait(false);
       return new HueAreaReading(
@@ -354,9 +358,6 @@ public sealed class HueBridgeService: BackgroundService {
       // Whatever went wrong, the answer is the same: nothing was learned. The one asking is
       // a loop that has to survive every way a bridge can fail, and it asks again. Only a
       // cancellation gets through, so a stop never reaches that loop as a bridge's error.
-      // Read, so a request that fails after it was given up on is not an unobserved exception.
-      _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-
       _logger.LogDebug(e, "The bridge did not answer a question about the streaming room.");
       return new HueAreaReading(Answered: false, Area: null);
     }
