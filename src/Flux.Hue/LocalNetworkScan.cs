@@ -11,18 +11,16 @@ namespace Flux.Hue;
 ///
 /// Flux's own rather than the library's scan, because the library's asks over plain
 /// HTTP, and a Hue Bridge Pro answers plain HTTP with a redirect to HTTPS and nothing
-/// else. On a network where mDNS and SSDP also stay quiet, that left a Bridge Pro
-/// impossible to find at all. This asks <c>https://&lt;address&gt;/api/0/config</c>,
-/// the same unauthenticated question a configured address is checked with, which
-/// every bridge that streams entertainment answers.
+/// else, which leaves it unfindable where mDNS and SSDP also stay quiet. This asks
+/// <c>https://&lt;address&gt;/api/0/config</c>, the same unauthenticated question a
+/// configured address is checked with.
 ///
 /// The bridge's certificate is not checked here. A bridge signs its own, and the only
-/// thing read is its public id, to put a name to an address; nothing secret goes out,
-/// and pairing and streaming run through the library as before.
+/// thing read is its public id; nothing secret goes out.
 ///
 /// Only the /24 around each of this machine's own addresses is asked, whatever the
-/// adapter's mask says: a /16 would be sixty-five thousand questions to find one box
-/// that is almost always on the same /24 as the PC.
+/// adapter's mask says: a /16 is sixty-five thousand questions to find a box that is
+/// almost always on the same /24.
 /// </summary>
 internal sealed class LocalNetworkScan {
   // Enough at once that four networks of silent addresses fit the discovery window:

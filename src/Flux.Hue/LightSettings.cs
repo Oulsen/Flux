@@ -61,8 +61,7 @@ namespace Flux.Hue;
 /// How many colours the room is in at once, from one to
 /// <see cref="MaxColorCount"/>.
 ///
-/// One is the room in a single colour, which is what the engine did before this setting
-/// existed and is still the default. Above one the lights are split into that many
+/// One is the room in a single colour, which is the default. Above one the lights are split into that many
 /// groups by where they listen on the frequency axis - with two, the bass end of the
 /// room takes one hue and the top end another; with three, inner, middle and outer.
 ///
@@ -119,7 +118,7 @@ namespace Flux.Hue;
 /// master changes or the playhead jumps, so it rarely starts where a phrase does, and a
 /// chorus gets its colour a bar or three late. Inside a phrase the count runs as before.
 /// Off, or with nothing offering phrases - Link or audio alone, a track whose phrases do
-/// not fit its grid - the colours change exactly as they did before phrases existed.
+/// not fit its grid - the colours change on the bar interval alone.
 /// </param>
 public sealed record LightSettings(
   LightPalette Palette,
@@ -191,11 +190,9 @@ public sealed record LightSettings(
   /// height in 14.2 frames, which is 236 ms. It is the starting point for the tuning
   /// that happens by eye with music playing, not a measured value.
   ///
-  /// Full brightness at a depth of 85 is not a new guess either: it is arithmetically
-  /// the behaviour the engine had before either setting existed, when the floor was a
-  /// fixed 0.15 and the peak a fixed 1.0. Adding the controls therefore changed nothing
-  /// about how it looks until somebody moves one, which is the only honest way to
-  /// introduce a knob to something already being tuned by eye.
+  /// Full brightness at a depth of 85 is arithmetically a floor of 0.15 and a peak of
+  /// 1.0, the values the look was first tuned at, so nothing about it changes until
+  /// somebody moves a control.
   /// </summary>
   public static LightSettings Default { get; } = new LightSettings(LightPalette.Random, ColorChangeBars: 4, PulseMs: 240);
 

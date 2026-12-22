@@ -18,8 +18,8 @@ public interface IHueStream: IDisposable {
   /// <summary>
   /// The channels this session drives, in the order <see cref="Set"/> writes them.
   ///
-  /// Carries each one's position, which the bridge reports and nothing in Flux read
-  /// until now. A channel the bridge places nowhere reports
+  /// Carries each one's position, which the bridge reports. A channel the bridge places
+  /// nowhere reports
   /// <see cref="LightPosition.Centre"/> rather than being left out: an unplaced light is
   /// still a light, and dropping it from the room would mean streaming to fewer
   /// channels than the area has.

@@ -10,13 +10,11 @@ namespace Flux.Hue;
 /// The bridge keys, DPAPI-encrypted under the current Windows account, in a file
 /// beside the app's other per-user state.
 ///
-/// One implementation serves development and an installed build alike. The plan
-/// originally split them - user secrets while developing, DPAPI once installed - and
-/// that split does not survive the fact that <b>pairing writes the key at runtime</b>
-/// from the phone: user secrets are a tool for values a developer types, not for
-/// state an application saves. The property that mattered is kept either way, since
-/// %APPDATA% is exactly as far outside the repository as the secrets folder is, and
-/// a credential that never enters the working tree cannot be committed by accident.
+/// One implementation serves development and an installed build alike, because
+/// <b>pairing writes the key at runtime</b> from the phone: user secrets are a tool for
+/// values a developer types, not for state an application saves. %APPDATA% is as far
+/// outside the repository as a secrets folder, so a credential never enters the
+/// working tree and cannot be committed by accident.
 ///
 /// What DPAPI buys, precisely: the blob is useless to another Windows account and on
 /// another machine, so a copied profile or a backed-up folder leaks nothing. What it
@@ -29,7 +27,7 @@ internal sealed class DpapiCredentialStore: ICredentialStore {
 
   private readonly string _directory;
   private readonly ILogger<DpapiCredentialStore> _logger;
-  private readonly object _gate = new();
+  private readonly Lock _gate = new();
 
   public DpapiCredentialStore(string directory, ILogger<DpapiCredentialStore> logger) {
     ArgumentException.ThrowIfNullOrWhiteSpace(directory);

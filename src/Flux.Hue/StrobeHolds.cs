@@ -6,22 +6,17 @@ namespace Flux.Hue;
 /// Who is holding the strobe button right now, and the one place that can say whether
 /// anyone is.
 ///
-/// A hold is a lease rather than a switch, and that is the whole design. A switch is
-/// turned off by a release message, and a release message is exactly what does not
-/// arrive when it matters most: a phone whose screen sleeps mid-press, a tab closed with
-/// a finger still down, Wi-Fi dropping on the stairs. A socket that closes cleanly is
-/// caught by its connection ending, but one that goes quiet without closing is not, and
-/// nothing in the web layer notices a silent socket for a long time. A room left
-/// strobing because a phone went to sleep is not a cosmetic fault - a strobe is a
-/// photosensitivity hazard, and the person who could stop it may not be in the room.
+/// A hold is a lease rather than a switch, and that is the whole design. A release
+/// message is exactly what does not arrive when it matters most: a phone whose screen
+/// sleeps mid-press, Wi-Fi dropping on the stairs. A socket that goes quiet without
+/// closing goes unnoticed for a long time, and a room left strobing is not a cosmetic
+/// fault - a strobe is a photosensitivity hazard, and the person who could stop it may
+/// not be in the room.
 ///
-/// So a press has to keep being made. A holding page repeats it every
-/// <see cref="RenewEveryMs"/>, and a hold that goes <see cref="LeaseMs"/> without one
-/// is over, whatever happened to the release. A clean release and a closed connection
-/// still end a hold at once; the lease is what ends it when neither arrives.
-///
-/// Keyed by holder rather than counted, so two pages holding at once stay held until
-/// both have let go, and one page pressing twice is still one hold.
+/// So a press has to keep being made: a holding page repeats it every
+/// <see cref="RenewEveryMs"/>, and a hold that goes <see cref="LeaseMs"/> without one is
+/// over. A clean release or a closed connection still ends a hold at once. Keyed by
+/// holder rather than counted, so two pages holding stay held until both let go.
 /// </summary>
 public sealed class StrobeHolds {
   /// <summary>
@@ -48,7 +43,7 @@ public sealed class StrobeHolds {
 
   private readonly IMonotonicClock clock;
   private readonly Dictionary<object, double> expiries = [];
-  private readonly object gate = new();
+  private readonly Lock gate = new();
 
   public StrobeHolds(IMonotonicClock clock) {
     this.clock = clock ?? throw new ArgumentNullException(nameof(clock));

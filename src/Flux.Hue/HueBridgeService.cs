@@ -38,13 +38,13 @@ public sealed class HueBridgeService: BackgroundService {
   /// interleaving them drops one of the two writes or leaves the file and the screen
   /// disagreeing about which change won.
   /// </summary>
-  private readonly object _state = new();
+  private readonly Lock _state = new();
 
   /// <summary>
   /// Guards <see cref="_pairing"/> alone, so that cancelling a countdown and the
   /// countdown finishing cannot race over a disposed source.
   /// </summary>
-  private readonly object _pairingGate = new();
+  private readonly Lock _pairingGate = new();
 
   /// <summary>The countdown in flight, or null when nobody is pairing.</summary>
   private CancellationTokenSource? _pairing;
@@ -354,13 +354,10 @@ public sealed class HueBridgeService: BackgroundService {
   /// creates a second entry rather than reusing the first.
   ///
   /// A countdown in flight is ended first, and then this waits its turn behind every
-  /// other bridge command, both of which it used to do neither of. The failure that
-  /// closes is a real sequence rather than a theoretical one: a connection that failed
-  /// keeps its bridge on screen, so the forget button is offered while somebody is
-  /// re-pairing from a phone. Cancelling nothing left the poll running with the gate
-  /// held, and the link press it was waiting for then wrote the key straight back and
-  /// drove the state to Ready - a forget silently undone, by a button somebody pressed
-  /// on purpose.
+  /// other bridge command. Without that, a forget offered while somebody is re-pairing
+  /// from a phone leaves the poll running with the gate held, and the link press it was
+  /// waiting for writes the key straight back and drives the state to Ready - a forget
+  /// silently undone, by a button somebody pressed on purpose.
   /// </summary>
   public async Task ForgetAsync(CancellationToken cancellationToken) {
     lock(_pairingGate) {
@@ -489,7 +486,7 @@ public sealed class HueBridgeService: BackgroundService {
 
       IReadOnlyList<HueArea> areas = await _client.GetAreasAsync(bridge, credentials, cancellationToken).ConfigureAwait(false);
 
-      // A remembered area that the bridge no longer has is dropped rather than
+      // A remembered area that the bridge lacks is dropped rather than
       // carried: it was deleted in the Hue app, and offering to stream to it would
       // fail at the one moment nobody is watching a screen.
       Guid? remembered = _settings.Load().EntertainmentAreaId;
@@ -526,7 +523,7 @@ public sealed class HueBridgeService: BackgroundService {
     // waiting for an answer the settings file already had. Whatever answers there is
     // asked for its id, and the address is used only when that is the paired bridge's:
     // a bridge that DHCP moved fails here and discovery finds it at its new address,
-    // and Flux never streams to or pairs with whatever now holds the old lease.
+    // and Flux never streams to or pairs with whatever else holds the old lease.
     string? hint = _settings.Load().LastBridgeAddress is { Length: > 0 } stored ? stored : null;
     if(await TryRememberedAddressAsync(hint, bridgeId, cancellationToken).ConfigureAwait(false) is { } remembered) {
       return remembered;

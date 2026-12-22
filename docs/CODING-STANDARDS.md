@@ -22,7 +22,7 @@ something nobody would notice in a review.
 
 | What | Why | Checked by |
 |---|---|---|
-| Tuned numbers carried across from the scene: the palettes in `LightPalette.cs`, the separation, attempts, transition rate, pulse and strobe values in `LightSettings.cs` / `LightEngine.cs`, and every constant in `AudioConstants.cs` | Somebody arrived at them by listening. A re-derived value looks reasonable and quietly regresses the room (`CLAUDE.md`) | `docs/audio-constants.md`, the beat and light tests, review |
+| Tuned numbers carried across from the scene: the palettes in `LightPalette.cs`, the separation, attempts, transition rate, pulse and strobe values in `LightSettings.cs`, `HuePicker.cs`, `BeatPulse.cs` and `StrobeFlash.cs`, and every constant in `AudioConstants.cs` | Somebody arrived at them by listening. A re-derived value looks reasonable and quietly regresses the room (`CLAUDE.md`) | `docs/audio-constants.md`, the beat and light tests, review |
 | Entries in `src/Flux.Rekordbox/chains.json` | Each one is keyed to one exact rekordbox build and was checked against it | `docs/rekordbox-chains.md`, `RekordboxChainsTests` |
 | Message names, field names and their meaning on the WebSocket | `docs/protocol.md` is the contract. A change bumps the protocol version when an existing client could misread it | `WireFormatTests`, review |
 | `packages.lock.json` and `package-lock.json` | Restored with `--locked-mode` / `npm ci`. A package change commits its lock file in the same change | CI |
