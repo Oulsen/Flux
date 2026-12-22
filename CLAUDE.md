@@ -100,10 +100,11 @@ numbers nobody has ever heard.
 - After frontend edits, `npm run lint` too. It fails on any warning
   (`--max-warnings 0`), and CI runs it as a gate.
 - `.github/workflows/ci.yml` runs all of the above on every pull request, and
-  adds four rules the local commands do not enforce: the restore is
+  adds five rules the local commands do not enforce: the restore is
   `--locked-mode`, so a changed package reference needs its `packages.lock.json`
   committed in the same change; `dotnet format whitespace --verify-no-changes`
-  must pass, so no BOM or stray whitespace; the build is `-warnaserror`; and the
+  must pass, so no BOM or stray whitespace; the build is `-warnaserror`;
+  `bash tests/release-notes.sh` must pass, so the changelog can become notes; and the
   run fails if the frontend build did not leave an `index.html` in
   `src/Flux.Web.Server/wwwroot`.
 
@@ -128,6 +129,12 @@ numbers nobody has ever heard.
   by hand needs: A nothing, B the Flux window or a phone, C the lights in the room
   or rekordbox on screen, D the FLX-10. Issues that touch one area share a PR, with
   a `Refs #N` for each.
+- `CHANGELOG.md` holds what the people who use Flux notice, one `## vX.Y.Z` section per
+  version, newest first. The PR that finishes an issue adds the issue's exact title there
+  as a bullet, features before bugs, and no `(DEV)` or `(ANALYSIS)`. A noticeable change
+  without an issue gets a bullet of its own in the same form. The first PR after a release
+  opens the next version's section. The section becomes the release's notes
+  (`tools/release-notes.sh`, checked by `bash tests/release-notes.sh`).
 - Commit messages: imperative mood, specific about what changed.
 - Branches: `type/short-description`, lowercase. Every change reaches
   `develop` through a PR, squash-merged; the PR body becomes the commit
@@ -177,8 +184,10 @@ numbers nobody has ever heard.
      `.github/workflows/release.yml` refuses a tag that is lightweight, not on
      `main`, or different from `<Version>`. It drafts the release with
      `Setup.exe` and the update feed attached.
-  4. Install the draft's `Setup.exe`, then publish it. Installed copies only see
-     published releases.
+  4. Install the draft's `Setup.exe`. Edit its notes, which come from `CHANGELOG.md`: the
+     first line has to be replaced and the highlights are a draft, to be put in the words
+     of the people who use Flux. Then publish it. Installed copies only see published
+     releases.
   A published version is used up: Velopack offers updates by comparing versions,
   so a number is never reused or lowered.
 - New and changed code follows `docs/CODING-STANDARDS.md`: the judgment rules,

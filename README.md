@@ -11,12 +11,19 @@ in time with the beat. It finds the beat from rekordbox, from an Ableton Link
 session, or by listening to the music, and streams light to a Hue entertainment
 area at 50 frames a second.
 
-Everything is controlled from a web page, in the Flux window or in any browser
-on the network, phone included. That page is also where the light is tuned
-against the music, because the lag between a beat and a bulb can only be judged
-by somebody standing in the room.
+- **Lights that follow the track**, not only the beat: pulses on the kick, a swell
+  through a break, sparkles on the hi-hats, and a new colour on the phrase
+- **The bar is right without a tap** when rekordbox plays: Flux reads it from the
+  track's own beatgrid
+- **Every bulb its own light**, by its place in the room
+- **The track on screen:** title, artist, key, time left and its waveform
+- **Everything from one page**, in the Flux window or on a phone that has scanned its
+  QR code
+- **It looks after itself:** updates arrive in the app, and the lights come back when the
+  bridge drops out
 
-Flux is being built in phases; this README describes what works now.
+What changed in each version: [CHANGELOG.md](CHANGELOG.md). What is coming:
+[Roadmap](#roadmap).
 
 ## Help and contact
 
@@ -31,14 +38,14 @@ Download `Flux-win-Setup.exe` from the latest
 current user, into `%LOCALAPPDATA%\Flux`, without asking for administrator rights,
 and adds Flux to the Start menu.
 
-- **SmartScreen.** The installer is not code-signed, so Windows warns about it the
-  first time: choose "More info", then "Run anyway".
-- **Firewall.** On the first start Windows asks whether Flux may use the network.
-  Allow it on private networks: that is how a phone reaches the page and how Flux
-  hears an Ableton Link session.
-- **WebView2.** The window needs the Microsoft Edge WebView2 Runtime, which Windows
-  11 ships with. Without it Flux opens the page in the default browser and runs
-  from the tray.
+> [!NOTE]
+> The installer is not code-signed, so Windows SmartScreen warns about it the first
+> time: choose "More info", then "Run anyway".
+
+> [!IMPORTANT]
+> On the first start Windows asks whether Flux may use the network. Allow it on private
+> networks: that is how a phone reaches the page and how Flux hears an Ableton Link
+> session.
 
 You also need:
 
@@ -50,6 +57,8 @@ You also need:
 - A Philips Hue bridge on the network with at least one entertainment area,
   created in the Hue app. Without one, set `Hue:Enabled` to `false` (see
   [Configuration](#configuration)) and the beat side runs on its own.
+- The Microsoft Edge WebView2 Runtime for the window, which Windows 11 ships with.
+  Without it Flux opens the page in the default browser and runs from the tray.
 
 ## First run
 
@@ -59,11 +68,17 @@ You also need:
    entertainment area. Pairing survives restarts.
 3. Start light sync.
 
-To control Flux from a phone, scan the QR code under "phone" in the setup tab, with
-the phone on the same network. The code carries a key that the phone keeps, so the
-page opens again later from the same bookmark; an address typed in by hand has no key
-and is refused. "Forget phones" under the code replaces the key and disconnects every
-phone, which then has to scan the code again. The log lists every address this PC has.
+The lag between a beat and a bulb can only be judged in the room: set the latency offset
+while the music plays, until the light lands on the beat.
+
+> [!TIP]
+> To control Flux from a phone, scan the QR code under "phone" in the setup tab, with
+> the phone on the same network.
+
+The code carries a key that the phone keeps, so the page opens again later from the same
+bookmark; an address typed in by hand has no key and is refused. "Forget phones" under
+the code replaces the key and disconnects every phone, which then has to scan the code
+again. The log lists every address this PC has.
 
 ## Updates
 
@@ -77,7 +92,7 @@ behind; delete that folder as well for a clean slate.
 
 **Logs** are in `%LOCALAPPDATA%\Flux\logs`, one file a day, kept two weeks.
 
-## What works in 0.6.1
+## What Flux does
 
 ### Finding the beat
 
@@ -86,13 +101,17 @@ confidence and health, so they can be compared rather than trusted blindly.
 
 - **rekordbox** - follows the master deck's tempo and playhead, read-only, and
   takes bar 1 from the track's own beatgrid, so the bar is right without a tap
-  and follows a deck switch. Tied to one rekordbox version at a time (7.2.19 so
-  far, see [docs/rekordbox-chains.md](docs/rekordbox-chains.md)); on any other
-  version the source says so and stays silent.
+  and follows a deck switch.
 - **Ableton Link** - rekordbox, Ableton Live or any Link peer. Flux listens
   without joining, so it never shows up as a peer or influences the session.
 - **Audio** - analyses the sound itself: the only source that reports what is
   actually coming out of the speakers.
+
+> [!IMPORTANT]
+> The rekordbox source works with **rekordbox 7.2.19** only. On any other version it says
+> so and stays silent, and Link and audio carry on. Before you update rekordbox, look here
+> whether Flux knows the new version; why it is this strict is in
+> [docs/rekordbox-chains.md](docs/rekordbox-chains.md).
 
 Around them:
 
@@ -146,11 +165,11 @@ Around them:
 - With light sync off, the stage previews the look in the colours the lights
   would get, laid out like the room, so palettes can be judged with no bulbs on
   or no bridge at all.
-- With Flux following rekordbox or Link, and rekordbox playing an analysed
-  track, a panel above the beat shows the
-  master deck's track: title, artist and key, with its tempo, beat in the bar and
-  time left. The key is the track's own and does not follow a key shift. A title
-  that cannot be read is stood in for by the file's name, marked as one.
+- With Flux following rekordbox or Link, and rekordbox playing an analysed track,
+  a panel above the beat shows the master deck's track: title, artist and key,
+  with its tempo, beat in the bar and time left. The key is the track's own and
+  does not follow a key shift. A title that cannot be read is stood in for by the
+  file's name, marked as one.
 - Under the panel, a strip shows the master deck's waveform scrolling under a
   playhead, in rekordbox's RGB or 3-band colours or Flux's own, with the track's
   beatgrid and Flux's bar 1 over it: a bar 1 off the track's downbeat is
@@ -215,8 +234,15 @@ file, and is saved in the same folder, `%APPDATA%\Flux\`:
 |---|---|
 | `hue-settings.json` | Palette, colour changes, brightness, pulse, latency offset and the chosen entertainment area. The bridge key sits beside it, encrypted for the Windows account that paired |
 | `stage-settings.json` | How the visualizer draws. Shared by every screen, since the look of the stage is part of the show; only whether a device draws it at all stays per device |
-| `audio-settings.json` | The capture device. If it is unplugged, Flux falls back to `Audio:PreferDeviceNamed` |
+| `audio-settings.json` | The capture device and the beat sensitivity. If the device is unplugged, Flux falls back to `Audio:PreferDeviceNamed` |
 | `beat-settings.json` | The sync source, so a restart does not silently put the grid back on a source with nothing playing |
+| `page-key` | The key in the QR code, which phones need to open the page. "Forget phones" replaces it |
+
+## Roadmap
+
+What is planned: the [milestones](https://github.com/Oulsen/Flux/milestones) (what goes
+into which version) and the [issues](https://github.com/Oulsen/Flux/issues) (the details,
+and new reports). Missing something? Open a feature request.
 
 ## rekordbox
 
@@ -226,9 +252,9 @@ rekordbox is a trademark of AlphaTheta Corporation.
 The rekordbox source reads, and never writes:
 
 - the running rekordbox's memory, on the same machine, for the master deck's
-  tempo, playhead and analysis file;
+  tempo, playhead and analysis file, and its track's title, artist and key;
 - the analysis files rekordbox writes for each track, for its beatgrid,
-  phrases and waveforms.
+  phrases, waveforms and the audio file's name.
 
 It does not modify rekordbox, does not open its encrypted library database, and
 gets around no protection. It needs nothing from the network. `Rekordbox:Enabled`
@@ -261,8 +287,9 @@ as well.
 **Frontend work with hot reload:** keep the backend running and run `npm run
 dev` in `src/Flux.Web.Frontend`; Vite proxies the WebSocket through.
 
-**Releases** are drafted by `.github/workflows/release.yml` from a version tag,
-using `tools/publish-release.ps1`, which also builds the installer locally.
+**Releases** are drafted by `.github/workflows/release.yml` from a version tag, using
+`tools/publish-release.ps1`, which also builds the installer locally. The draft's notes
+come from `CHANGELOG.md` through `tools/release-notes.sh`.
 
 ### Tests
 
@@ -301,10 +328,14 @@ npm run lint    # fails on any warning; CI runs it as a gate
 | `src/Flux.App` | The host executable: window, tray icon, single instance, log file |
 | `assets/branding` | The Flux mark as SVG and the script that builds `flux.ico` |
 | `tools/publish-release.ps1` | Builds the installer and update feed; the release workflow runs the same script |
+| `tools/release-notes.sh` | Turns a version's section of `CHANGELOG.md` into the notes of its release |
 | `tools/Flux.Rekordbox.ChainFinder` | Desk tool that finds the pointer chains for a rekordbox version; see `docs/rekordbox-chains.md` |
+| `docs/CODING-STANDARDS.md` | The rules new and changed code follows |
+| `docs/light-engine.md` | How the lights are worked out, and why they do what they do |
 | `docs/protocol.md` | The WebSocket wire contract; where it and anything else disagree, it wins |
 | `docs/rekordbox-chains.md` | The chain table's rules, format and per-version evidence |
 | `docs/rekordbox-anlz.md` | The analysis-file layout Flux reads, checked against a real library |
+| `docs/stage-trail.md` | How the visualizer's afterimage relates to the scene Flux reimplements |
 | `docs/audio-constants.md` | Every number audio beat detection runs on, and where it came from |
 
 ## License

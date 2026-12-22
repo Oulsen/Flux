@@ -17,7 +17,7 @@
        phase bumps the minor; 1.0.0 lands with the first public release.
        Bumped by hand (CLAUDE.md, "Conventions"). -->
   <PropertyGroup>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
   </PropertyGroup>
 
   <!-- Shared language settings for every project (TargetFramework stays

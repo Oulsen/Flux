@@ -86,6 +86,12 @@ jobs:
       - name: Build
         run: dotnet build --no-restore -warnaserror
 
+      # The changelog is what a release's notes are made of, so a section the script cannot
+      # read should fail here and not on the release tag.
+      - name: Test the release notes
+        shell: bash
+        run: bash tests/release-notes.sh
+
       # The test projects are xunit v3 executables on Microsoft.Testing.Platform,
       # where a solution-level dotnet test reports zero tests and passes. Running
       # each project directly is the only invocation that actually runs anything.

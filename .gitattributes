@@ -18,6 +18,7 @@
 *.jsonc text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+*.sh text eol=lf
 
 # Not text, whatever their bytes look like.
 *.png binary

@@ -1,0 +1,31 @@
+# Changelog
+
+What changed in each version for the people who use Flux, newest first. A bug is named by
+what went wrong; it is fixed in the version it is listed under.
+
+## v0.7.0
+
+- (FEATURE) A deck panel that shows the track that is playing
+- (FEATURE) The playing track's waveform and beatgrid on the stage
+- (FEATURE) A QR code on the page to open Flux on a phone
+- (FEATURE) Only phones that scanned the QR code can open the page
+- (FEATURE) A phone that was forgotten says that it has to scan the code again
+- (FEATURE) Every lighting setting adjustable from the page
+- (BUG) The lights stay at their default after the bridge drops the stream
+- (BUG) The lights take about five seconds to come back after Flux starts
+
+## v0.6.1
+
+- (FEATURE) Calmer beats: the downbeat lights the whole room, the other beats roll through it in smaller pulses
+- (FEATURE) Through a break the room swells with the vocals and instruments
+- (FEATURE) Hi-hats and cymbals sparkle a single light
+- (BUG) A break with a heavy bassline pulses on every beat
+- (BUG) The lights flicker between beats
+
+## v0.6.0
+
+- (FEATURE) Follow the beat from rekordbox 7.2.19, Ableton Link or the audio itself
+- (FEATURE) A light of its own for every bulb, with palettes, pulses on the kick and a strobe
+- (FEATURE) A stage visualizer, and a preview of the lights when no bridge is streaming
+- (FEATURE) Everything controlled from a web page, in the Flux window or on a phone
+- (FEATURE) An installer that needs no administrator rights, and updates offered in the app
