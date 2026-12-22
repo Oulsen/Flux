@@ -61,6 +61,60 @@ public class RekordboxChainsTests {
   }
 
   [Fact]
+  public void ReadsTheNamesOfADecksTrackWhereTheEntryHasChainsForThem() {
+    var memory = new FakeProcessMemory();
+    Rekordbox7219.Deck(memory, 2, bpm: 174f, position: 1, path: "C:/USBANLZ/c/ANLZ0000.DAT");
+    Rekordbox7219.Names(memory, 2, "Invented Title"u8.ToArray(), "Nobody \u00e9t Al"u8.ToArray(), "8A"u8.ToArray());
+
+    Assert.Equal(new TrackNames("Invented Title", "Nobody \u00e9t Al", "8A"), Named().ReadNames(memory, ModuleBase, 2));
+  }
+
+  [Fact]
+  public void KnowsNoNamesInAnEntryWithoutChainsForThem() {
+    var memory = new FakeProcessMemory();
+    Rekordbox7219.Deck(memory, 0, bpm: 174f, position: 1, path: "C:/USBANLZ/a/ANLZ0000.DAT");
+    Rekordbox7219.Names(memory, 0, "Invented Title"u8.ToArray(), "Nobody"u8.ToArray(), "8A"u8.ToArray());
+    Assert.True(RekordboxChains.TryGet(Load(Entry("7.2.19")), new Version(7, 2, 19, 0), out RekordboxChains plain));
+
+    Assert.Equal(default, plain.ReadNames(memory, ModuleBase, 0));
+  }
+
+  [Theory]
+  [InlineData(new byte[] { })]
+  [InlineData(new byte[] { 0x20, 0x20 })]
+  [InlineData(new byte[] { 0x41, 0x0A, 0x42 })]
+  [InlineData(new byte[] { 0x41, 0xC3, 0x28 })]
+  public void TakesNothingThatIsNotTextForAName(byte[] garbage) {
+    var memory = new FakeProcessMemory();
+    Rekordbox7219.Deck(memory, 0, bpm: 174f, position: 1, path: "C:/USBANLZ/a/ANLZ0000.DAT");
+    Rekordbox7219.Names(memory, 0, garbage, garbage, garbage);
+
+    Assert.Equal(default, Named().ReadNames(memory, ModuleBase, 0));
+  }
+
+  [Fact]
+  public void TakesNoNameLongerThanItsBound() {
+    var memory = new FakeProcessMemory();
+    Rekordbox7219.Deck(memory, 0, bpm: 174f, position: 1, path: "C:/USBANLZ/a/ANLZ0000.DAT");
+    byte[] tooLong = Encoding.UTF8.GetBytes(new string('a', 513));
+    Rekordbox7219.Names(memory, 0, tooLong, tooLong[..512], "seventeen letters"u8.ToArray());
+
+    TrackNames names = Named().ReadNames(memory, ModuleBase, 0);
+
+    Assert.Null(names.Title);
+    Assert.Equal(512, names.Artist!.Length);
+    Assert.Null(names.Key);
+  }
+
+  [Fact]
+  public void RefusesAnOptionalChainThatIsIncomplete() {
+    string json = Entry("7.2.19").Replace("\"masterDeck\"", "\"title\":{\"chain\":\"1 2 3\",\"deckStride\":8},\"masterDeck\"", StringComparison.Ordinal);
+
+    InvalidDataException error = Assert.Throws<InvalidDataException>(() => Load(json));
+    Assert.Contains("title.deckHop", error.Message, StringComparison.Ordinal);
+  }
+
+  [Fact]
   public void RefusesAMasterDeckTheVersionDoesNotHave() {
     RekordboxChains chains = Known();
     var memory = new FakeProcessMemory();
@@ -114,6 +168,11 @@ public class RekordboxChainsTests {
   }
 
   private static RekordboxChains Known() {
+    Assert.True(RekordboxChains.TryGet(new Version(7, 2, 19, 0), out RekordboxChains chains));
+    return chains;
+  }
+
+  private static RekordboxChains Named() {
     Assert.True(RekordboxChains.TryGet(new Version(7, 2, 19, 0), out RekordboxChains chains));
     return chains;
   }

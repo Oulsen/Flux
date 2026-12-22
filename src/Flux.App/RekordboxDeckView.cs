@@ -11,7 +11,9 @@ namespace Flux.App;
 internal sealed class RekordboxDeckView(RekordboxSource rekordbox): IDeckView {
   public DeckPlayhead? Playhead() {
     return rekordbox.Deck() is { } deck
-      ? new DeckPlayhead(deck.Deck, deck.TrackId, deck.PositionMs, deck.Rate, deck.Playing)
+      ? new DeckPlayhead(
+        deck.Deck, deck.TrackId, deck.PositionMs, deck.Rate, deck.Playing,
+        deck.Bpm, deck.Title, deck.Artist, deck.Key, deck.FileName)
       : null;
   }
 

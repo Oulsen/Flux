@@ -21,8 +21,9 @@
    * treble's detail stays on top. A style whose waveform the track lacks draws the other.
    */
 
-  import type { GridData, TrackData } from '../lib/protocol.ts';
-  import { beatAt, decodeTrack, type DeckTrack, fluxDownbeat, type HeldDeck } from '../lib/waveform.ts';
+  import type { GridData } from '../lib/protocol.ts';
+  import { followTrack } from '../lib/trackLoader.ts';
+  import { beatAt, type DeckTrack, fluxDownbeat, type HeldDeck } from '../lib/waveform.ts';
   import { WaveformPainter } from '../lib/waveformPainter.ts';
   import type { WaveformStyle } from '../lib/preferences.ts';
 
@@ -40,13 +41,6 @@
 
   const { held, grid, aligned, quantum, style }: Props = $props();
 
-  /**
-   * How long to wait before asking again for a track that did not arrive. Flux's own
-   * number: soon enough after a restart or a dropped Wi-Fi that the strip fills in while
-   * the track is still playing, rare enough not to matter to anyone.
-   */
-  const RETRY_MS = 2000;
-
   let canvas = $state<HTMLCanvasElement | null>(null);
   let track = $state<DeckTrack | null>(null);
 
@@ -58,44 +52,11 @@
    */
   const trackId = $derived(held.deck.track);
 
-  // One fetch per track id. The id changes with the track and with its analysis, and
-  // the response for one never changes, so the browser may keep it for good. A fetch
-  // that fails - Flux restarting, the Wi-Fi gone, the deck changed between the frame and
-  // the request - is tried again while the id stays, since the id alone never changes
-  // for the same track and would otherwise never ask again.
+  // One fetch per track id, shared with the deck panel.
   $effect(() => {
     const id = trackId;
     track = null;
-    const controller = new AbortController();
-    let retry: ReturnType<typeof setTimeout> | undefined;
-
-    const load = (): void => {
-      fetch(`/api/track/${encodeURIComponent(id)}`, { signal: controller.signal })
-        .then((response) => (response.ok ? (response.json() as Promise<TrackData>) : null))
-        .then((data) => {
-          if (controller.signal.aborted) {
-            return;
-          }
-
-          if (data === null) {
-            retry = setTimeout(load, RETRY_MS);
-          } else {
-            track = decodeTrack(data);
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            retry = setTimeout(load, RETRY_MS);
-          }
-        });
-    };
-
-    load();
-
-    return () => {
-      controller.abort();
-      clearTimeout(retry);
-    };
+    return followTrack(id, (arrived) => (track = arrived));
   });
 
   /** Grid beat of one of Flux's bar 1s, from this frame; null with nothing to pair. */
@@ -133,7 +94,6 @@
         accent: paletteColor(element, '--accent', '#60a5fa'),
         live: paletteColor(element, '--live', '#4ade80'),
       },
-      performance.now(),
     );
 
     const observer = new ResizeObserver((entries) => {

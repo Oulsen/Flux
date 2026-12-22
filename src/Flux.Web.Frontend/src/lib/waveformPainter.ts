@@ -1,9 +1,9 @@
 /**
- * The canvas half of the deck strip: the playhead's easing state and the fills.
+ * The canvas half of the deck strip: the fills.
  *
- * Which pixel shows which column, and where the beat lines fall, is `waveform.ts`
- * under tests. What stays here is what only a context settles: fill styles, alpha and
- * the one piece of state the easing needs between frames. The component schedules the
+ * Which pixel shows which column, where the beat lines fall and how the playhead is
+ * eased is `waveform.ts` under tests. What stays here is what only a context settles:
+ * fill styles and alpha. The component schedules the
  * frames and passes the page's current values in fresh, so nothing in the redraw loop
  * becomes a reactive dependency.
  */
@@ -15,10 +15,9 @@ import {
   type DeckTrack,
   drawsRgb,
   type HeldDeck,
-  playheadAt,
   RGB_MAX_COLOR,
   rgbBar,
-  settleOffset,
+  SteadyPlayhead,
   viewSpanMs,
 } from './waveform.ts';
 
@@ -79,10 +78,7 @@ interface StripView {
 }
 
 export class WaveformPainter {
-  /** The correction the playhead is drawn with, and what it was last measured against. */
-  private offset = 0;
-  private lastHeld: HeldDeck | null = null;
-  private lastAt: number;
+  private readonly playhead = new SteadyPlayhead();
 
   /** CSS size, kept current by whoever observes the element. */
   cssWidth: number;
@@ -92,13 +88,12 @@ export class WaveformPainter {
   private readonly context: CanvasRenderingContext2D;
   private readonly palette: StripPalette;
 
-  constructor(element: HTMLCanvasElement, context: CanvasRenderingContext2D, palette: StripPalette, now: number) {
+  constructor(element: HTMLCanvasElement, context: CanvasRenderingContext2D, palette: StripPalette) {
     this.element = element;
     this.context = context;
     this.palette = palette;
     this.cssWidth = element.clientWidth;
     this.cssHeight = element.clientHeight;
-    this.lastAt = now;
   }
 
   draw(now: number, inputs: StripInputs): void {
@@ -115,7 +110,7 @@ export class WaveformPainter {
       return;
     }
 
-    const shown = this.playhead(inputs.held, now);
+    const shown = this.playhead.at(inputs.held, now);
     const spanMs = viewSpanMs(this.cssWidth);
     const centre = height / 2;
     const track = inputs.track;
@@ -137,24 +132,6 @@ export class WaveformPainter {
     }
 
     this.drawPlayhead(view);
-  }
-
-  /**
-   * Where the playhead is drawn. A new frame moves it by however far it disagrees with
-   * the one before; the offset takes that up so the strip does not leap, and fades away.
-   * Between frames there is nothing to correct, so a steady deck is drawn exactly where
-   * it is.
-   */
-  private playhead(held: HeldDeck, now: number): number {
-    const last = this.lastHeld;
-    const jump = last !== null && last !== held && last.deck.track === held.deck.track
-      ? playheadAt(last, now) - playheadAt(held, now)
-      : 0;
-    this.offset = settleOffset(this.offset, jump, now - this.lastAt);
-    this.lastHeld = held;
-    this.lastAt = now;
-
-    return playheadAt(held, now) + this.offset;
   }
 
   private drawWaveform(track: DeckTrack, style: WaveformStyle, view: StripView): void {

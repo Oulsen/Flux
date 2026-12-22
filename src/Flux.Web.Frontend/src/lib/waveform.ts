@@ -142,6 +142,31 @@ export function settleOffset(offset: number, jump: number, elapsedMs: number): n
 }
 
 /**
+ * Where to show the playhead from one drawn frame to the next. A new state frame moves it
+ * by however far it disagrees with the one before; the offset takes that up, so what is
+ * shown neither leaps nor steps back over a beat it had just passed, and fades away.
+ * Between state frames there is nothing to correct, so a steady deck is shown exactly
+ * where it is. One per thing drawn, since it remembers when it was last asked.
+ */
+export class SteadyPlayhead {
+  private offset = 0;
+  private lastAt = 0;
+  private lastHeld: HeldDeck | null = null;
+
+  at(held: HeldDeck, now: number): number {
+    const last = this.lastHeld;
+    const jump = last !== null && last !== held && last.deck.track === held.deck.track
+      ? playheadAt(last, now) - playheadAt(held, now)
+      : 0;
+    this.offset = settleOffset(this.offset, jump, now - this.lastAt);
+    this.lastHeld = held;
+    this.lastAt = now;
+
+    return playheadAt(held, now) + this.offset;
+  }
+}
+
+/**
  * The fractional beat of the grid at `ms`: 2.5 is halfway from the third beat to the
  * fourth, counting from 0. Before the first beat and past the last it counts on at the
  * nearest interval, since a track's beats do not stop where its grid does.
@@ -175,13 +200,23 @@ export function beatAt(beatTimesMs: number[], ms: number): number {
   return lo + (ms - timeAt(beatTimesMs, lo)) / interval(beatTimesMs, lo);
 }
 
-/** The time to the next beat from beat `at`, or to it from the one before at the end; never 0. */
+/** What a grid with no two beats apart is counted at, so that it cannot divide by zero: 120 BPM. */
+const FALLBACK_INTERVAL_MS = 500;
+
+/**
+ * The time to the next beat from beat `at`. At the end of the grid it is the last interval
+ * there was, looking back past beats that share one time: a grid that runs on past the
+ * audio piles its last beats up on the same millisecond.
+ */
 function interval(beatTimesMs: number[], at: number): number {
-  const next =
-    at + 1 < beatTimesMs.length
-      ? timeAt(beatTimesMs, at + 1) - timeAt(beatTimesMs, at)
-      : timeAt(beatTimesMs, at) - timeAt(beatTimesMs, at - 1);
-  return next > 0 ? next : 1;
+  for (let i = Math.min(at, beatTimesMs.length - 2); i >= 0; i--) {
+    const apart = timeAt(beatTimesMs, i + 1) - timeAt(beatTimesMs, i);
+    if (apart > 0) {
+      return apart;
+    }
+  }
+
+  return FALLBACK_INTERVAL_MS;
 }
 
 /**

@@ -81,7 +81,7 @@
   </button>
 
   {#if waveformOn && !hasDeck}
-    <p class="hint">Shown above the beat while rekordbox plays an analysed track.</p>
+    <p class="hint">Shown above the beat while Flux follows rekordbox or Link and rekordbox plays an analysed track.</p>
   {/if}
 
   {#if waveformOn}

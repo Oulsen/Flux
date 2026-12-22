@@ -227,8 +227,19 @@ public sealed class BeatBroadcaster: IHostedService, IDisposable {
       light,
       Counters(active.Diagnostics, snapshot.MaxReanchorJumpBeats),
       light is null ? this.Previewing() : null,
-      this.decks?.Playhead() is { } deck ? new DeckData(deck.Deck, deck.Track, deck.PositionMs, deck.Rate, deck.Playing) : null,
+      this.Deck(),
       stream?.Reopening ?? false);
+  }
+
+  /// <summary>The DJ program's deck as the protocol describes it, or null while none is followed.</summary>
+  private DeckData? Deck() {
+    if(this.decks?.Playhead() is not { } deck) {
+      return null;
+    }
+
+    return new DeckData(
+      deck.Deck, deck.Track, deck.PositionMs, deck.Rate, deck.Playing,
+      deck.Bpm, deck.Title, deck.Artist, deck.Key, deck.FileName);
   }
 
   /// <summary>

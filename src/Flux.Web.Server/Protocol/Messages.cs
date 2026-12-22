@@ -144,7 +144,22 @@ public sealed record StateData(
 /// <param name="PositionMs">Milliseconds into the track at its normal speed, when this frame was composed.</param>
 /// <param name="Rate">Track milliseconds per real millisecond: 1 at normal speed, more with the pitch up.</param>
 /// <param name="Playing">Whether the playhead is moving. A stopped deck's frame repeats where it stopped.</param>
-public sealed record DeckData(int Number, string Track, double PositionMs, double Rate, bool Playing);
+/// <param name="Bpm">The deck's own tempo, pitch included: <c>grid.bpm</c> is the active source's, which may not be this deck.</param>
+/// <param name="Title">The track's title, or null when it is not known.</param>
+/// <param name="Artist">The track's artist, or null when there is none to show.</param>
+/// <param name="Key">The track's key as the DJ program writes it, or null when it is not known.</param>
+/// <param name="FileName">The audio file's name without its extension, a stand-in for a title that is not known.</param>
+public sealed record DeckData(
+  int Number,
+  string Track,
+  double PositionMs,
+  double Rate,
+  bool Playing,
+  double? Bpm = null,
+  string? Title = null,
+  string? Artist = null,
+  string? Key = null,
+  string? FileName = null);
 
 /// <summary>
 /// The light engine's output while no stream is open: the same two readings as

@@ -429,6 +429,10 @@ export class FluxStore {
     // whole job is to say what is being heard right now.
     this.latestSpectrum = null;
 
+    // The page carries a playing deck on between frames, so one held past the last frame
+    // would go on counting beats and time for a track nobody can vouch for.
+    this.deck = null;
+
     // A stream Flux may or may not still be running is not a measured frame rate,
     // and this field's whole contract is that a number in it was measured.
     this.light = null;

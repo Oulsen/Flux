@@ -14,6 +14,7 @@ import {
   rgbBar,
   rgbOver,
   settleOffset,
+  SteadyPlayhead,
   SETTLE_MS,
   SNAP_MS,
   viewSpanMs,
@@ -164,4 +165,35 @@ test('beat marks cover the visible span, the track downbeats and Flux bar 1', ()
 test('beat marks with no Flux bar 1 mark none, and a track with no grid has no marks', () => {
   assert.ok(beatMarks(barTrack, 0, 2000, 10, null, 4).every((mark) => !mark.fluxDownbeat));
   assert.deepEqual(beatMarks({ ...barTrack, beatTimesMs: [], beatsInBar: [] }, 0, 2000, 10, null, 4), []);
+});
+
+test('a late frame does not turn the shown playhead back', () => {
+  const playhead = new SteadyPlayhead();
+  const steady = { ...deck, rate: 1 };
+  playhead.at({ deck: steady, receivedAt: 0 }, 0);
+  const before = playhead.at({ deck: steady, receivedAt: 0 }, 60);
+
+  // Says 1050 at a moment the page had already carried on to 1080.
+  const late = { deck: { ...steady, positionMs: 1050 }, receivedAt: 80 };
+  let shown = before;
+  for (let now = 80; now <= 1000; now += 16) {
+    const next = playhead.at(late, now);
+    assert.ok(next >= shown, `stepped back from ${shown} to ${next} at ${now}`);
+    shown = next;
+  }
+
+  assert.ok(Math.abs(shown - playheadAt(late, 992)) < 1);
+});
+
+test('a seek and another track are shown where they are at once', () => {
+  const playhead = new SteadyPlayhead();
+  playhead.at({ deck, receivedAt: 0 }, 0);
+
+  assert.equal(playhead.at({ deck: { ...deck, positionMs: 60_000 }, receivedAt: 50 }, 50), 60_000);
+  assert.equal(playhead.at({ deck: { ...deck, track: 'other', positionMs: 59_900 }, receivedAt: 60 }, 60), 59_900);
+});
+
+test('a grid whose last beats share one time counts on at the last interval it had', () => {
+  assert.equal(beatAt([1000, 1200, 1200, 1200], 1300), 3.5);
+  assert.equal(beatAt([1000, 1000], 1250), 1.5);
 });

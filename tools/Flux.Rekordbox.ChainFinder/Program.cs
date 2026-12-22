@@ -293,7 +293,10 @@ static int Repair(
     return 1;
   }
 
-  string replacement = ChainTableWriter.Entry(rekordbox.Version, decks, newBpm, newPosition, newAnlz, newMaster, newLine);
+  // Title, artist and key are not searched for here, so an entry that has them keeps them.
+  string replacement = ChainTableWriter.Entry(
+    rekordbox.Version, decks, newBpm, newPosition, newAnlz, newMaster, newLine,
+    (KeptIfAny(current.Title), KeptIfAny(current.Artist), KeptIfAny(current.Key)));
   ChainTableWriter.Replace(tablePath, rekordbox.Version, replacement);
   Console.WriteLine("Written. Build, run the tests, and add the new evidence to docs/rekordbox-chains.md.");
   return 0;
@@ -411,6 +414,8 @@ static List<PointerChain> CheckMaster(MemorySweep sweep, List<PointerChain> chai
 
 static DeckChain Kept(ChainTableDeckChain chain) => new(PointerChain.Parse(chain.Chain!), chain.DeckHop!.Value, chain.DeckStride!.Value);
 
+static DeckChain? KeptIfAny(ChainTableDeckChain? chain) => chain is null ? null : Kept(chain);
+
 // Deck 1's and deck 2's tempo through a chain, once the screen agrees with them. Two decks
 // on one tempo cannot tell a deck's chain from the other deck's, so that is refused too.
 static (float, float)? Confirm(MemorySweep sweep, DeckChain chain, DeckChain anlz) {
@@ -450,7 +455,7 @@ static int CountDecks(MemorySweep sweep, DeckChain tempo, DeckChain anlz) {
 
 // The track on a deck, by its audio file's name, for the desk to recognise.
 static string Track(MemorySweep sweep, DeckChain anlz, int deck) =>
-  anlz.For(deck).TryReadUtf8(sweep.Process, sweep.ModuleBase, 1024, out string path) && AnlzTrack.Name(path) is { } name
+  anlz.For(deck).TryReadUtf8(sweep.Process, sweep.ModuleBase, 1024, out string path) && AnlzTrackFile.Name(path) is { } name
     ? $" ({name})" : "";
 
 static int Fail(string message) {

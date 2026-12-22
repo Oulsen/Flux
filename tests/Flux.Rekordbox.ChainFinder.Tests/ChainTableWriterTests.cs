@@ -130,6 +130,27 @@ public class ChainTableWriterTests {
   }
 
   [Fact]
+  public void WritesTheNameChainsAnEntryAlreadyHadWhenItIsReplaced() {
+    // The tool does not search for them, so replacing another chain must not drop them.
+    string path = Path.Combine(Path.GetTempPath(), $"chains-{Guid.NewGuid():N}.json");
+    File.WriteAllText(path, Seed);
+    try {
+      string entry = ChainTableWriter.Entry(
+        new Version(7, 2, 19), 4, Deck("1 2 3"), Deck("1 2 3"), Deck("1 2 3"), PointerChain.Parse("1 2 3"), "\n",
+        (Deck("1 2 10"), Deck("1 2 20"), Deck("1 2 30")));
+
+      ChainTableWriter.Replace(path, new Version(7, 2, 19), entry);
+
+      ChainTableEntry written = ChainTableWriter.Existing(File.ReadAllText(path), new Version(7, 2, 19))!;
+      Assert.Equal("1 2 10", written.Title!.Chain);
+      Assert.Equal("1 2 20", written.Artist!.Chain);
+      Assert.Equal("1 2 30", written.Key!.Chain);
+    } finally {
+      File.Delete(path);
+    }
+  }
+
+  [Fact]
   public void RefusesToReplaceAVersionNotInTheTable() {
     string path = Path.Combine(Path.GetTempPath(), $"chains-{Guid.NewGuid():N}.json");
     File.WriteAllText(path, Seed);

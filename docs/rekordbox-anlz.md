@@ -23,6 +23,7 @@ than the file has.
 
 | Tag | File | Flux reads it as |
 |---|---|---|
+| `PPTH` | `.DAT` | `AnlzTrackFile` |
 | `PQTZ` | `.DAT` | `AnlzBeatGrid` |
 | `PSSI` | `.EXT` | `AnlzPhrases` |
 | `PWV5` | `.EXT` | `AnlzColorWaveformReader` |
@@ -30,6 +31,13 @@ than the file has.
 
 `PSSI` is in the `.EXT`, not the `.2EX`, which holds the 3-band waveforms (`PWV6`,
 `PWV7`).
+
+## File name: `PPTH`
+
+Header 16 bytes, the length of the path in bytes at byte 12, then the path as
+NUL-terminated UTF-16. In rekordbox 7 it is `?/` followed by the audio file's name, so it
+names the file and nothing else. Flux shows that name, without the extension, when it
+has no title for a track.
 
 ## Beatgrid: `PQTZ`
 
@@ -155,6 +163,16 @@ Found in the library, not in the notes:
 Which byte is which band is the notes' word, not a measurement. The check still owed
 is the one the page makes possible: the strip drawn beside rekordbox's own waveform
 for the same track, where a swapped pair of bands shows as treble where the kicks are.
+
+## A track's length
+
+None of the sections Flux reads states it. The detail waveforms run the whole track at
+150 columns a second, so the column count gives it, and that is what the page's time left
+is counted from. Compared with the audio itself on 2026-12-22 for two tracks, an MP3
+and a FLAC: 201.460 s against 201.456 s, and 217.007 s against 217.006 s. The time left
+worked out this way also matched the deck's own on rekordbox's screen, with the tempo
+moved as well: both count at the track's normal speed. The beatgrid is
+no substitute, since it can stop short of the end or run past it.
 
 ## How it was checked
 

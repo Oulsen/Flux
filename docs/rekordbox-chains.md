@@ -30,6 +30,9 @@ meet the checks below.
   "bpm": { "chain": "5E09790 0 2C0 1A0", "deckHop": 1, "deckStride": 8 },
   "samplePosition": { "chain": "5E09790 0 2C0 130", "deckHop": 1, "deckStride": 8 },
   "anlzPath": { "chain": "5F53DA8 8 3F0 0", "deckHop": 1, "deckStride": 8 },
+  "title": { "chain": "5F53DA8 8 20 0", "deckHop": 1, "deckStride": 8 },
+  "artist": { "chain": "5F53DA8 8 D0 0", "deckHop": 1, "deckStride": 8 },
+  "key": { "chain": "5F53DA8 8 210 0", "deckHop": 1, "deckStride": 8 },
   "masterDeck": { "chain": "61A82C0 3A0 378 254" }
 }
 ```
@@ -45,6 +48,10 @@ meet the checks below.
 - Values: `bpm` is a 32-bit float, `samplePosition` a 64-bit integer, `anlzPath` a
   NUL-terminated UTF-8 path to the track's `ANLZ0000.DAT`, and `masterDeck` one byte,
   0-based.
+- `title`, `artist` and `key` are optional deck chains, written like the others, each to a
+  NUL-terminated UTF-8 string: at most 512 bytes for a title or artist, 16 for a key. An
+  entry without them loads and is followed, and the page shows the track's file name in
+  place of its title. An entry that has one has to give it in full.
 - The table is checked when it loads, and unknown fields are an error.
 
 ## Finding a new version's chains
@@ -76,6 +83,10 @@ reading, `--master` skips the ANLZ, tempo and playhead searches, takes those cha
 the entry, and runs the master rounds and the restarts alone. Either way it writes only
 after checking that Flux would load the result. After it writes, build, run the tests, and add the evidence here
 by hand.
+
+The finder does not search for `title`, `artist` or `key`. They go in by hand, after the
+checks below, with the deck's screen as the thing outside memory; a replaced entry keeps
+the ones it had.
 
 ## What an entry has to survive
 
@@ -112,6 +123,21 @@ Found 2026-09-25 on Windows 11, rekordbox 7.2.19.0, in Performance mode.
 | `samplePosition` | `5E09790 d*8 2C0 130` | Moves only on the playing deck, resets on cue, matches the screen in seconds (see Units) |
 | `anlzPath` | `5F53DA8 8+d*8 3F0 0` | Three sessions with different tracks, four decks; each file's `PPTH` names the track on that deck |
 | `masterDeck` | `5F19B48 20 0 280 124` | Found 2026-09-26 by the chain finder's `--master` run: seven master rounds over four decks, alternating the master playing itself with the master stopped while another deck plays, left 9 bytes, reached by 3116 chains of up to four heap hops. Three restarts, each with four new tracks and all four decks made master in turn, left 4: this one, `5F19B48 28 10 280 124`, `60FCFC0 28 0 2C8 124` and `60FCFC0 30 10 2C8 124`. Flux then followed MASTER across all four decks at the desk (desk test A9). With LINK on it went on naming a deck, where the first chain read 255; which deck rekordbox means by that under LINK is not yet checked |
+| `title` | `5F53DA8 8+d*8 20 0` | Found 2026-12-22: matched the screen on four decks through three restarts (see below) |
+| `artist` | `5F53DA8 8+d*8 D0 0` | As `title`; empty for a track that has none |
+| `key` | `5F53DA8 8+d*8 210 0` | As `title`; the track's own key, not a shifted one |
+
+`title`, `artist` and `key` sit in the object `anlzPath` passes through, so a deck's
+names and its analysis file come from one place. All four decks were compared with
+rekordbox's screen in four sessions, with tracks changed and rekordbox restarted between
+them. The names held still while each deck was made master in turn and while other decks
+played, and a track without an artist read as empty. Every reading also agreed with the
+audio file's name in the analysis file.
+
+- **`key` is the track's own key**, the one the deck shows beside the artist. A key shift
+  moves the key beside KEY SYNC and leaves this one alone. The same text was also at
+  `5F53DA8 8+d*8 230 0` every time; nothing told the two apart.
+- Not checked: a track without a key, and names with characters beyond ASCII.
 
 Compared with the 7.2.2 chains published by the rkbx_link project (used as facts, not
 code): the tempo and playhead chains kept their shape with one offset moved (`2B0` to
