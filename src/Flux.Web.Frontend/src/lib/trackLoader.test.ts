@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { followTrack, sharing } from './trackLoader.ts';
+import { followTrack, requestTrack, sharing } from './trackLoader.ts';
 import type { DeckTrack } from './waveform.ts';
 
 const track: DeckTrack = {
@@ -42,6 +42,18 @@ test('a track not yet to be had is asked for until it arrives', async () => {
 
   assert.equal(asked, 3);
   assert.deepEqual(arrived, [track]);
+});
+
+test('a request on a connection that died is given up on', async (t) => {
+  t.mock.method(AbortSignal, 'timeout', () => AbortSignal.abort());
+
+  // Answers nothing, as a dead connection does, and ends only when it is told to.
+  t.mock.method(globalThis, 'fetch', (_url: string, init?: RequestInit) =>
+    init?.signal?.aborted === true ? Promise.reject(new Error('timed out')) : new Promise(() => undefined),
+  );
+
+  const answer = await Promise.race([sharing(requestTrack)('a'), settled().then(() => 'still waiting')]);
+  assert.equal(answer, null);
 });
 
 test('nothing arrives after the asker has stopped', async () => {

@@ -31,6 +31,11 @@ public sealed partial class HueStreamService {
   /// Flux had learned its id. The bridge drops a quiet session after about ten seconds.
   /// </param>
   /// <param name="Settled">How long a session has to last before the next drop starts counting from nothing.</param>
+  /// <param name="Search">
+  /// How long the bridge stays quiet before it is looked for at another address. Doubles with
+  /// every search after it, because one asks the whole network.
+  /// </param>
+  /// <param name="LongestSearch">Where that doubling stops: the discovery service, the last place asked, answers about once in this long.</param>
   internal sealed record RecoveryTimes(
     TimeSpan Every,
     TimeSpan Again,
@@ -38,7 +43,9 @@ public sealed partial class HueStreamService {
     TimeSpan FirstRetry,
     TimeSpan LongestRetry,
     TimeSpan LetGo,
-    TimeSpan Settled) {
+    TimeSpan Settled,
+    TimeSpan Search,
+    TimeSpan LongestSearch) {
     public static RecoveryTimes Default { get; } = new RecoveryTimes(
       Every: TimeSpan.FromSeconds(3),
       Again: TimeSpan.FromSeconds(1),
@@ -46,7 +53,9 @@ public sealed partial class HueStreamService {
       FirstRetry: TimeSpan.FromSeconds(1),
       LongestRetry: TimeSpan.FromSeconds(30),
       LetGo: TimeSpan.FromSeconds(15),
-      Settled: TimeSpan.FromSeconds(30));
+      Settled: TimeSpan.FromSeconds(30),
+      Search: TimeSpan.FromSeconds(15),
+      LongestSearch: TimeSpan.FromMinutes(15));
   }
 
   /// <summary>How many looks in a row go unanswered before the page is told. One is an ordinary lost request.</summary>
@@ -66,6 +75,7 @@ public sealed partial class HueStreamService {
   private async Task WatchAsync(Session session, CancellationToken token) {
     int unanswered = 0;
     bool suspected = false;
+    Silence silence = new Silence(this.Times);
     TimeSpan wait = this.Times.Again;
 
     try {
@@ -85,6 +95,7 @@ public sealed partial class HueStreamService {
             this.bridge.Note(Silent);
           }
 
+          await this.SearchWhenDueAsync(silence, token).ConfigureAwait(false);
           continue;
         }
 
@@ -93,8 +104,13 @@ public sealed partial class HueStreamService {
           await this.UnsayAsync(Silent).ConfigureAwait(false);
         }
 
+        silence.End();
         unanswered = 0;
         wait = this.Times.Every;
+
+        if(this.bridge.Connection.State == HueConnectionState.Failed) {
+          this.bridge.NoteWorking();
+        }
 
         if(reading.Area is { Streaming: true } area) {
           suspected = false;
@@ -135,6 +151,17 @@ public sealed partial class HueStreamService {
     } catch(OperationCanceledException) {
       // The stream was stopped, or ended by itself.
       await this.UnsayAsync(Silent).ConfigureAwait(false);
+    }
+  }
+
+  /// <summary>
+  /// Looks for the bridge at another address once it has been quiet for long enough. A bridge
+  /// that was moved to another cable or restarted may come back with a new one, and asking the
+  /// old one for ever would never find it.
+  /// </summary>
+  private async Task SearchWhenDueAsync(Silence silence, CancellationToken token) {
+    if(silence.IsTimeToSearch()) {
+      await this.bridge.FindMovedBridgeAsync(token).ConfigureAwait(false);
     }
   }
 
@@ -201,7 +228,7 @@ public sealed partial class HueStreamService {
   private Recovery BeginRecovery(Session session) {
     bool settled = Stopwatch.GetElapsedTime(session.StartedAt) >= this.Times.Settled;
 
-    return this.recovery = new Recovery(session.AreaId, session.Streamer) { Attempts = settled ? 0 : session.Attempts };
+    return this.recovery = new Recovery(session.AreaId, session.Streamer, new Silence(this.Times)) { Attempts = settled ? 0 : session.Attempts };
   }
 
   /// <summary>Tries until the stream is open, the room is somebody else's, or somebody presses stop.</summary>
@@ -264,8 +291,11 @@ public sealed partial class HueStreamService {
     token.ThrowIfCancellationRequested();
 
     if(!reading.Answered) {
+      await this.SearchWhenDueAsync(reopening.Silence, token).ConfigureAwait(false);
       return true;
     }
+
+    reopening.Silence.End();
 
     if(reading.Area is not { } area) {
       if(!reopening.Missing) {
@@ -322,12 +352,41 @@ public sealed partial class HueStreamService {
     return false;
   }
 
+  /// <summary>How long the bridge has been quiet, and when to look for it elsewhere. Used by one loop at a time.</summary>
+  private sealed class Silence(RecoveryTimes times) {
+    private long? since;
+    private TimeSpan wait = times.Search;
+
+    /// <summary>Called for every question that went unanswered.</summary>
+    public bool IsTimeToSearch() {
+      if(this.since is not { } start) {
+        this.since = Stopwatch.GetTimestamp();
+        return false;
+      }
+
+      if(Stopwatch.GetElapsedTime(start) < this.wait) {
+        return false;
+      }
+
+      this.since = Stopwatch.GetTimestamp();
+      this.wait = this.wait * 2 < times.LongestSearch ? this.wait * 2 : times.LongestSearch;
+      return true;
+    }
+
+    public void End() {
+      this.since = null;
+      this.wait = times.Search;
+    }
+  }
+
   /// <summary>The attempts to get one dropped stream back, and the way to call them off.</summary>
-  private sealed class Recovery(Guid areaId, Guid? streamer): IDisposable {
+  private sealed class Recovery(Guid areaId, Guid? streamer, Silence silence): IDisposable {
     public Guid AreaId { get; } = areaId;
 
     /// <summary>The bridge's id for Flux, or null when the stream dropped before it was learned.</summary>
     public Guid? Streamer { get; } = streamer;
+
+    public Silence Silence { get; } = silence;
 
     public int Attempts { get; set; }
 

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 
 namespace Flux.Web.Server;
 
@@ -37,6 +38,7 @@ internal sealed class RequestGate {
   private readonly PageKey key;
   private readonly string cookieName;
   private readonly Func<IReadOnlySet<string>> localAddresses;
+  private readonly IReadOnlyList<string> names;
   private readonly ILogger<RequestGate> log;
   private readonly ConcurrentDictionary<string, byte> reported = new(StringComparer.Ordinal);
 
@@ -44,7 +46,8 @@ internal sealed class RequestGate {
     IOptions<WebOptions> web,
     PageKey key,
     Func<IReadOnlySet<string>> localAddresses,
-    ILogger<RequestGate> log) {
+    ILogger<RequestGate> log,
+    IReadOnlyList<string>? names = null) {
     ArgumentNullException.ThrowIfNull(web);
     ArgumentNullException.ThrowIfNull(key);
     ArgumentNullException.ThrowIfNull(localAddresses);
@@ -55,6 +58,7 @@ internal sealed class RequestGate {
     this.cookieName = $"flux-key-{this.web.Port}";
     this.localAddresses = localAddresses;
     this.log = log;
+    this.names = names ?? OwnNames();
   }
 
   /// <summary>
@@ -86,15 +90,18 @@ internal sealed class RequestGate {
     // with the older number, which the socket reads as one to drop.
     context.Items[GenerationItem] = this.key.Generation;
 
-    if(IsThisPc(context.Connection) || this.key.Matches(request.Cookies[this.cookieName])) {
-      await next(context).ConfigureAwait(false);
+    bool isThisPc = IsThisPc(context.Connection);
+    bool isPage = !request.Path.StartsWithSegments("/ws") && !request.Path.StartsWithSegments("/api");
+
+    // Before the cookie, because a phone that already has one can scan the code again: served
+    // as it is, the page would sit at an address that carries the key.
+    if(!isThisPc && isPage && HttpMethods.IsGet(request.Method) && this.key.Matches(request.Query[QueryName])) {
+      this.GrantAndRedirect(context);
       return;
     }
 
-    bool isPage = !request.Path.StartsWithSegments("/ws") && !request.Path.StartsWithSegments("/api");
-
-    if(isPage && HttpMethods.IsGet(request.Method) && this.key.Matches(request.Query[QueryName])) {
-      this.GrantAndRedirect(context);
+    if(isThisPc || this.key.Matches(request.Cookies[this.cookieName])) {
+      await next(context).ConfigureAwait(false);
       return;
     }
 
@@ -168,8 +175,20 @@ internal sealed class RequestGate {
     return (Plain(arrivedAt) is { } own && string.Equals(name, own.ToString(), StringComparison.Ordinal))
       || this.localAddresses().Contains(name)
       || string.Equals(name, this.web.BindAddress, StringComparison.Ordinal)
-      || string.Equals(name, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
-      || string.Equals(name, Environment.MachineName + ".local", StringComparison.OrdinalIgnoreCase);
+      || this.names.Any(own => string.Equals(name, own, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, own + ".local", StringComparison.OrdinalIgnoreCase));
+  }
+
+  /// <summary>
+  /// Both names this PC has. Windows cuts the first off at fifteen characters, and the network
+  /// knows the PC by the whole of the second.
+  /// </summary>
+  private static IReadOnlyList<string> OwnNames() {
+    try {
+      return [Environment.MachineName, Dns.GetHostName()];
+    } catch(SocketException) {
+      return [Environment.MachineName];
+    }
   }
 
   /// <summary>

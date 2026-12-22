@@ -22,10 +22,16 @@ internal sealed class FakeHueBridgeClient: IHueBridgeClient {
 
   public Exception? DiscoverThrows { get; set; }
 
+  /// <summary>Hands out the answer to a search, for one that arrives when the test says so.</summary>
+  public Func<Task<IReadOnlyList<HueBridge>>>? DiscoverAnswer { get; set; }
+
   public Exception? AreasThrows { get; set; }
 
   /// <summary>A question that is never answered, which is what a bridge that lost its network does.</summary>
   public bool AreasHang { get; set; }
+
+  /// <summary>The only address the bridge answers at, or null for whichever is asked: one that has moved.</summary>
+  public string? LivesAt { get; set; }
 
   /// <summary>Hands out the answer to the coming reads, for one that arrives when the test says so.</summary>
   public Func<Task<IReadOnlyList<HueArea>>>? AreasAnswer { get; set; }
@@ -44,6 +50,11 @@ internal sealed class FakeHueBridgeClient: IHueBridgeClient {
 
   public Task<IReadOnlyList<HueBridge>> DiscoverAsync(TimeSpan timeout, CancellationToken cancellationToken) {
     DiscoverCalls++;
+
+    if(DiscoverAnswer is { } answer) {
+      return answer();
+    }
+
     return DiscoverThrows is not null
       ? Task.FromException<IReadOnlyList<HueBridge>>(DiscoverThrows)
       : Task.FromResult<IReadOnlyList<HueBridge>>([.. Bridges]);
@@ -97,6 +108,10 @@ internal sealed class FakeHueBridgeClient: IHueBridgeClient {
     AreaCalls++;
     AreasAsked?.Invoke();
 
+    if(LivesAt is { } home && bridge.Address != home) {
+      return Task.FromException<IReadOnlyList<HueArea>>(new HueBridgeException("Nothing answered there."));
+    }
+
     if(AreasAnswer is { } answer) {
       return answer();
     }
@@ -131,7 +146,10 @@ internal sealed class InMemoryCredentialStore: ICredentialStore {
 internal sealed class InMemorySettingsStore: IHueSettingsStore {
   public HueSettings Stored { get; set; } = HueSettings.Empty;
 
+  /// <summary>A disk that is full, or a file another program holds.</summary>
+  public Exception? SaveThrows { get; set; }
+
   public HueSettings Load() => Stored;
 
-  public void Save(HueSettings settings) => Stored = settings;
+  public void Save(HueSettings settings) => Stored = SaveThrows is null ? settings : throw SaveThrows;
 }

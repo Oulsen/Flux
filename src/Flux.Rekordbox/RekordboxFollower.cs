@@ -45,6 +45,14 @@ internal sealed class RekordboxFollower {
   internal static readonly double StoppedAfterMicros = 250_000;
 
   /// <summary>
+  /// How long the drawn playhead is carried on without a read it moved in. Flux's own number:
+  /// longer than the largest audio buffer in ordinary use holds a playing deck still, 2048
+  /// samples or 46 ms, and short because a paused deck runs on this far before it is put back
+  /// where it stopped. The lights keep the longer wait above, where a false stop shows more.
+  /// </summary>
+  internal static readonly double CarriedOnMicros = 60_000;
+
+  /// <summary>
   /// How far the timeline in force may be from a fresh read before it is re-anchored.
   /// Flux's own number, reasoned: above the 10 ms old a read can be, so an honest
   /// timeline is not republished on every read, and below the 20 ms or so at which light
@@ -204,7 +212,7 @@ internal sealed class RekordboxFollower {
       }
 
       double since = nowMicros - this.lastMovedMicros;
-      bool playing = this.held is not null && since <= StoppedAfterMicros;
+      bool playing = this.held is not null && since <= CarriedOnMicros;
       if(playing) {
         ms += Math.Max(0, since) / 1000.0 * rate;
       }

@@ -658,6 +658,24 @@ public class RekordboxFollowerTests {
     Assert.Equal(1050, playhead.PositionMs, precision: 1);
   }
 
+  /// <summary>
+  /// A slow audio buffer holds a playing deck still for up to 46 ms. Any longer is a pause, and
+  /// what the page is shown beyond it has to be taken back.
+  /// </summary>
+  [Fact]
+  public void CarriesAPausedPlayheadNoFurtherThanASlowAudioBuffer() {
+    using var rig = new Rig(active: "rekordbox", firstBeatInBar: 1);
+    rig.Play(deck: 0, fromMs: 1000, forMs: 100);
+
+    rig.Hold(deck: 0, atMs: 1100, forMs: 40);
+    Assert.True(rig.Follower.Playhead(rig.Clock.NowMicros)!.Playing);
+
+    rig.Hold(deck: 0, atMs: 1100, forMs: 30);
+    RekordboxFollower.DeckPlayhead paused = rig.Follower.Playhead(rig.Clock.NowMicros)!;
+    Assert.False(paused.Playing);
+    Assert.Equal(1100, paused.PositionMs, precision: 1);
+  }
+
   [Fact]
   public void HasNoPlayheadForATrackWithoutAGrid() {
     using var rig = new Rig(active: "rekordbox", firstBeatInBar: 1, withGrid: false);

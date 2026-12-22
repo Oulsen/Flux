@@ -158,6 +158,50 @@ public class HueBridgeServiceTests {
     Assert.Equal("The bridge said no.", harness.Service.Connection.Message);
   }
 
+  /// <summary>This runs in the background at startup, where an exception that gets out ends Flux.</summary>
+  [Fact]
+  public async Task AnErrorNobodyExpectedBecomesAMessageToo() {
+    Harness harness = new Harness();
+    harness.Credentials.Stored = Credentials;
+    harness.Client.Bridges = [Bridge];
+    harness.Client.AreasThrows = new InvalidOperationException("unexpected");
+
+    await harness.RunStartupAsync();
+
+    Assert.Equal(HueConnectionState.Failed, harness.Service.Connection.State);
+    Assert.NotNull(harness.Service.Connection.Message);
+  }
+
+  [Fact]
+  public async Task ConnectsWhenTheAddressCannotBeRemembered() {
+    Harness harness = new Harness();
+    harness.Credentials.Stored = Credentials;
+    harness.Client.Bridges = [Bridge];
+    harness.Client.Areas = [Living];
+    harness.Settings.SaveThrows = new IOException("The disk is full.");
+
+    await harness.RunStartupAsync();
+
+    Assert.Equal(HueConnectionState.Ready, harness.Service.Connection.State);
+    Assert.Equal(Living, Assert.Single(harness.Service.Connection.Areas));
+  }
+
+  /// <summary>A PC and a bridge on one power strip: the bridge takes longer to start.</summary>
+  [Fact]
+  public async Task LookingForBridgesConnectsToThePairedOneThatWasNotThereAtTheStart() {
+    Harness harness = new Harness();
+    harness.Credentials.Stored = Credentials;
+    harness.Client.Areas = [Living];
+    await harness.RunStartupAsync();
+    Assert.Equal(HueConnectionState.Failed, harness.Service.Connection.State);
+
+    harness.Client.Bridges = [Bridge];
+    await harness.Service.DiscoverAsync(TestContext.Current.CancellationToken);
+
+    Assert.Equal(HueConnectionState.Ready, harness.Service.Connection.State);
+    Assert.Equal(Bridge, harness.Service.Connection.Bridge);
+  }
+
   [Fact]
   public async Task ReportsAnAreaSomethingElseIsAlreadyStreamingTo() {
     // The busy pre-flight: read before anything opens a socket, because the failure

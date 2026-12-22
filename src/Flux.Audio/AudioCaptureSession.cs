@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using System.Runtime.InteropServices;
 
 namespace Flux.Audio;
 
@@ -136,8 +135,11 @@ internal sealed class AudioCaptureSession: IDisposable {
         capture.WaveFormat.Encoding);
 
       return session;
-    } catch(Exception ex) when(ex is COMException or InvalidOperationException or ArgumentException or NotSupportedException) {
-      log.LogWarning(ex, "Could not start capturing {Device}. It may be in use by another application.", device.Name);
+    } catch(Exception ex) when(AudioDeviceErrors.Covers(ex)) {
+      log.LogWarning(
+        ex,
+        "Could not start capturing {Device}. Another application may be using it, or Windows does not let apps use the microphone (Settings, Privacy & security, Microphone).",
+        device.Name);
       capture?.Dispose();
       return null;
     }
@@ -151,7 +153,7 @@ internal sealed class AudioCaptureSession: IDisposable {
       // Asks the capture thread to finish; the buffers it hands over between now
       // and then land in a ring buffer that is about to be reset anyway.
       this.capture.StopRecording();
-    } catch(Exception ex) when(ex is COMException or InvalidOperationException) {
+    } catch(Exception ex) when(AudioDeviceErrors.Covers(ex)) {
       this.log.LogDebug(ex, "Stopping the capture of {Device} failed. Disposing it anyway.", this.device.Name);
     }
 

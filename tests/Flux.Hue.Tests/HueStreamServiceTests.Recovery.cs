@@ -417,6 +417,64 @@ public partial class HueStreamServiceTests {
     harness.Service.Stop();
   }
 
+  /// <summary>Whether the session lived through the silence or had to be opened again.</summary>
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task LightsThatComeBackTakeAFailedRefreshOffThePage(bool sessionSurvives) {
+    Harness harness = await StreamingAsync();
+
+    harness.Client.AreasThrows = new HueBridgeException("no answer");
+    await harness.Bridge.RefreshAsync(TestContext.Current.CancellationToken);
+    Assert.Equal(HueConnectionState.Failed, harness.Bridge.Connection.State);
+
+    harness.Client.Areas = [sessionSurvives ? Ours : Booth];
+    harness.Client.AreasThrows = null;
+    await WaitUntilAsync(() => harness.Factory.Opens == (sessionSurvives ? 1 : 2) && harness.Bridge.Connection.State == HueConnectionState.Ready);
+
+    await WaitUntilAsync(() => harness.Bridge.Connection.Message is null && harness.Service.Status().Running);
+    harness.Service.Stop();
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task ABridgeThatComesBackAtAnotherAddressIsFound(bool whileReopening) {
+    Harness harness = await StreamingAsync(Quick with { Search = TimeSpan.FromMilliseconds(50) });
+    HueBridge moved = harness.Bridge.Connection.Bridge! with { Address = "192.168.1.77" };
+
+    if(whileReopening) {
+      harness.Factory.Throws = new HueBridgeException("not yet");
+      harness.Client.Areas = [Booth];
+      await WaitUntilAsync(() => harness.Service.Status().Reopening);
+      harness.Factory.Throws = null;
+    }
+
+    harness.Client.LivesAt = moved.Address;
+    harness.Client.Areas = [Booth];
+    harness.Client.Bridges = [moved];
+
+    await WaitUntilAsync(() => harness.Factory.Reopened.Sends > 0);
+    Assert.Equal(moved, harness.Bridge.Connection.Bridge);
+
+    harness.Service.Stop();
+  }
+
+  [Fact]
+  public async Task ABridgeForgottenDuringTheSearchStaysForgotten() {
+    Harness harness = await Harness.ReadyAsync();
+    HueBridge moved = harness.Bridge.Connection.Bridge! with { Address = "192.168.1.77" };
+    TaskCompletionSource<IReadOnlyList<HueBridge>> answer = new TaskCompletionSource<IReadOnlyList<HueBridge>>();
+    harness.Client.DiscoverAnswer = () => answer.Task;
+
+    Task search = harness.Bridge.FindMovedBridgeAsync(TestContext.Current.CancellationToken);
+    await harness.Bridge.ForgetAsync(TestContext.Current.CancellationToken);
+    answer.SetResult([moved]);
+    await search;
+
+    Assert.Null(harness.Bridge.Connection.Bridge);
+  }
+
   /// <summary>This computer losing its network makes the send itself fail, and the room is as dark.</summary>
   [Fact]
   public async Task AStreamThatEndsOnAFailedSendIsOpenedAgain() {

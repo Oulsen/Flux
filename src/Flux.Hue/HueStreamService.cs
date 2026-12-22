@@ -294,7 +294,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       this.WatchAsync(session, token).FireAndForget(this.logger, "watching the light stream");
 
       // Whatever was said about the last attempt does not apply to this one.
-      this.bridge.Note(null);
+      this.bridge.NoteWorking();
       this.Changed?.Invoke();
       return true;
     } catch(OperationCanceledException) {

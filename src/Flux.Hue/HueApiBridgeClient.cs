@@ -129,8 +129,14 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
       return null;
     }
 
+    Task<HueBridge> asking = DescribeAsync(address, cancellationToken);
+
+    // Its error is read whatever happens below: an address given up on can still fail later,
+    // and would be reported as an error nobody looked at.
+    _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
     try {
-      return await DescribeAsync(address, cancellationToken).WaitAsync(HintTimeout, cancellationToken).ConfigureAwait(false);
+      return await asking.WaitAsync(HintTimeout, cancellationToken).ConfigureAwait(false);
     } catch(Exception e) when(e is HueBridgeException or TimeoutException) {
       // A hint that did not pay off is not a failure worth reporting: the address is
       // remembered precisely because it might be stale.
@@ -229,8 +235,12 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
       }
 
       return new HueBridge(config.BridgeId, address);
-    } catch(Exception e) when(e is HueException or HttpRequestException) {
-      throw new HueBridgeException($"Hue:BridgeAddress is set to {address}, and nothing answered there.", e);
+    } catch(Exception e) when(e is HueException or HttpRequestException or JsonException) {
+      // The last is a web page: a router or a NAS that holds the bridge's old address now, or
+      // a bridge that is starting up.
+      throw new HueBridgeException($"No Hue bridge answered at {address}.", e);
+    } catch(OperationCanceledException e) when(!cancellationToken.IsCancellationRequested) {
+      throw new HueBridgeException($"The bridge at {address} took too long to answer.", e);
     }
   }
 }

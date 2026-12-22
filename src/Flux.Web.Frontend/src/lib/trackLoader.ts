@@ -13,6 +13,13 @@ import { decodeTrack, type DeckTrack } from './waveform.ts';
  */
 export const RETRY_MS = 2000;
 
+/**
+ * How long one request gets. Flux's own number: a track is about 600 KB, which a poor
+ * Wi-Fi still delivers in this time, and a connection that died without a word would
+ * otherwise be waited for until the browser gives up on it.
+ */
+const GIVE_UP_MS = 15_000;
+
 /** Asks for one track; null when it is not to be had. */
 export type TrackRequest = (id: string) => Promise<DeckTrack | null>;
 
@@ -44,8 +51,8 @@ export function sharing(request: TrackRequest): TrackRequest {
 }
 
 /** The response for an id never changes, so the browser may keep it for good. */
-async function requestTrack(id: string): Promise<DeckTrack | null> {
-  const response = await fetch(`/api/track/${encodeURIComponent(id)}`);
+export async function requestTrack(id: string): Promise<DeckTrack | null> {
+  const response = await fetch(`/api/track/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(GIVE_UP_MS) });
   return response.ok ? decodeTrack((await response.json()) as TrackData) : null;
 }
 
