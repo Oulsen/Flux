@@ -350,9 +350,10 @@ public sealed class HueBridgeService: BackgroundService {
         Answered: true,
         areas.FirstOrDefault(area => area.Id == areaId),
         areas.FirstOrDefault(area => area.Id != areaId && area.Streaming));
-    } catch(Exception e) when(!cancellationToken.IsCancellationRequested) {
+    } catch(Exception e) when(e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
       // Whatever went wrong, the answer is the same: nothing was learned. The one asking is
-      // a loop that has to survive every way a bridge can fail, and it asks again.
+      // a loop that has to survive every way a bridge can fail, and it asks again. Only a
+      // cancellation gets through, so a stop never reaches that loop as a bridge's error.
       // Read, so a request that fails after it was given up on is not an unobserved exception.
       _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 

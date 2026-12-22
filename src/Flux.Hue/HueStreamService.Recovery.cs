@@ -251,7 +251,7 @@ public sealed partial class HueStreamService {
   private async Task<bool> AttemptAsync(Recovery reopening, CancellationToken token) {
     try {
       return await this.TryReopenAsync(reopening, token).ConfigureAwait(false);
-    } catch(Exception e) when(!token.IsCancellationRequested) {
+    } catch(Exception e) when(e is not OperationCanceledException || !token.IsCancellationRequested) {
       this.logger.LogWarning(e, "An attempt to reopen the light stream failed.");
       return true;
     }

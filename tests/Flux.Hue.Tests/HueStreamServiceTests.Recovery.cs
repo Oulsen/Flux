@@ -154,6 +154,37 @@ public partial class HueStreamServiceTests {
     await WaitUntilAsync(() => harness.Bridge.Connection.Message is null);
   }
 
+  /// <summary>
+  /// A stop and an error from the bridge in the same instant. The error must not carry the
+  /// loop past the place where it takes its message back.
+  /// </summary>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task AStopWhileTheBridgeAnswersWithAnErrorStillTakesTheMessageAway(bool reopening) {
+    Harness harness = await StreamingAsync();
+
+    if(reopening) {
+      harness.Factory.Throws = new HueBridgeException("refused");
+      harness.Client.Areas = [Booth];
+      await WaitUntilAsync(() => harness.Service.Status().Reopening);
+    }
+
+    harness.Client.AreasThrows = new HueBridgeException("no answer");
+    await WaitUntilAsync(() => harness.Bridge.Connection.Message is not null);
+
+    TaskCompletionSource stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    harness.Client.AreasAsked = () => {
+      harness.Service.Stop();
+      stopped.TrySetResult();
+    };
+    await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+    await WaitUntilAsync(() => harness.Bridge.Connection.Message is null);
+    Assert.False(harness.Service.Status().Running);
+    Assert.False(harness.Service.Status().Reopening);
+  }
+
   [Fact]
   public async Task ABridgeThatRefusesTheReopeningIsTriedUntilSomebodyStopsIt() {
     Harness harness = await StreamingAsync();
