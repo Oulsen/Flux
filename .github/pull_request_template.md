@@ -7,3 +7,5 @@ Refs #
 ## Tested
 
 <!-- Which suites ran (CLAUDE.md, "Building and testing"), and what was seen in the running app. -->
+
+- [ ] `CHANGELOG.md` names it, if somebody who uses Flux notices the change
