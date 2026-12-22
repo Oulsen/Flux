@@ -9,12 +9,11 @@ namespace Flux.Web.Server;
 /// Sends the audio device list to the browsers that asked for it, ten times a
 /// second.
 ///
-/// Ten and not thirty because the list itself changes when somebody plugs in a
-/// cable. What moves at this rate is the level meter beside the selected device,
-/// and that meter is the reason the feed exists at all: on this rig the endpoint
-/// carrying the master mix is called <c>Microfoon (2- DDJ-FLX10)</c> and thirteen
-/// permanently silent inputs sit beside it, so a name cannot identify the right
-/// device and only a level that moves when a physical fader does can.
+/// The rate is for the level meter beside the selected device, which is the reason the
+/// feed exists: on this rig the endpoint carrying the master mix is called
+/// <c>Microfoon (2- DDJ-FLX10)</c> and thirteen permanently silent inputs sit beside
+/// it, so a name cannot identify the right device and only a level that moves when a
+/// physical fader does can.
 ///
 /// The frames go through the ordinary client queue rather than the spectrum's
 /// single-frame slot, because a device list is small, is rare, and must not be

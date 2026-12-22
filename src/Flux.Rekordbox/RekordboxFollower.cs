@@ -4,47 +4,18 @@ namespace Flux.Rekordbox;
 
 /// <summary>
 /// Turns reads of rekordbox into what a sync source says: a timeline for the master
-/// deck, the downbeat from its beatgrid, and silence when there is nothing playing to
-/// follow.
+/// deck, the downbeat from its beatgrid, and silence when nothing is playing, apart
+/// from the process and poll loop so the decisions can be tested on readings.
+/// <b>What a read is worth</b>, measured at the desk on 2026-09-25: the playhead moves
+/// one audio buffer (about 5 ms of track) at a time, in pairs about 9 ms apart, so a
+/// read is up to 10 ms old; a larger ASIO buffer is allowed for (20 ms or more). A timeline is
+/// anchored only on a read the
+/// playhead just moved in, and republished only when the one in force is out by more
+/// than a read can explain, so the grid sees a drift of exactly zero.
 ///
-/// Kept apart from the process and the poll loop so the decisions can be tested on
-/// readings laid out by the test, as the chain walker is; <see cref="RekordboxSource"/>
-/// only feeds it reads and the time they were taken.
-///
-/// <b>What a read is worth</b> was measured at the desk on 2026-09-25, on rekordbox's own
-/// audio device with no controller: the playhead moves one audio buffer at a time, about
-/// 5 ms of track, delivered in pairs about 9 ms apart, so a read is up to 10 ms old; the
-/// tempo read is the pitched one, following the fader on every read; and the playhead
-/// counts the track's own time, so it maps straight onto the grid. A controller's ASIO
-/// buffer can be larger, and the numbers below leave room for one of 20 ms or more.
-///
-/// A timeline is therefore anchored only on a read the playhead has just moved in, and
-/// republished only when the one in force is out by more than a read can explain. In
-/// between it is repeated unchanged, as Link repeats its own, so the grid sees a source
-/// that is alive and a drift of exactly zero rather than a stream of 5 ms corrections.
-///
-/// <b>The downbeat is rekordbox's, always.</b> It is set when there is a new reason to
-/// read it - a new track on the master, a different master, playback starting, a jump in
-/// the track - and at no other time, with the user's whole-beat correction for this track
-/// added on. A tap is not overruled between those events, but the next one sets the bar
-/// from the grid again; the correction for a grid that is a beat off is
-/// <see cref="Shift"/>, which lasts until the track changes.
-///
-/// <b>Without a master deck</b> - the byte that names it holds no deck, as the first
-/// 7.2.19 chain's did with LINK on, or is unreadable when its chain has moved - the deck
-/// playing is followed instead: the one already followed while it plays, else the one
-/// playing longest, which is the one on air while the next is started.
-///
-/// <b>Nothing playing means nothing published.</b> A stopped master withdraws its tempo
-/// rather than letting it run on, so while rekordbox is the source the lights settle at
-/// their floor instead of pulsing to a track that is not playing.
-///
-/// <b>The phrases go out with the timeline.</b> They are read with the grid when the
-/// track changes, and both are read again now and then while either is missing, since
-/// rekordbox can load a track before it has analysed it. They are laid out on each
-/// timeline as it is published, with the user's shift on them as on the downbeat, and
-/// withdrawn with the tempo. A track whose phrases do not fit its grid offers none rather
-/// than phrases in the wrong places.
+/// <b>The downbeat is rekordbox's, always</b>: set on a new track, a different master,
+/// playback starting or a jump, with the user's <see cref="Shift"/> added, and at no
+/// other time. <b>Nothing playing means nothing published</b>: a stopped master withdraws.
 /// </summary>
 internal sealed class RekordboxFollower {
   /// <summary>
@@ -130,7 +101,7 @@ internal sealed class RekordboxFollower {
   private readonly ITimelineSink sink;
   private readonly Func<string, IReadOnlyList<AnlzBeat>?> loadGrid;
   private readonly Func<string, AnlzPhraseList?> loadPhrases;
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
 
   private int? master;
   private string? trackPath;
@@ -217,7 +188,7 @@ internal sealed class RekordboxFollower {
   ///
   /// The playhead is carried forward from the last read it moved in, at the deck's own
   /// speed, so a page sampling this between reads sees it move smoothly rather than in
-  /// 5 ms steps. A deck no longer moving is where it stopped.
+  /// 5 ms steps. A deck that has stopped moving stays where it stopped.
   /// </summary>
   internal DeckPlayhead? Playhead(double nowMicros) {
     lock(this.gate) {
@@ -306,23 +277,18 @@ internal sealed class RekordboxFollower {
 
   /// <summary>
   /// The user moved the downbeat by <paramref name="beats"/>. Kept for the track on the
-  /// master, so the next time the bar is read from its grid - after a jump, say - it is
-  /// read with the correction rather than without it.
+  /// master, so the next read of the bar from its grid (after a jump, say) includes it.
   ///
-  /// Kept within a bar of zero, at the nearest of the shifts that put the downbeat in
-  /// the same place. The downbeat cannot tell three beats forward from one back, but
-  /// the phrases can: they move by the shift itself, so three presses of "beat ›" would
-  /// land every phrase a bar after the downbeat it belongs on.
+  /// Kept within a bar of zero, at the nearest shift that puts the downbeat in the same
+  /// place: the downbeat cannot tell three beats forward from one back, but the phrases
+  /// move by the shift itself and would land a bar after the downbeat they belong on.
   ///
-  /// Only a shift of a bar rekordbox set is kept. A cue press or a tap replaces
-  /// rekordbox's downbeat until the next seek, and a shift correcting that press says
-  /// nothing about the track's grid: kept, it would move every phrase off the track's
-  /// structure and outlast the press it was correcting.
+  /// Only a shift of a bar rekordbox set is kept. A cue press or a tap replaces the
+  /// downbeat until the next seek, and a shift correcting that says nothing about the
+  /// track's grid: kept, it would move every phrase off the track's structure.
   ///
-  /// The bar is read again on the next fresh read. The grid moved before this heard of
-  /// it, outside this lock, so a read in between can have put rekordbox's downbeat back
-  /// with the shift it had before; reading it again with this one puts the downbeat
-  /// where the phrases are about to be laid.
+  /// The bar is read again on the next fresh read, because the grid moves outside this
+  /// lock and a read in between can have restored the previous shift.
   /// </summary>
   internal void Shift(int beats, BarAlignmentMethod method) {
     if(method != BarAlignmentMethod.Rekordbox) {
@@ -352,13 +318,62 @@ internal sealed class RekordboxFollower {
       return;
     }
 
-    DeckReading read = reading.Decks[deck];
-    if(read.AnlzPath is not { Length: > 0 } path) {
-      this.Forget(deck, $"deck {deck + 1} has no track loaded");
+    if(!this.TryReadDeck(reading.Decks[deck], deck, out string path, out long position, out double bpm)) {
       return;
     }
 
-    if(read.Bpm is not > 0 || read.SamplePosition is not { } position) {
+    this.AttachTrack(deck, path, position, now, switching, reloaded);
+
+    if(this.grid is not { Count: > 0 } beats) {
+      this.Silence($"the track on deck {deck + 1} has no beatgrid; analyse it in rekordbox");
+      return;
+    }
+
+    this.lastBpm = bpm;
+    bool moved = position != this.lastPosition;
+    this.lastPosition = position;
+    if(moved) {
+      this.lastMovedMicros = now;
+    } else if(now - this.lastMovedMicros > StoppedAfterMicros) {
+      this.Silence($"deck {deck + 1} is stopped");
+      return;
+    }
+
+    if(!moved) {
+      this.RepeatTimeline(now);
+      return;
+    }
+
+    double beat = BeatgridPosition.BeatAt(beats, position / SamplesPerMs);
+    this.lastBeat = beat;
+    var observed = BeatTimeline.FromBpm(bpm, beat, now);
+    if(!observed.IsPlausible) {
+      this.Silence($"deck {deck + 1} reads a tempo of {bpm:F2} BPM, which cannot be right");
+      return;
+    }
+
+    this.DecidePublish(observed, beat, now);
+    this.detail = null;
+    this.AlignDownbeat(beats, beat, observed);
+  }
+
+  /// <summary>
+  /// What the followed deck says about its track, or false after silencing or forgetting when
+  /// it says too little to follow.
+  /// </summary>
+  private bool TryReadDeck(DeckReading read, int deck, out string path, out long position, out double bpm) {
+    path = "";
+    position = 0;
+    bpm = 0;
+
+    if(read.AnlzPath is not { Length: > 0 } named) {
+      this.Forget(deck, $"deck {deck + 1} has no track loaded");
+      return false;
+    }
+
+    path = named;
+
+    if(read.Bpm is not > 0 || read.SamplePosition is not { } at) {
       // The track is still named, so a tempo or a playhead that cannot be read is a hop of
       // its chain failing for a moment, as in Lose, and the shift is kept for when it
       // reads again. A track not already followed has nothing to keep.
@@ -368,14 +383,24 @@ internal sealed class RekordboxFollower {
         this.Forget(deck, $"deck {deck + 1} has no track loaded");
       }
 
-      return;
+      return false;
     }
 
     if(!AnlzFile.IsLocalDat(path)) {
       this.Forget(deck, $"deck {deck + 1} names an analysis file that is not a .DAT on this computer, so it is not opened; the chains for this rekordbox may have moved");
-      return;
+      return false;
     }
 
+    position = at;
+    bpm = read.Bpm.Value;
+    return true;
+  }
+
+  /// <summary>
+  /// Takes up the files <see cref="Follow"/> read: a new deck or track starts a new
+  /// follow, and a reload of the same track lays the analysis it was missing.
+  /// </summary>
+  private void AttachTrack(int deck, string path, long position, double now, TrackFiles? switching, TrackFiles? reloaded) {
     // Follow read the files exactly when the deck or its track is new, by the same tests
     // as above, so they say which case this is and the disk is never read under the lock.
     if(switching is { } files) {
@@ -408,73 +433,59 @@ internal sealed class RekordboxFollower {
         this.OfferPhrases(laidOn);
       }
     }
+  }
 
-    if(this.grid is not { Count: > 0 } beats) {
-      this.Silence($"the track on deck {deck + 1} has no beatgrid; analyse it in rekordbox");
-      return;
+  /// <summary>
+  /// Nothing new in this read. The timeline in force is still the best statement of
+  /// where the beat is; repeat it now and then so it does not read as gone. Not while a
+  /// new master waits for its first fresh read, though: the timeline in force is still
+  /// the deck before's, and the publish would lay the new track's phrases on it.
+  /// </summary>
+  private void RepeatTimeline(double now) {
+    if(!this.rebase && this.held is { } steady && now - this.lastPublishedMicros > HeartbeatMicros) {
+      this.Publish(steady, now, newSession: false);
     }
+  }
 
-    this.lastBpm = read.Bpm.Value;
-    bool moved = position != this.lastPosition;
-    this.lastPosition = position;
-    if(moved) {
-      this.lastMovedMicros = now;
-    } else if(now - this.lastMovedMicros > StoppedAfterMicros) {
-      this.Silence($"deck {deck + 1} is stopped");
-      return;
-    }
-
-    if(!moved) {
-      // Nothing new in this read. The timeline in force is still the best statement of
-      // where the beat is; repeat it now and then so it does not read as gone. Not while a
-      // new master waits for its first fresh read, though: the timeline in force is still
-      // the deck before's, and the publish would lay the new track's phrases on it.
-      if(!this.rebase && this.held is { } steady && now - this.lastPublishedMicros > HeartbeatMicros) {
-        this.Publish(steady, now, newSession: false);
-      }
-
-      return;
-    }
-
-    double beat = BeatgridPosition.BeatAt(beats, position / SamplesPerMs);
-    this.lastBeat = beat;
-    var observed = BeatTimeline.FromBpm(read.Bpm.Value, beat, now);
-    if(!observed.IsPlausible) {
-      this.Silence($"deck {deck + 1} reads a tempo of {read.Bpm.Value:F2} BPM, which cannot be right");
-      return;
-    }
-
+  /// <summary>
+  /// Whether the read starts a session, retunes, re-anchors or only repeats the timeline in force.
+  /// </summary>
+  private void DecidePublish(BeatTimeline observed, double beat, double now) {
     if(this.held is not { } current || this.rebase) {
       this.rebase = false;
       this.Publish(observed, now, newSession: true);
       this.alignPending = true;
-    } else {
-      double off = beat - current.BeatAt(now);
-      if(Math.Abs(off) > JumpBeats) {
-        this.Publish(observed, now, newSession: true);
-        this.alignPending = true;
-      } else if(Math.Abs(observed.MicrosPerBeat - current.MicrosPerBeat) > current.MicrosPerBeat * TempoToleranceFraction) {
-        this.Publish(observed, now, newSession: false);
-      } else if(Math.Abs(off) * current.MicrosPerBeat > DriftToleranceMicros) {
-        // The tempo in force is still right, so the re-anchor keeps it: a drift is a
-        // phase correction, and publishing the read's own hair-different tempo with it
-        // would be announced as a tempo change it is not.
-        this.Publish(new BeatTimeline(current.MicrosPerBeat, beat, (long)Math.Round(now)), now, newSession: false);
-      } else if(now - this.lastPublishedMicros > HeartbeatMicros) {
-        this.Publish(current, now, newSession: false);
-      }
+      return;
     }
 
-    this.detail = null;
-    if(this.alignPending) {
-      long downbeat = BeatgridPosition.NearestDownbeat(beats, beat) + this.shift;
-      this.alignPending = !this.sink.AlignBarAt(BarAlignmentMethod.Rekordbox, observed.MicrosOfBeat(downbeat));
+    double off = beat - current.BeatAt(now);
+    if(Math.Abs(off) > JumpBeats) {
+      this.Publish(observed, now, newSession: true);
+      this.alignPending = true;
+    } else if(Math.Abs(observed.MicrosPerBeat - current.MicrosPerBeat) > current.MicrosPerBeat * TempoToleranceFraction) {
+      this.Publish(observed, now, newSession: false);
+    } else if(Math.Abs(off) * current.MicrosPerBeat > DriftToleranceMicros) {
+      // The tempo in force is still right, so the re-anchor keeps it: a drift is a
+      // phase correction, and publishing the read's own hair-different tempo with it
+      // would be announced as a tempo change it is not.
+      this.Publish(new BeatTimeline(current.MicrosPerBeat, beat, (long)Math.Round(now)), now, newSession: false);
+    } else if(now - this.lastPublishedMicros > HeartbeatMicros) {
+      this.Publish(current, now, newSession: false);
+    }
+  }
 
-      // A shift moves the phrases with the downbeat, on this read rather than whenever
-      // the timeline is next published.
-      if(this.held is { } laidOn) {
-        this.OfferPhrases(laidOn);
-      }
+  private void AlignDownbeat(IReadOnlyList<AnlzBeat> beats, double beat, BeatTimeline observed) {
+    if(!this.alignPending) {
+      return;
+    }
+
+    long downbeat = BeatgridPosition.NearestDownbeat(beats, beat) + this.shift;
+    this.alignPending = !this.sink.AlignBarAt(BarAlignmentMethod.Rekordbox, observed.MicrosOfBeat(downbeat));
+
+    // A shift moves the phrases with the downbeat, on this read rather than whenever
+    // the timeline is next published.
+    if(this.held is { } laidOn) {
+      this.OfferPhrases(laidOn);
     }
   }
 

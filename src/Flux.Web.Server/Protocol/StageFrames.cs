@@ -1,26 +1,18 @@
 namespace Flux.Web.Server.Protocol;
 
 /// <summary>
-/// How the stage draws, as the wire carries it.
-///
-/// Its own message rather than fields on <see cref="StateData"/>, on the argument that
-/// gave <c>hue</c> its own: state goes out twenty times a second, and a look that
-/// changes when somebody taps a chip would be twelve hundred identical copies a minute
-/// of something nobody moved.
-///
-/// The three names travel as strings rather than as numbers for the reason
-/// <c>hue.engine.palette</c> does: the integer values of an enum are an implementation
-/// detail, and a client that had to know them would break the day one was inserted in
-/// the middle.
+/// How the stage draws, as the wire carries it. Its own message rather than fields on
+/// <see cref="StateData"/>, for the reason <c>hue</c> has one: state goes out twenty times a
+/// second, and a look that changes on a tap would be twelve hundred identical copies a minute.
+/// The three names travel as strings, as <c>hue.engine.palette</c> does: enum integers are an
+/// implementation detail a client should not need to know.
 /// </summary>
 /// <param name="Layout">"upward" or "mirrored".</param>
 /// <param name="Shape">"bars", "thinBars", "chonkerBars", "pixel", "smooth" or "smoothSimple".</param>
 /// <param name="Color">"randomBeat", "hueCycle", "hueWave", "hueWaveVert" or "static".</param>
 /// <param name="Bands">
-/// How many display columns the spectrum feed carries, 16 to 128. Read the length of
-/// <c>spectrum.bins</c> rather than this to size a drawing: the two agree, but the
-/// array is the thing being drawn and a frame in flight when this changed carries the
-/// old count.
+/// How many display columns the spectrum feed carries, 16 to 128. Size a drawing from the length of
+/// <c>spectrum.bins</c>, not this: a frame in flight when this changed carries the previous count.
 /// </param>
 /// <param name="TrailMs">How long the picture's afterimage lasts, 0 to 1000 milliseconds, where 0 is off. Screen only.</param>
 /// <param name="HueSpeed">How fast the hue travels under the cycling colour styles, 0 to 100, where 0 holds it still. Screen only.</param>

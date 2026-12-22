@@ -6,29 +6,21 @@ using System.Runtime.Versioning;
 namespace Flux.App;
 
 /// <summary>
-/// Raises the process timer resolution for as long as the app runs, and keeps
-/// Windows from quietly taking it back.
-///
-/// Both halves are load-bearing, and Phase 0 measured why:
-///
+/// Raises the process timer resolution for as long as the app runs, and keeps Windows
+/// from quietly taking it back. Both halves are load-bearing, as measured:
 /// <list type="bullet">
 /// <item><description><c>timeBeginPeriod(1)</c> takes the mean cost of
-/// <c>Thread.Sleep(1)</c> from <b>15.46 ms to 1.48 ms</b>. Without it every beat
-/// the scheduler aims at is quantised to roughly a sixteenth of a second, which
-/// is audible as wrong. Per-process since Windows 10 2004, so this does not
-/// degrade the rest of the machine.</description></item>
-/// <item><description>Windows 11 <b>ignores that request once the process is
-/// neither visible nor playing audio</b> - which is exactly Flux minimised to
-/// tray, its normal running state. Opting out of timer throttling is what keeps
-/// the resolution honest in the background. OpenRGB adopted the same call after
-/// hitting this.</description></item>
+/// <c>Thread.Sleep(1)</c> from <b>15.46 ms to 1.48 ms</b>; without it every beat is
+/// quantised to roughly a sixteenth of a second, which is audible. Per-process since
+/// Windows 10 2004.</description></item>
+/// <item><description>Windows 11 <b>ignores that request once the process is neither
+/// visible nor playing audio</b>, which is Flux minimised to tray. Opting out of timer
+/// throttling keeps the resolution honest there.</description></item>
 /// </list>
-///
-/// Registered first among the hosted services so the resolution is up before the
-/// beat scheduler starts sleeping against it.
+/// Registered first among the hosted services, so it is up before the scheduler sleeps.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class TimerResolutionService: IHostedService {
+public sealed partial class TimerResolutionService: IHostedService {
   /// <summary>1 ms: the finest resolution the multimedia timer API offers.</summary>
   private const uint TargetPeriodMillis = 1;
 
@@ -66,7 +58,7 @@ public sealed class TimerResolutionService: IHostedService {
 
   public Task StopAsync(CancellationToken cancellationToken) {
     if(this.raised) {
-      TimeEndPeriod(TargetPeriodMillis);
+      _ = TimeEndPeriod(TargetPeriodMillis);
       this.raised = false;
     }
 
@@ -106,20 +98,24 @@ public sealed class TimerResolutionService: IHostedService {
     public uint StateMask;
   }
 
-  [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
-  private static extern uint TimeBeginPeriod(uint milliseconds);
+  [LibraryImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial uint TimeBeginPeriod(uint milliseconds);
 
-  [DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
-  private static extern uint TimeEndPeriod(uint milliseconds);
+  [LibraryImport("winmm.dll", EntryPoint = "timeEndPeriod")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial uint TimeEndPeriod(uint milliseconds);
 
-  [DllImport("kernel32.dll", SetLastError = true)]
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool SetProcessInformation(
+  private static partial bool SetProcessInformation(
     IntPtr process,
     int informationClass,
     ref PowerThrottlingState information,
     uint informationSize);
 
-  [DllImport("kernel32.dll")]
-  private static extern IntPtr GetCurrentProcess();
+  [LibraryImport("kernel32.dll")]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+  private static partial IntPtr GetCurrentProcess();
 }

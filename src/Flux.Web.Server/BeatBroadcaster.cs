@@ -20,8 +20,7 @@ namespace Flux.Web.Server;
 ///
 /// The beat handler is the reason for the queue between the two halves. It runs
 /// on the scheduler thread, where anything slow delays the next beat, so it
-/// hands the event over and returns - the same discipline the console monitor
-/// uses, for the same reason.
+/// hands the event over and returns.
 /// </summary>
 public sealed class BeatBroadcaster: IHostedService, IDisposable {
   /// <summary>

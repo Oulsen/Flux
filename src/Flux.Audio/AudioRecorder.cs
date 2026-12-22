@@ -26,23 +26,16 @@ internal interface IMonoTap {
 /// <summary>
 /// Writes the captured audio to a WAVE file, when asked to.
 ///
-/// This is <see cref="FrameRecorder"/>'s counterpart, and it exists because that
-/// one cannot answer the question it was built for. A recorded frame holds band
-/// energies, and those are computed from bytes already clamped by
-/// <see cref="AudioConstants.SpectrumMaxDb"/> - so on a signal loud enough to
-/// reach the top of that window, the recording holds the ceiling rather than the
-/// music, and no replay can recover what was above it. Every question about where
-/// the window belongs, where the band edges belong, or how large the transform
-/// should be is a question about the signal itself, and only the signal answers
-/// those.
+/// This is <see cref="FrameRecorder"/>'s counterpart, because a recorded frame
+/// holds band energies computed from bytes already clamped by
+/// <see cref="AudioConstants.SpectrumMaxDb"/>: a signal loud enough to reach the
+/// top of that window records the ceiling, and no replay can recover what was
+/// above it. Questions about where the window, the band edges or the transform
+/// size belong are about the signal itself, and only the signal answers them.
 ///
-/// The consequence worth knowing: this file is the durable fixture and a frame
-/// recording is a derived one. A recording made here stays useful across changes
-/// to the analyzer that make every JSONL fixture describe an analyzer that no
-/// longer exists.
-///
-/// Off unless <see cref="AudioOptions.RecordAudioPath"/> says otherwise, because
-/// it writes about eleven megabytes a minute for as long as the app runs.
+/// So this file is the durable fixture and a frame recording a derived one. Off
+/// unless <see cref="AudioOptions.RecordAudioPath"/> says otherwise: it writes
+/// about eleven megabytes a minute for as long as the app runs.
 /// </summary>
 internal sealed class AudioRecorder: IHostedService, IMonoTap {
   /// <summary>
@@ -172,7 +165,9 @@ internal sealed class AudioRecorder: IHostedService, IMonoTap {
             // Opened on the first block rather than at startup, because the rate
             // is the device's choice and nothing knows it until one is open.
             openedAt = block.SampleRate;
+#pragma warning disable CA2000 // The WaveFile owns the stream, and the finally below disposes it.
             file = new WaveFile(File.Create(path), openedAt);
+#pragma warning restore CA2000
             this.log.LogInformation("Recording audio at {SampleRate} Hz, mono, 32-bit float.", openedAt);
           }
 

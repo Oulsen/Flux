@@ -41,6 +41,36 @@ public sealed class BridgeCommandFailureTests {
     await serving;
   }
 
+  [Theory]
+  [InlineData("""{"type":"setLatencyOffset","data":{"offsetMs":90}}""")]
+  [InlineData("""{"type":"setLightSettings","data":{"palette":"neon","colorChangeBars":8,"pulseMs":300,"brightness":60,"pulseDepth":40,"colorCount":2,"colorLayout":"alternating","strobe":true,"strobeCycle":25,"followPhrases":false}}""")]
+  public async Task ASettingThatCannotBeSavedIsAnsweredAsRejectedLoggedAndKeepsTheConnection(string message) {
+    RecordingLogger<SocketHub> log = new RecordingLogger<SocketHub>();
+    ThrowingSettingsStore settings = new ThrowingSettingsStore();
+    (SocketHub hub, HueBridgeService service) = await PairedAsync(settings, log);
+    FakeWebSocket socket = new FakeWebSocket();
+    Task serving = hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
+    for(int frame = 0; frame < 3; frame++) {
+      await socket.NextAsync();
+    }
+
+    int offsetBefore = service.Connection.LatencyOffsetMs;
+    settings.Fails = true;
+    socket.Client(message);
+
+    using JsonDocument error = JsonDocument.Parse(await socket.NextAsync());
+    Assert.Equal("rejected", error.RootElement.GetProperty("data").GetProperty("code").GetString());
+    Assert.Contains(log.Entries, entry => entry.Level == LogLevel.Error && entry.Error is IOException);
+    Assert.Equal(offsetBefore, service.Connection.LatencyOffsetMs);
+
+    socket.Client("""{"type":"ping","data":{"t":7}}""");
+    using JsonDocument pong = JsonDocument.Parse(await socket.NextAsync());
+    Assert.Equal("pong", pong.RootElement.GetProperty("type").GetString());
+
+    socket.ClientClose();
+    await serving;
+  }
+
   private static async Task<(SocketHub Hub, HueBridgeService Service)> PairedAsync(
     ThrowingSettingsStore settings,
     ILogger<SocketHub> log) {

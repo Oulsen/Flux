@@ -13,7 +13,7 @@ namespace Flux.App;
 /// streams on first use and would otherwise keep writing to nothing.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal static class ConsoleWindow {
+internal static partial class ConsoleWindow {
   /// <summary>ATTACH_PARENT_PROCESS.</summary>
   private const int AttachParentProcess = -1;
 
@@ -23,11 +23,13 @@ internal static class ConsoleWindow {
     }
   }
 
-  [DllImport("kernel32.dll", SetLastError = true)]
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool AttachConsole(int processId);
+  private static partial bool AttachConsole(int processId);
 
-  [DllImport("kernel32.dll", SetLastError = true)]
+  [LibraryImport("kernel32.dll", SetLastError = true)]
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  private static extern bool AllocConsole();
+  private static partial bool AllocConsole();
 }

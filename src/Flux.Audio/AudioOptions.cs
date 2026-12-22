@@ -23,16 +23,15 @@ public sealed class AudioOptions {
   /// case-insensitively.
   ///
   /// The controller rather than a generic input, because on this rig the endpoint
-  /// carrying the master mix is the FLX-10's USB return - and it is called
+  /// carrying the master mix is the FLX-10's USB return, called
   /// <c>Microfoon (2- DDJ-FLX10)</c>, so matching on "microphone" or "line in"
   /// would find exactly the wrong things. Inputs are searched before render
-  /// endpoints, so a name that matches both picks the one that hears the mix
-  /// while ASIO owns playback.
+  /// endpoints, so a name matching both picks the one that hears the mix while
+  /// ASIO owns playback.
   ///
-  /// Empty means no preference, which leaves nothing captured until a device is
-  /// picked. That is deliberate: guessing costs the whole point of the source,
-  /// since the default render endpoint is the one answer Phase 0 measured to be
-  /// wrong while DJing.
+  /// Empty means no preference and nothing is captured until a device is picked:
+  /// the default render endpoint is the one answer measured to be wrong while
+  /// DJing, so guessing defeats the point of the source.
   /// </summary>
   public string PreferDeviceNamed { get; set; } = "DDJ-FLX10";
 
@@ -70,14 +69,13 @@ public sealed class AudioOptions {
   /// A file to write the captured audio to as a WAVE recording, or null for the
   /// normal case of not recording anything.
   ///
-  /// The heavier sibling of <see cref="RecordFramesPath"/>, and the one to reach
-  /// for when the question is about the analyzer rather than about the detector. A
-  /// frame recording holds band energies computed from bytes already clamped at
-  /// <see cref="AudioConstants.SpectrumMaxDb"/>, so on a signal that reaches the
-  /// top of that window it records the ceiling instead of the music, and where the
-  /// window belongs is exactly what cannot then be worked out from it. This records
-  /// the signal, so it answers that and every later question about band edges or
-  /// transform size too.
+  /// The heavier sibling of <see cref="RecordFramesPath"/>, for questions about the
+  /// analyzer rather than the detector. A frame recording holds band energies
+  /// computed from bytes already clamped at <see cref="AudioConstants.SpectrumMaxDb"/>,
+  /// so a signal reaching the top of that window records the ceiling instead of the
+  /// music, and where the window belongs cannot be worked out from it. This records
+  /// the signal, so it answers that and any question about band edges or
+  /// transform size.
   ///
   /// Off by default because it writes about eleven megabytes a minute for as long
   /// as the app runs.

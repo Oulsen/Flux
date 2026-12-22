@@ -24,7 +24,7 @@ public sealed class PageKey {
 
   private readonly string directory;
   private readonly ILogger<PageKey> log;
-  private readonly object gate = new();
+  private readonly Lock gate = new();
   private string? current;
   private int generation;
 

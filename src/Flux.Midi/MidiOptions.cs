@@ -3,7 +3,7 @@ namespace Flux.Midi;
 /// <summary>
 /// Which controller Flux watches for cue presses.
 ///
-/// Observation is read-only and costs the DJ nothing - Phase 0 confirmed Flux can
+/// Observation is read-only and costs the DJ nothing - measured on the DJ rig, Flux can
 /// watch the FLX-10 while rekordbox reacts to every message at the same time - so
 /// it is on by default. Both settings exist to point it at a machine that is not
 /// this one, or to switch it off entirely.

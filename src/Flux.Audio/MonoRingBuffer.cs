@@ -4,20 +4,17 @@ namespace Flux.Audio;
 /// The handover between the capture callback and the analyzer: the most recent
 /// mono samples, overwritten in place.
 ///
-/// A ring and not a queue, because the two ends are allowed to disagree about
-/// speed and only one answer is acceptable when they do. The callback must never
-/// wait - a blocked WASAPI callback is a glitch in someone's audio - and an
-/// analyzer that fell behind wants the newest audio rather than a backlog of
-/// stale audio it would then be even further behind on. Dropping the oldest is
-/// the same trade the socket queue makes, for the same reason.
+/// A ring and not a queue, because the two ends may disagree about speed. The
+/// callback must never wait - a blocked WASAPI callback is a glitch in someone's
+/// audio - and an analyzer that fell behind wants the newest audio, not a backlog
+/// of stale audio. Dropping the oldest is the trade the socket queue makes too.
 ///
-/// The lock is deliberate rather than a lock-free scheme. It is held for a couple
-/// of memory copies between exactly two threads at 100 Hz and 60 Hz, so it is
-/// effectively never contended, and a torn read of an audio buffer is not a bug
-/// anyone would enjoy finding.
+/// The lock is deliberate rather than lock-free: it is held for a couple of memory
+/// copies between exactly two threads at 100 Hz and 60 Hz, so it is effectively
+/// never contended, and a torn read of an audio buffer is a bug nobody wants.
 /// </summary>
 internal sealed class MonoRingBuffer {
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
   private readonly float[] samples;
 
   /// <summary>Where the next sample goes; the oldest kept sample is here too.</summary>

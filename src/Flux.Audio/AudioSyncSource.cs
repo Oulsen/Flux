@@ -9,21 +9,18 @@ namespace Flux.Audio;
 /// The tempo taken from the music itself: the analyzer's frames run through the
 /// beat detector, and the result published as the <c>audio</c> sync source.
 ///
-/// It is the join between two halves that are deliberately ignorant of each other.
-/// <see cref="SpectrumAnalyzer"/> knows about audio and nothing about beats;
-/// <see cref="AudioBeatDetector"/> is a pure function over frames and knows
-/// nothing about sinks, threads or which source happens to be selected. This class
-/// is the only place that holds both, which is also why it is the only place that
-/// can answer the visualizer: <c>flux</c> and <c>beat</c> are the detector's
-/// verdict, not the analyzer's measurement, and a picture carrying one without the
-/// other cannot show whether the detector agreed with the music.
+/// The join between two halves that are deliberately ignorant of each other:
+/// <see cref="SpectrumAnalyzer"/> knows audio and nothing about beats, and
+/// <see cref="AudioBeatDetector"/> is a pure function over frames that knows
+/// nothing of sinks, threads or the selected source. Only this class holds both,
+/// so only it can answer the visualizer: <c>flux</c> and <c>beat</c> are the
+/// detector's verdict, and a picture carrying one without the other cannot show
+/// whether the detector agreed with the music.
 ///
-/// Nothing here decides when a beat fires. The detector hands back a timeline and
-/// this publishes it, exactly as the Link listener publishes one off the wire -
-/// which is what makes an audio tempo interchangeable with a Link tempo rather
-/// than a second opinion running beside it.
+/// Nothing here decides when a beat fires: the detector hands back a timeline and
+/// this publishes it, as the Link listener does, so the two tempos interchange.
 /// </summary>
-internal sealed class AudioSyncSource: ISyncSource, IAudioSpectrum, IAudioSensitivity, IHostedService {
+internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAudioSensitivity, IHostedService {
   /// <summary>This source's name in the protocol.</summary>
   public const string SourceName = "audio";
 
@@ -61,7 +58,7 @@ internal sealed class AudioSyncSource: ISyncSource, IAudioSpectrum, IAudioSensit
   private readonly IAudioSettingsStore? settings;
 
   /// <summary>Serialises <see cref="TrySetSensitivity"/>, see there.</summary>
-  private readonly object sensitivityGate = new();
+  private readonly Lock sensitivityGate = new();
   private readonly IMonotonicClock clock;
   private readonly ITimelineSink sink;
   private readonly double staleAfterMicros;
@@ -74,7 +71,7 @@ internal sealed class AudioSyncSource: ISyncSource, IAudioSpectrum, IAudioSensit
   /// alternative, a scatter of volatile doubles that have to agree with each other,
   /// would only be harder to read.
   /// </summary>
-  private readonly object statusGate = new object();
+  private readonly Lock statusGate = new();
 
   /// <summary>
   /// The previous frame's timestamp and generation, touched only on the analyzer
@@ -168,7 +165,7 @@ internal sealed class AudioSyncSource: ISyncSource, IAudioSpectrum, IAudioSensit
       this.settings?.Update(stored => stored with { Sensitivity = sensitivity });
 
       // Debug rather than information: a drag sends ten of these a second.
-      this.log.LogDebug("Beat sensitivity is now {Sensitivity}.", sensitivity);
+      this.LogSensitivity(sensitivity);
       this.SensitivityChanged?.Invoke(sensitivity);
     }
 
@@ -382,4 +379,7 @@ internal sealed class AudioSyncSource: ISyncSource, IAudioSpectrum, IAudioSensit
     // the grid when audio is the thing driving it.
     this.sink.Withdraw();
   }
+
+  [LoggerMessage(Level = LogLevel.Debug, Message = "Beat sensitivity is now {Sensitivity}.")]
+  private partial void LogSensitivity(int sensitivity);
 }

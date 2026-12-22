@@ -118,7 +118,7 @@ public static class LinkPacket {
   /// It had to be: swapping the last two yields an identical tempo while silently
   /// corrupting phase, so a BPM cross-check against rekordbox's own readout
   /// passes either way and proves nothing. This is the one place in Flux where
-  /// the order lives, now that the timeline type itself is shared with sources
+  /// the order lives, since the timeline type itself is shared with sources
   /// that have no wire format at all.
   ///
   /// The clock offset is added under <c>checked</c> deliberately. Left unchecked,

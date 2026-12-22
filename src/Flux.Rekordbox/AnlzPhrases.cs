@@ -27,22 +27,17 @@ internal sealed record AnlzPhraseList(PhraseMood Mood, int EndBeat, IReadOnlyLis
 /// <summary>
 /// The phrases in a track's <c>.EXT</c> analysis file (<c>PSSI</c>), for the light engine
 /// to change look on a phrase rather than on a count of bars.
-///
 /// The layout is from Deep Symmetry's published notes, which also describe an XOR mask
 /// rekordbox 6 and later put over everything after the entry count. rekordbox's own
-/// library copies turned out not to be masked - every one of them read plain - but a
-/// track loaded from a USB export reads its analysis from the export, which is, so both
-/// are accepted. Which one a tag is gets decided by its content, not by where the file
-/// sits: the phrases of a real tag are numbered 1, 2, 3 and the mask cannot leave that
-/// standing.
+/// library copies read plain, but a track loaded from a USB export reads its analysis
+/// from the export, which is masked, so both are accepted, told apart by content: a
+/// real tag's phrases are numbered 1, 2, 3 and the mask cannot leave that standing.
 ///
-/// Labels are resolved here because they depend on the mood and, under the high mood,
-/// on three flag bytes as well. A kind number or flag combination outside the published
-/// tables makes the whole tag unreadable rather than labelled by guess: none turned up
-/// in the library this was checked against, so one that does is a rekordbox that has
-/// changed what the numbers mean. Start beats index the grid as rekordbox wrote them,
-/// and on a few tracks they count twice the beats the grid holds and run past its end;
-/// whether a phrase still fits its grid is for the sync source to decide.
+/// Labels depend on the mood and, under the high mood, on three flag bytes. A kind or
+/// flag combination outside the published tables makes the whole tag unreadable rather
+/// than labelled by guess: none turned up in the library this was checked against.
+/// Start beats index the grid as written, on a few tracks past its end; whether they fit
+/// is for the sync source to decide.
 /// </summary>
 internal static class AnlzPhrases {
   private const int HeaderBytes = 32;
@@ -126,49 +121,77 @@ internal static class AnlzPhrases {
   }
 
   /// <summary>
+  /// Intro, bridge, chorus and outro under the mid and low moods, where the kind number alone
+  /// decides.
+  /// </summary>
+  private static readonly Dictionary<int, (PhraseKind Kind, int Variant)> SharedKinds = new() {
+    [1] = (PhraseKind.Intro, 0),
+    [8] = (PhraseKind.Bridge, 0),
+    [9] = (PhraseKind.Chorus, 0),
+    [10] = (PhraseKind.Outro, 0),
+  };
+
+  /// <summary>Under the mid mood, kinds 2 to 7 are the verses one to six.</summary>
+  private static readonly Dictionary<int, (PhraseKind Kind, int Variant)> MidVerses =
+    Enumerable.Range(2, 6).ToDictionary(kind => kind, kind => (PhraseKind.Verse, kind - 1));
+
+  /// <summary>Under the low mood, three kind numbers each are "Verse 1" and "Verse 2".</summary>
+  private static readonly Dictionary<int, (PhraseKind Kind, int Variant)> LowVerses = new() {
+    [2] = (PhraseKind.Verse, 1),
+    [3] = (PhraseKind.Verse, 1),
+    [4] = (PhraseKind.Verse, 1),
+    [5] = (PhraseKind.Verse, 2),
+    [6] = (PhraseKind.Verse, 2),
+    [7] = (PhraseKind.Verse, 2),
+  };
+
+  /// <summary>
+  /// Under the high mood, the kinds whose number is in the first flag: "Intro 1" or "Intro 2".
+  /// </summary>
+  private static readonly Dictionary<int, PhraseKind> HighNumbered = new() {
+    [1] = PhraseKind.Intro,
+    [5] = PhraseKind.Chorus,
+    [6] = PhraseKind.Outro,
+  };
+
+  /// <summary>Under the high mood, an up's number is in the other two flags.</summary>
+  private static readonly Dictionary<(byte K2, byte K3), int> HighUps = new() {
+    [(0, 0)] = 1,
+    [(0, 1)] = 2,
+    [(1, 0)] = 3,
+  };
+
+  /// <summary>
   /// The label rekordbox shows, from the published tables. Under the mid and low moods
   /// the kind number alone decides; the low mood has three numbers each for "Verse 1"
   /// and "Verse 2" that rekordbox does not tell apart. Under the high mood the number
   /// of an intro, chorus or outro is in the first flag and an up's in the other two.
   /// </summary>
   private static (PhraseKind Kind, int Variant)? Label(PhraseMood mood, int kind, byte k1, byte k2, byte k3) {
-    return mood switch {
-      PhraseMood.High => High(),
-      PhraseMood.Mid => kind switch {
-        1 => (PhraseKind.Intro, 0),
-        >= 2 and <= 7 => (PhraseKind.Verse, kind - 1),
-        8 => (PhraseKind.Bridge, 0),
-        9 => (PhraseKind.Chorus, 0),
-        10 => (PhraseKind.Outro, 0),
-        _ => null,
-      },
-      _ => kind switch {
-        1 => (PhraseKind.Intro, 0),
-        >= 2 and <= 4 => (PhraseKind.Verse, 1),
-        >= 5 and <= 7 => (PhraseKind.Verse, 2),
-        8 => (PhraseKind.Bridge, 0),
-        9 => (PhraseKind.Chorus, 0),
-        10 => (PhraseKind.Outro, 0),
-        _ => null,
-      },
-    };
+    return mood == PhraseMood.High ? HighLabel(kind, k1, k2, k3) : MoodLabel(mood == PhraseMood.Mid ? MidVerses : LowVerses, kind);
+  }
 
-    (PhraseKind, int)? High() {
-      if(k1 > 1 || k2 > 1 || k3 > 1) {
-        return null;
-      }
-
-      int firstOrSecond = k1 == 1 ? 1 : 2;
-      return (kind, k2, k3) switch {
-        (1, _, _) => (PhraseKind.Intro, firstOrSecond),
-        (2, 0, 0) => (PhraseKind.Up, 1),
-        (2, 0, 1) => (PhraseKind.Up, 2),
-        (2, 1, 0) => (PhraseKind.Up, 3),
-        (3, _, _) => (PhraseKind.Down, 0),
-        (5, _, _) => (PhraseKind.Chorus, firstOrSecond),
-        (6, _, _) => (PhraseKind.Outro, firstOrSecond),
-        _ => null,
-      };
+  private static (PhraseKind Kind, int Variant)? MoodLabel(Dictionary<int, (PhraseKind Kind, int Variant)> verses, int kind) {
+    if(SharedKinds.TryGetValue(kind, out (PhraseKind Kind, int Variant) shared)) {
+      return shared;
     }
+
+    return verses.TryGetValue(kind, out (PhraseKind Kind, int Variant) verse) ? verse : null;
+  }
+
+  private static (PhraseKind Kind, int Variant)? HighLabel(int kind, byte k1, byte k2, byte k3) {
+    if(k1 > 1 || k2 > 1 || k3 > 1) {
+      return null;
+    }
+
+    if(HighNumbered.TryGetValue(kind, out PhraseKind numbered)) {
+      return (numbered, k1 == 1 ? 1 : 2);
+    }
+
+    return kind switch {
+      2 when HighUps.TryGetValue((k2, k3), out int up) => (PhraseKind.Up, up),
+      3 => (PhraseKind.Down, 0),
+      _ => null,
+    };
   }
 }

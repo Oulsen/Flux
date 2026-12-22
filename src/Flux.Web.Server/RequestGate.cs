@@ -10,22 +10,16 @@ namespace Flux.Web.Server;
 
 /// <summary>
 /// Decides who is served the page, the socket and the API: the one gate in front of every
-/// request, because behind it sit pairing a bridge, forgetting it, the strobe and restarting
-/// to update, and Flux listens on every adapter.
-///
-/// Three checks, in this order, each closing a different way in:
+/// request, because behind it sit pairing a bridge, the strobe and restarting to update,
+/// and Flux listens on every adapter. Three checks, in this order:
 /// <list type="number">
-/// <item>The <c>Host</c> header must name this PC. A page on another site whose DNS name has
-/// been pointed at a loopback or LAN address of this PC is the same-origin policy working as
-/// designed, so the request arrives looking local; only the name it asked for gives it away.</item>
-/// <item>An <c>Origin</c>, when the browser sends one, must be a page Flux serves or the Vite
-/// dev server. The socket is not covered by the same-origin policy, so any page the DJ has
-/// open can ask for it.</item>
-/// <item>A request from another device must carry the page key (<see cref="PageKey"/>), as a
-/// cookie. A request from this PC itself, by a loopback address or the one it arrived at,
-/// does not: a person at the machine already controls it, and the desktop window has no QR
-/// code to scan. This is also what refuses a native client on the LAN that sends no
-/// <c>Origin</c> at all.</item>
+/// <item>The <c>Host</c> header must name this PC. A page on another site whose DNS name
+/// points at an address of this PC arrives looking local; only the name gives it away.</item>
+/// <item>An <c>Origin</c>, when sent, must be a page Flux serves or the Vite dev server;
+/// the socket is not covered by the same-origin policy.</item>
+/// <item>A request from another device must carry the page key (<see cref="PageKey"/>) as a
+/// cookie. One from this PC itself does not: a person at the machine already controls it.
+/// This also refuses a native LAN client that sends no <c>Origin</c>.</item>
 /// </list>
 /// </summary>
 internal sealed class RequestGate {

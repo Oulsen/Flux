@@ -97,8 +97,9 @@ needs one of those reasons. *Why: an abstraction with one implementation is indi
 pays for and nobody uses.*
 
 **C7. Search before adding.** Before writing a helper, a fake, a settings store or a frame builder,
-`git grep` for an existing one and use or extend it. *Why: near-copies drift apart.* Today the JSON
-settings stores already differ in how they fail.
+`git grep` for an existing one and use or extend it. *Why: near-copies drift apart.* The JSON
+settings stores share `JsonSettingsStore<T>` in `Flux.Beat`, which takes how a failed write
+behaves as a parameter.
 
 **C8. Tests.**
 - New behaviour comes with a test that fails without it.
@@ -137,7 +138,7 @@ every open branch.*
 - `CancellationTokenSource.CancelAsync()` inside async code (CA1849).
 
 *Why: unobserved exceptions vanish, and a blocked wait on the UI thread freezes the window.*
-Checked by: CA2016, CA1849 (suggestion), review.
+Checked by: CA1849 (warning), CA2016 (suggestion), review.
 
 **N2. ConfigureAwait is a convention, not a rule.** CA2007 is off.
 - Code that runs on the WinForms UI thread (`Flux.App`'s window and shell) never uses
@@ -174,7 +175,8 @@ into a promise.* Checked by: `Directory.Build.props`.
 **N6. Disposal.** Whoever creates a disposable owns it and disposes it: `using` declarations for
 locals, `Dispose` for fields (token sources, sockets, streams, timers). A type that owns
 disposables is `IDisposable` and `sealed`. *Why: a socket or DTLS session that is never closed
-holds the bridge's one entertainment slot.* Checked by: CA1001, CA2000, CA2213, CA2025 (suggestion).
+holds the bridge's one entertainment slot.* Checked by: CA2000, CA2213, CA2025 (warning; at
+suggestion in tests, which build fakes and hosts per case), CA1001 (suggestion).
 
 **N7. Threads, locks and state.**
 - No static mutable state.
@@ -352,7 +354,7 @@ Claude and other agents follow everything above, and these points in particular:
 | Tool | What it enforces | Run |
 |---|---|---|
 | `Directory.Build.props` | `Nullable` on, nullable warnings as errors. `AnalysisLevel` pinned to `10-default`, so an SDK upgrade adds no rules. `EnforceCodeStyleInBuild`, so the `.editorconfig` warnings (IDE0005, file-scoped namespaces) are build warnings, errors in CI | `dotnet build` |
-| `.editorconfig` | Layout, C# style, naming, and the rules adopted beyond the default set, at suggestion: CA1502, CA1848, CA1001, CA2000, CA2213, CA2025, CA2016, CA1849, CA1806, CA5392, IDE0051, IDE0052. CA2007 is off | the IDE; `dotnet format style --severity warn --verbosity quiet` |
+| `.editorconfig` | Layout, C# style, naming, and the rules adopted beyond the default set. At warning: CA2000, CA2213, CA2025, CA1849 (the four at suggestion in tests), CA1806, CA5392, SYSLIB1054, IDE0052. At suggestion: CA1502, CA1848, CA1001, CA2016, IDE0051. CA2007 is off | the IDE; `dotnet format style --severity warn --verbosity quiet` |
 | `CodeMetricsConfig.txt` | CA1502's limit: cyclomatic complexity 15 | build |
 | `tsconfig.json` | `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `noImplicitOverride`, unused locals and parameters | `npm run check` |
 | `eslint.config.js` | Recommended plus type-checked rules, the Svelte rules, and the C3 size rules, all as warnings | `npm run lint` |

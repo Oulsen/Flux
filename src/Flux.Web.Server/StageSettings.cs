@@ -1,4 +1,5 @@
 using Flux.Audio;
+using Flux.Beat;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -73,50 +74,27 @@ public enum StageColor {
 }
 
 /// <summary>
-/// How the stage draws, as one complete statement of it.
-///
-/// On the server rather than in each browser's storage, which reverses where this
-/// started. The argument for keeping it local was that whether a phone draws a canvas
-/// is a fact about the phone - and that still holds for the one switch that turns the
-/// stage off entirely, which is why that one stayed in the browser. It does not hold
-/// for the rest: the look of the stage is part of the show, it is set by whoever is
-/// standing at the page, and it should be the same look on the laptop and on the phone
-/// in somebody's hand. <see cref="Bands"/> settles it on its own, since it decides what
-/// the analyzer produces and cannot be a per-screen preference at all.
+/// How the stage draws, as one complete statement of it. On the server rather than in each
+/// browser's storage, because the look of the stage is part of the show and should match on
+/// the laptop and the phone; <see cref="Bands"/> alone decides what the analyzer produces.
+/// Only the switch that turns the stage off stays in the browser: whether a phone draws a
+/// canvas is a fact about the phone.
 /// </summary>
 /// <param name="Layout">Upward or mirrored.</param>
 /// <param name="Shape">Which of the six bar shapes.</param>
 /// <param name="Color">Where the colour comes from.</param>
 /// <param name="Bands">
-/// How many display columns the analyzer produces, inside
-/// <see cref="SpectrumBands"/>' bounds.
+/// How many display columns the analyzer produces, inside <see cref="SpectrumBands"/>' bounds.
 /// </param>
 /// <param name="TrailMs">
-/// How long the picture trails behind itself, in milliseconds, from 0 to
-/// <see cref="MaxTrailMs"/>, where 0 is off and every frame starts clean. Off by default,
-/// as the scene shipped its fade.
-///
-/// The trail is an afterimage: the last few frames of the spectrum drawn again under the
-/// live one, each fainter, falling to a tenth over this long - the threshold
-/// <see cref="Flux.Hue.LightSettings.PulseMs"/> already names, so the number on the slider
-/// is how long the trail visibly lasts.
-///
-/// A departure from the scene on two counts, both settled by looking at the stage. The
-/// scene smeared pixels - it repainted the background at partial opacity - and an 8-bit
-/// canvas cannot quite fade a faint smear to the background, so its long end left a haze
-/// of old bars; an afterimage is drawn from the spectrum and is simply not drawn once it
-/// has run out. And the scene counted its fade per frame, so one setting trailed twice as
-/// long on a 60 Hz display as on a 120 Hz one; this is counted in time. Screen only: in
-/// the scene the canvas was the device and the fade smeared the LEDs too, but Flux's
-/// lights have an envelope of their own, and <see cref="Flux.Hue.LightSettings.PulseMs"/>
-/// is what decides how long a light trails a beat.
+/// Afterimage length in milliseconds, 0 to <see cref="MaxTrailMs"/>, where 0 is off. Falls to a
+/// tenth over this long, the threshold <see cref="Flux.Hue.LightSettings.PulseMs"/> names. Screen
+/// only. Why it differs from the scene: docs/stage-trail.md.
 /// </param>
 /// <param name="HueSpeed">
-/// How fast the hue travels under the three cycling colour styles, on the scene's own 0 to
-/// <see cref="MaxHueSpeed"/> dial, where 0 holds the hue still. The scene's default of
-/// <see cref="DefaultHueSpeed"/> and its arithmetic are carried across unchanged, and it
-/// was fixed at that default until it moved onto the page. Screen only: the room's colour
-/// changes are the light engine's, timed to the bar.
+/// How fast the hue travels under the three cycling colour styles, on the scene's 0 to <see
+/// cref="MaxHueSpeed"/> dial, where 0 holds it still. Default <see cref="DefaultHueSpeed"/>, the
+/// scene's arithmetic unchanged. Screen only.
 /// </param>
 public sealed record StageSettings(
   StageLayout Layout,
@@ -184,8 +162,6 @@ public interface IStageSettingsStore {
 
 /// <summary>Plain JSON in the same per-user folder as the other settings.</summary>
 internal sealed class JsonStageSettingsStore: IStageSettingsStore {
-  private const string FileName = "stage-settings.json";
-
   /// <summary>
   /// Indented, and enums by name rather than by number.
   ///
@@ -200,56 +176,31 @@ internal sealed class JsonStageSettingsStore: IStageSettingsStore {
     Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
   };
 
-  private readonly string directory;
-  private readonly ILogger<JsonStageSettingsStore> logger;
-  private readonly object gate = new();
+  private readonly JsonSettingsStore<StageSettings> file;
 
   public JsonStageSettingsStore(string directory, ILogger<JsonStageSettingsStore> logger) {
     ArgumentException.ThrowIfNullOrWhiteSpace(directory);
     ArgumentNullException.ThrowIfNull(logger);
 
-    this.directory = directory;
-    this.logger = logger;
+    // Log rather than throw: this is saved on every slider drag, and a throw would escape the
+    // socket's receive loop and drop the page, while the look it asked for had already taken
+    // effect for everyone else.
+    this.file = new JsonSettingsStore<StageSettings>(
+      Path.Combine(directory, "stage-settings.json"), Formatted, logger, "stage settings", WriteFailure.Log);
   }
 
-  private string Path => System.IO.Path.Combine(this.directory, FileName);
-
   public StageSettings Load() {
-    lock(this.gate) {
-      if(!File.Exists(this.Path)) {
-        return StageSettings.Default;
-      }
+    // Validated on the way in as well as on the way over the socket. A file is the one route
+    // into this record that no client message passed through, and a hand edited count outside
+    // the bounds would reach the analyzer.
+    StageSettings stored = this.file.Load(StageSettings.Default);
 
-      try {
-        StageSettings? stored = JsonSerializer.Deserialize<StageSettings>(File.ReadAllText(this.Path), Formatted);
-
-        // Validated on the way in as well as on the way over the socket. A file is the
-        // one route into this record that no client message passed through, and a hand
-        // edited count outside the bounds would reach the analyzer.
-        return stored is { IsValid: true } ? stored : StageSettings.Default;
-      } catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException) {
-        // A preference nobody can read is not worth failing a launch over: the cost is
-        // one forgotten choice, against an application that will not start because of a
-        // file somebody hand-edited.
-        this.logger.LogWarning(e, "Stage settings at {Path} could not be read. Starting with the defaults.", this.Path);
-        return StageSettings.Default;
-      }
-    }
+    return stored.IsValid ? stored : StageSettings.Default;
   }
 
   public void Save(StageSettings settings) {
     ArgumentNullException.ThrowIfNull(settings);
 
-    lock(this.gate) {
-      try {
-        Directory.CreateDirectory(this.directory);
-        File.WriteAllText(this.Path, JsonSerializer.Serialize(settings, Formatted));
-      } catch(Exception e) when(e is IOException or UnauthorizedAccessException) {
-        // Swallowed, like the sync source. This is saved on every slider drag, and a
-        // throw here would escape the socket's receive loop and drop the page, while
-        // the look it asked for had already taken effect for everyone else.
-        this.logger.LogWarning(e, "Stage settings could not be remembered in {Path}.", this.Path);
-      }
-    }
+    this.file.Save(settings);
   }
 }

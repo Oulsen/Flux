@@ -19,7 +19,7 @@ namespace Flux.Web.Server;
 /// </summary>
 public sealed class StageService: ISpectrumBands {
   private readonly IStageSettingsStore store;
-  private readonly object gate = new();
+  private readonly Lock gate = new();
 
   /// <summary>
   /// Held across a whole change, broadcast included, so two pages dragging at once are
@@ -28,7 +28,7 @@ public sealed class StageService: ISpectrumBands {
   /// Separate from <see cref="gate"/> so the analyzer's band-count read never waits on a
   /// broadcast. Only another change waits on this one, and a broadcast only queues.
   /// </summary>
-  private readonly object changeGate = new();
+  private readonly Lock changeGate = new();
 
   private StageSettings settings;
 

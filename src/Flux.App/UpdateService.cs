@@ -59,7 +59,7 @@ internal sealed class UpdateService: IAppUpdates {
   private readonly IHostApplicationLifetime lifetime;
   private readonly ILogger<UpdateService> log;
   private readonly TimeSpan checkTimeout;
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
   private Task? running;
   private StagedUpdate? staged;
   private bool restart;

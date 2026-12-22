@@ -49,8 +49,6 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   /// visualizer needs - see the argument on that method.
   /// </summary>
   private readonly IAudioSpectrum? spectrum;
-  private readonly ILogger<LightEngine> logger;
-
   /// <summary>Guards <see cref="pending"/>, <see cref="alignedAtMicros"/>: what the beat handlers write.</summary>
   private readonly Lock gate = new();
 
@@ -140,7 +138,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     this.bridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
     this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
     this.spectrum = spectrum;
-    this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    ArgumentNullException.ThrowIfNull(logger);
     this.hues = new HuePicker(random);
   }
 

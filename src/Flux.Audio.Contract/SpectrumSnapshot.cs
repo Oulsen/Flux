@@ -19,34 +19,22 @@ public enum BeatStrength {
 /// One analyzed frame as the visualizer sees it: what was heard, and what was
 /// decided about it.
 ///
-/// The two halves travel together because the picture is a test instrument rather
-/// than decoration. Its whole purpose is to show a beat marker against the sound
-/// that produced it, and bands without <see cref="Flux"/> and
-/// <see cref="Strength"/> would show what was heard while saying nothing about
-/// whether the detector agreed - which is the only question the instrument exists
-/// to answer.
-///
-/// Immutable, and handed across a thread boundary by reference: the analyzer
-/// thread publishes a whole snapshot into a slot, so a reader gets either the old
-/// one or the new one and never a half-written mixture.
+/// The two halves travel together because the picture is a test instrument:
+/// bands without <see cref="Flux"/> and <see cref="Strength"/> would not show
+/// whether the detector agreed with them. Immutable, so a reader of the slot it is
+/// published into never sees a half-written mixture.
 /// </summary>
-/// <param name="Bins">
-/// The log-spaced display columns, low frequency first, each 0 to 255. For drawing
-/// only: no decision is taken on these, which is why they can be reduced from a
-/// thousand bins to sixty-four without anything being lost that matters.
-/// </param>
+/// <param name="Bins">The log-spaced display columns, low first, each 0 to 255. For drawing only.</param>
 /// <param name="Kick">Bass band energy, 0 to 1. The band the detector triggers on.</param>
 /// <param name="Mids">Mid band energy, 0 to 1. Used only to tell a kick from a snare.</param>
 /// <param name="Highs">High band energy, 0 to 1. Drawn, never decided on.</param>
 /// <param name="Flux">
-/// The rise in bass energy against the previous frame: the number the adaptive
-/// threshold is compared against, and therefore the only one that explains why a
-/// beat did or did not fire.
+/// The rise in bass energy against the previous frame: the number the adaptive threshold is
+/// compared against, so the one that explains why a beat did or did not fire.
 /// </param>
 /// <param name="Strength">
-/// What the detector made of this frame - except through
-/// <see cref="IAudioSpectrum.Spectrum"/>, where it is the strongest verdict since
-/// the previous read, for the reason argued there.
+/// What the detector made of this frame - except through <see cref="IAudioSpectrum.Spectrum"/>,
+/// where it is the strongest verdict since the previous read, for the reason argued there.
 /// </param>
 public sealed record SpectrumSnapshot(
   IReadOnlyList<int> Bins,

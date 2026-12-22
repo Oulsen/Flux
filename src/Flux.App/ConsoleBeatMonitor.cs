@@ -9,9 +9,8 @@ namespace Flux.App;
 /// <summary>
 /// Prints one line per beat, so the Link grid can be watched without a browser.
 ///
-/// This was Phase 1's stand-in for the visualizer; the web layer has taken that
-/// job, so it is registered only when Console:BeatLog is set and stays as a
-/// console-side sanity check for debugging the grid itself.
+/// The web layer is the visualizer, so this is registered only when Console:BeatLog is
+/// set, as a console-side sanity check for debugging the grid itself.
 /// </summary>
 public sealed class ConsoleBeatMonitor: IHostedService, IDisposable {
   /// <summary>
@@ -94,7 +93,7 @@ public sealed class ConsoleBeatMonitor: IHostedService, IDisposable {
   ///
   /// The bar position is drawn as a moving dot rather than printed as "BAR",
   /// because it is <em>not</em> anchored to the music yet - Link carries no
-  /// downbeat, and Phase 2 supplies one from a cue press or a tap. A line
+  /// downbeat, and an anchor comes from a cue press or a tap. A line
   /// reading "BAR" would be a claim this source cannot make.
   ///
   /// The readout is as wide as the configured quantum, not four slots. Hardcoding

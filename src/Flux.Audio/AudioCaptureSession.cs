@@ -164,9 +164,8 @@ internal sealed class AudioCaptureSession: IDisposable {
   ///
   /// <c>Extensible</c> is the format shared mode actually hands over, and it is the
   /// only case that cannot be read off the encoding alone - hence the subformat
-  /// GUID rather than the sample width the Phase 0 spike guessed from. The spike
-  /// only had to answer "zero or not zero", where a wrong guess still gives the
-  /// right answer; a spectrum does not have that luxury.
+  /// GUID rather than the sample width. A "zero or not zero" check survives a wrong
+  /// guess about the format; a spectrum does not.
   /// </summary>
   private static PcmFormat Describe(WaveFormat format) {
     bool isFloat = format.Encoding switch {

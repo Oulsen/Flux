@@ -5,7 +5,7 @@ namespace Flux.Audio;
 ///
 /// Two paths rather than one because ASIO takes rekordbox's output out of the
 /// Windows mixer entirely, so loopback hears nothing at all while the DJ is
-/// playing - measured in Phase 0, on every render endpoint on this machine. The
+/// playing - measured on every render endpoint on this machine. The
 /// controller hands the master mix back over USB as an ordinary input, which is
 /// why the capture path exists and why it is the default.
 /// </summary>

@@ -6,14 +6,10 @@ namespace Flux.Beat;
 ///
 /// This is the currency every sync source deals in. Link reads it off the wire,
 /// audio detection derives it from onsets, a tap builds it from two timestamps -
-/// and <see cref="BeatGrid"/> knows nothing about which. That is the whole reason
-/// the type is named for the beat rather than for Link: a source publishes a
-/// timeline and stops there, so adding a source cannot change how beats are
-/// counted or fired.
-///
-/// Both mappings are pure functions of a timestamp. Nothing here integrates or
-/// accumulates, which is what lets the grid re-anchor on every update instead of
-/// tracking drift.
+/// and <see cref="BeatGrid"/> knows nothing about which, so a source cannot change
+/// how beats are counted or fired. Both mappings are pure functions of a
+/// timestamp: nothing integrates or accumulates, so the grid can re-anchor on
+/// every update instead of tracking drift.
 /// </summary>
 /// <param name="MicrosPerBeat">Beat duration in microseconds.</param>
 /// <param name="BeatOrigin">The beat number that sits at <paramref name="TimeOriginMicros"/>.</param>

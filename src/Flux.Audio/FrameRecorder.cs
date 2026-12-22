@@ -8,18 +8,10 @@ using System.Threading.Channels;
 namespace Flux.Audio;
 
 /// <summary>
-/// One analyzed frame, as it appears on a line of a recording.
-///
-/// Deliberately not the whole spectrum. A recording exists to replay through
-/// <see cref="AudioBeatDetector"/>, which reads three numbers and a timestamp, so
-/// storing all 1024 bins would grow the file forty times over to keep data nothing
-/// replays. The display columns are kept because a fixture nobody can look at is a
-/// fixture nobody trusts, and 64 of them is cheap.
-///
-/// The consequence is worth knowing before a band edge is ever moved: a recording
-/// holds band energies, not audio, so changing where the bands are makes every
-/// existing fixture describe the old bands. They would need re-recording, and the
-/// detector tests would be pinning history rather than behaviour.
+/// One analyzed frame, as a line of a recording. Not the whole spectrum:
+/// <see cref="AudioBeatDetector"/> reads three numbers, so 1024 bins would grow
+/// the file forty times over; the 64 display columns stay so a fixture can be
+/// looked at. Band energies, not audio: moving a band edge outdates every fixture.
 /// </summary>
 /// <param name="T">Frame timestamp in microseconds, on the monotonic clock of the run that recorded it.</param>
 /// <param name="Rate">The sample rate the frame was analyzed at.</param>
@@ -28,15 +20,10 @@ namespace Flux.Audio;
 /// <param name="Highs">High band energy.</param>
 /// <param name="Bins">The display columns, for looking at.</param>
 /// <param name="Gen">
-/// The frame's capture generation. Recorded because a replay has to reproduce the
-/// reset a device switch caused, and the switch is too fast to reconstruct from
-/// the timestamps alone. Defaults to zero, so a recording made before this field
-/// existed still replays as the single unbroken run it was.
+/// The capture generation, so a replay reproduces the reset a device switch caused. Defaults to
+/// zero: one unbroken run.
 /// </param>
-/// <param name="Hats">
-/// The hi-hat band's raw power in decibels, which the lights find hits in. Defaults to
-/// silence, so a recording made before the band existed replays as one with no hats.
-/// </param>
+/// <param name="Hats">The hi-hat band's raw power in decibels. Defaults to silence: no hats.</param>
 /// <param name="Sub">The sub band's raw power in decibels, defaulted to silence on the same terms.</param>
 internal sealed record RecordedFrame(
   double T,

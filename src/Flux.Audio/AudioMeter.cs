@@ -20,7 +20,7 @@ internal readonly record struct AudioMeterReading(AudioDeviceState State, AudioL
 /// It measures over a fixed window rather than reporting the last callback,
 /// because a callback is about ten milliseconds long: a meter drawn from one
 /// flickers far too fast to correlate with anything. A quarter of a second is the
-/// rate the Phase 0 spike printed at, and pulling the channel fader was legible
+/// rate an early measurement printed at, and pulling the channel fader was legible
 /// against it - which is the entire job of this number. The correct endpoint on
 /// this rig is called <c>Microfoon</c>, so a name cannot identify it and only
 /// watching a level respond to a physical control can.
@@ -33,7 +33,7 @@ internal sealed class AudioMeter {
   private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(250);
 
   private readonly IMonotonicClock clock;
-  private readonly object gate = new object();
+  private readonly Lock gate = new();
 
   private double windowEndsMicros;
   private long samples;
@@ -121,7 +121,7 @@ internal sealed class AudioMeter {
       // Every single sample zero, not an average that rounded to it. Music at
       // -60 dBFS still has non-zero samples; a stopped deck or a closed fader
       // produces bit-exact zeros, which is what makes this distinguishable from
-      // quiet at all - and it is how Phase 0 proved the FLX-10 endpoint carries
+      // quiet at all - and it is how the FLX-10 endpoint was shown to carry
       // a digital mix rather than room sound.
       this.published = new AudioMeterReading(
         this.nonZeroSamples == 0 ? AudioDeviceState.DigitalSilence : AudioDeviceState.Signal,

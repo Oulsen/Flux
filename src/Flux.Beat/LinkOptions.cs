@@ -1,8 +1,8 @@
 namespace Flux.Beat;
 
 /// <summary>
-/// Configuration for the Ableton Link listener. Every default here is the value
-/// measured or reasoned about in Phase 0; the settings exist as escape hatches
+/// Configuration for the Ableton Link listener. Every default here is a value
+/// measured on the DJ rig or reasoned about; the settings exist as escape hatches
 /// for a machine that behaves differently, not as knobs to tune.
 /// </summary>
 public sealed class LinkOptions {
@@ -20,7 +20,7 @@ public sealed class LinkOptions {
   ///
   /// Exactly one interface, never all of them: joining on several delivers every
   /// ALIVE datagram once per interface, which halved the measured packet
-  /// interval during Phase 0 and would corrupt any rate derived from arrivals.
+  /// interval and would corrupt any rate derived from arrivals.
   /// </summary>
   public string? InterfaceAddress { get; set; }
 

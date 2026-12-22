@@ -10,20 +10,15 @@ namespace Flux.Web.Server;
 /// The address a phone on this network opens the page on, for the page to show as a
 /// QR code.
 ///
-/// One address rather than the list the startup log prints, because a QR code is one
-/// address and a code that leads nowhere is worse than none: a developer machine
-/// carries Hyper-V, WSL and VPN adapters beside the Wi-Fi card, and Windows hands an
-/// adapter whose DHCP has not answered a 169.254 address. So only an adapter with a
-/// default gateway is offered - the strongest sign available that it is the network a
-/// phone is on - and with none of those there is no code. The log answers a different
-/// question, every address Flux can be reached on, and keeps its own list for that.
+/// One address rather than the startup log's list, because a code that leads nowhere is
+/// worse than none: a developer machine carries Hyper-V, WSL and VPN adapters beside the
+/// Wi-Fi card, and Windows hands an adapter whose DHCP has not answered a 169.254 address.
+/// So only an adapter with a default gateway is offered - the strongest sign available that
+/// it is the network a phone is on - and with none of those there is no code.
 ///
-/// Where somebody has pinned the Link adapter with <c>Link:InterfaceAddress</c>, that
-/// adapter is the answer here too when it qualifies, so a machine whose automatic choice
-/// was wrong for Link is not left with the same wrong choice in the code.
-///
-/// Worked out once and again whenever Windows reports an address change, rather than per
-/// connection, so a page connecting costs no adapter walk.
+/// A Link adapter pinned with <c>Link:InterfaceAddress</c> is the answer here too when it
+/// qualifies. Worked out once and again whenever Windows reports an address change, rather
+/// than per connection, so a page connecting costs no adapter walk.
 /// </summary>
 public sealed class PhoneAddress: IDisposable {
   private readonly WebOptions web;

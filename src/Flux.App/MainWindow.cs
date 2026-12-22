@@ -25,6 +25,7 @@ internal sealed class MainWindow: Form {
   private readonly string profileFolder;
   private readonly WindowPlacementStore placements;
   private readonly ILogger log;
+  [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The view is a child control, which the form disposes with its Controls.")]
   private readonly WebView2 view;
   private readonly Icon icon;
   private readonly ReloadBudget reloads = new ReloadBudget();

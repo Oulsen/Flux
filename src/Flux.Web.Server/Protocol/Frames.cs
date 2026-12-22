@@ -20,10 +20,10 @@ public static class Frames {
   /// a changed unit, a changed meaning. Adding a message type or a field does
   /// not count.
   ///
-  /// Moved to 2 when the light engine started sending a colour per light. Nothing was
-  /// removed and nothing was renamed, so this is the third case: <c>state.light.color</c>
-  /// was the colour every light had been sent and is now the colour before each light's
-  /// own band is applied. A version 1 page would keep drawing it and would keep looking
+  /// Version 2 is the light engine sending a colour per light. Nothing was removed and
+  /// nothing was renamed, so this is the third case: <c>state.light.color</c> is the
+  /// colour before each light's own band is applied, where version 1 meant the colour
+  /// every light was sent. A version 1 page would keep drawing it and would keep looking
   /// correct while being slightly brighter than the room, which is the failure this
   /// number exists to turn into a refusal.
   /// </summary>
@@ -32,8 +32,8 @@ public static class Frames {
   /// <summary>
   /// Longest inbound message accepted, in bytes. Version 1's largest client
   /// message is under fifty bytes, so this is generous by two orders of
-  /// magnitude and still small enough that a connection cannot be used to make
-  /// Flux allocate.
+  /// magnitude and still small enough that a connection cannot make
+  /// Flux allocate with it.
   /// </summary>
   public const int MaxInboundBytes = 4096;
 

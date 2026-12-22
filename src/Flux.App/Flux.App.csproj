@@ -22,6 +22,8 @@
     <RootNamespace>Flux.App</RootNamespace>
     <AssemblyName>Flux</AssemblyName>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- The generated [LibraryImport] stubs use pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Native rendering at each monitor's own DPI. The default, SystemAware, has
          Windows stretch the whole WebView2 surface as a bitmap on a 125% or 150%
          display, which blurs every line of text in the page. -->

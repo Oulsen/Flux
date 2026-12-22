@@ -15,7 +15,7 @@
 
        The version reflects what WORKS, not what is planned. Each completed
        phase bumps the minor; 1.0.0 lands with the first public release.
-       Bumped by hand - see "Versioning" in the plan for the ladder. -->
+       Bumped by hand (CLAUDE.md, "Conventions"). -->
   <PropertyGroup>
     <Version>0.6.1</Version>
   </PropertyGroup>
