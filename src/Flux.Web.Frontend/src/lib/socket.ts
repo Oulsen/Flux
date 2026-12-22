@@ -43,6 +43,7 @@ export class FluxSocket {
   #stopped = false;
   #opened = false;
   #asking = false;
+  #openings = 0;
   #refused = false;
 
   constructor(url: string, events: SocketEvents, ask: () => Promise<Admission> = askAdmission) {
@@ -96,6 +97,7 @@ export class FluxSocket {
     socket.addEventListener('open', () => {
       this.#attempt = 0;
       this.#opened = true;
+      this.#openings += 1;
       this.#refused = false;
       this.#events.connection('open');
     });
@@ -148,12 +150,13 @@ export class FluxSocket {
     }
 
     this.#asking = true;
+    const openings = this.#openings;
     const admission = await this.#ask();
     this.#asking = false;
 
-    // An answer from before the connection opened, or after the page let go of it, is old
-    // news. Silence changes nothing either: a refused page stays refused until told.
-    if (this.#stopped || admission === 'unknown' || (this.#opened && this.#socket !== null)) {
+    // An answer from before a connection opened is old news, also once that connection has
+    // dropped again. Silence changes nothing either: a refused page stays refused until told.
+    if (this.#stopped || admission === 'unknown' || openings !== this.#openings) {
       return;
     }
 

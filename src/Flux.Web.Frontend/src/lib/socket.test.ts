@@ -410,6 +410,21 @@ test('an answer that arrives after the connection opened or stopped is ignored',
   assert.equal(states.length, before);
 });
 
+test('an answer from before a connection stays ignored once that connection has dropped', async (t) => {
+  let answer: (admission: Admission) => void = () => {};
+  const { socket, states, latest, tick } = rig(t, () => new Promise((resolve) => (answer = resolve)));
+  socket.start();
+  latest().drop();
+  await settle();
+  tick(10_000);
+  latest().open();
+  latest().drop();
+  answer('refused');
+  await settle();
+
+  assert.equal(states.at(-1), 'closed');
+});
+
 test('only a 403 on the page itself reads as refused', async (t) => {
   const answers: (() => Promise<Response>)[] = [
     () => Promise.resolve(new Response('', { status: 403 })),
