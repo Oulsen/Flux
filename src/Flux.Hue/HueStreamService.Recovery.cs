@@ -26,6 +26,10 @@ public sealed partial class HueStreamService {
   /// <param name="Answer">How long the bridge gets for one answer.</param>
   /// <param name="FirstRetry">Before the first attempt to reopen. Doubles with every attempt after it.</param>
   /// <param name="LongestRetry">Where that doubling stops, so a bridge that was off for an hour is found within half a minute.</param>
+  /// <param name="LetGo">
+  /// How long a busy room may still be Flux's own old session, when the stream ended before
+  /// Flux had learned its id. The bridge drops a quiet session after about ten seconds.
+  /// </param>
   /// <param name="Settled">How long a session has to last before the next drop starts counting from nothing.</param>
   internal sealed record RecoveryTimes(
     TimeSpan Every,
@@ -33,6 +37,7 @@ public sealed partial class HueStreamService {
     TimeSpan Answer,
     TimeSpan FirstRetry,
     TimeSpan LongestRetry,
+    TimeSpan LetGo,
     TimeSpan Settled) {
     public static RecoveryTimes Default { get; } = new RecoveryTimes(
       Every: TimeSpan.FromSeconds(3),
@@ -40,6 +45,7 @@ public sealed partial class HueStreamService {
       Answer: TimeSpan.FromSeconds(2),
       FirstRetry: TimeSpan.FromSeconds(1),
       LongestRetry: TimeSpan.FromSeconds(30),
+      LetGo: TimeSpan.FromSeconds(15),
       Settled: TimeSpan.FromSeconds(30));
   }
 
@@ -84,18 +90,13 @@ public sealed partial class HueStreamService {
 
         if(unanswered >= UnansweredBeforeSaying) {
           this.logger.LogInformation("The bridge answers again.");
-          this.bridge.Note(null);
+          await this.UnsayAsync(Silent).ConfigureAwait(false);
         }
 
         unanswered = 0;
         wait = this.Times.Every;
 
-        if(reading.Area is not { } area) {
-          this.GiveUp(session, Gone);
-          return;
-        }
-
-        if(area.Streaming) {
+        if(reading.Area is { Streaming: true } area) {
           suspected = false;
 
           if(session.Streamer is null) {
@@ -114,6 +115,16 @@ public sealed partial class HueStreamService {
           continue;
         }
 
+        if(reading.Area is null) {
+          this.GiveUp(session, Gone);
+          return;
+        }
+
+        if(IsSomebodyElse(reading.Elsewhere, session.Streamer)) {
+          this.GiveUp(session, TakenBy(reading.Elsewhere!));
+          return;
+        }
+
         if(this.TryRelease(session, reopen: true, out Recovery? reopening) && reopening is not null) {
           this.logger.LogWarning("The bridge has ended the light stream. Opening it again.");
           await this.RecoverAsync(reopening).ConfigureAwait(false);
@@ -125,6 +136,14 @@ public sealed partial class HueStreamService {
       // The stream was stopped, or ended by itself.
       await this.UnsayAsync(Silent).ConfigureAwait(false);
     }
+  }
+
+  private static bool IsSomebodyElse(HueArea? elsewhere, Guid? flux) {
+    return elsewhere is not null && (elsewhere.Streamer is null || elsewhere.Streamer != flux);
+  }
+
+  private static string TakenBy(HueArea elsewhere) {
+    return $"Another application has started streaming to '{elsewhere.Name.Trim()}', and the bridge serves one stream at a time. Stop that first, then start light sync again.";
   }
 
   /// <summary>
@@ -196,8 +215,8 @@ public sealed partial class HueStreamService {
       do {
         await Task.Delay(this.RetryDelay(reopening.Attempts), token).ConfigureAwait(false);
         reopening.Attempts++;
-      } while(await this.TryReopenAsync(reopening, token).ConfigureAwait(false));
-    } catch(OperationCanceledException) {
+      } while(await this.AttemptAsync(reopening, token).ConfigureAwait(false));
+    } catch(OperationCanceledException) when(token.IsCancellationRequested) {
       // Stopped, or another room was chosen.
       await this.UnsayAsync(Dropped).ConfigureAwait(false);
     } finally {
@@ -225,6 +244,19 @@ public sealed partial class HueStreamService {
     return TimeSpan.FromMilliseconds(Math.Min(doubled, this.Times.LongestRetry.TotalMilliseconds));
   }
 
+  /// <summary>
+  /// One attempt, whatever it throws. The page says that Flux is opening the stream again,
+  /// so the only ways out are the ones that change what it says.
+  /// </summary>
+  private async Task<bool> AttemptAsync(Recovery reopening, CancellationToken token) {
+    try {
+      return await this.TryReopenAsync(reopening, token).ConfigureAwait(false);
+    } catch(Exception e) when(!token.IsCancellationRequested) {
+      this.logger.LogWarning(e, "An attempt to reopen the light stream failed.");
+      return true;
+    }
+  }
+
   /// <summary>One attempt.</summary>
   /// <returns>Whether another one is worth making.</returns>
   private async Task<bool> TryReopenAsync(Recovery reopening, CancellationToken token) {
@@ -236,22 +268,30 @@ public sealed partial class HueStreamService {
     }
 
     if(reading.Area is not { } area) {
-      this.logger.LogWarning("{Message}", Gone);
-      this.bridge.Note(Gone);
-      return false;
-    }
-
-    if(area.Streaming) {
-      if(area.Streamer is { } holder && holder == reopening.Streamer) {
-        // Flux itself: an attempt that was given up on got through after all, and nobody
-        // sends to it. The bridge lets go of a session that stays quiet.
+      if(!reopening.Missing) {
+        // Worth a second opinion, like a drop: this ends the attempts.
+        reopening.Missing = true;
         return true;
       }
 
-      string busy = Busy(area);
-      this.logger.LogWarning("{Message}", busy);
-      this.bridge.Note(busy);
-      return false;
+      return this.Abandon(Gone);
+    }
+
+    reopening.Missing = false;
+
+    if(area.Streaming) {
+      // Flux itself, or possibly so: a session nobody sends to any more, left by a network
+      // that went away or by an attempt that got through after it was given up on. The
+      // bridge lets go of one that stays quiet.
+      bool ours = reopening.Streamer is { } flux
+        ? area.Streamer == flux
+        : Stopwatch.GetElapsedTime(reopening.StartedAt) < this.Times.LetGo;
+
+      return ours || this.Abandon(Busy(area));
+    }
+
+    if(IsSomebodyElse(reading.Elsewhere, reopening.Streamer)) {
+      return this.Abandon(TakenBy(reading.Elsewhere!));
     }
 
     HueBridge located;
@@ -273,6 +313,15 @@ public sealed partial class HueStreamService {
     return !await this.OpenSessionAsync(located, keys, session, isFree: null, token).ConfigureAwait(false);
   }
 
+  /// <summary>Says why there will be no further attempt.</summary>
+  /// <returns>Always false, which is <see cref="TryReopenAsync"/>'s answer for it.</returns>
+  private bool Abandon(string why) {
+    this.logger.LogWarning("The light stream is not being reopened: {Message}", why);
+    this.bridge.Note(why);
+
+    return false;
+  }
+
   /// <summary>The attempts to get one dropped stream back, and the way to call them off.</summary>
   private sealed class Recovery(Guid areaId, Guid? streamer): IDisposable {
     public Guid AreaId { get; } = areaId;
@@ -281,6 +330,11 @@ public sealed partial class HueStreamService {
     public Guid? Streamer { get; } = streamer;
 
     public int Attempts { get; set; }
+
+    /// <summary>Whether the last answer left the area out.</summary>
+    public bool Missing { get; set; }
+
+    public long StartedAt { get; } = Stopwatch.GetTimestamp();
 
     public CancellationTokenSource Cancellation { get; } = new CancellationTokenSource();
 

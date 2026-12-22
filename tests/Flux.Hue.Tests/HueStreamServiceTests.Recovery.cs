@@ -24,6 +24,7 @@ public partial class HueStreamServiceTests {
     Answer = TimeSpan.FromMilliseconds(100),
     FirstRetry = TimeSpan.FromMilliseconds(30),
     LongestRetry = TimeSpan.FromMilliseconds(60),
+    LetGo = TimeSpan.FromMilliseconds(400),
   };
 
   [Fact]
@@ -204,6 +205,140 @@ public partial class HueStreamServiceTests {
     Assert.False(harness.Service.Status().Running);
     Assert.False(harness.Service.Status().Reopening);
     Assert.Equal(1, harness.Factory.Opens);
+  }
+
+  /// <summary>One answer that leaves the room out is not yet a room that was deleted.</summary>
+  [Fact]
+  public async Task ARoomMissingFromOneAnswerKeepsItsStream() {
+    Harness harness = await StreamingAsync();
+
+    harness.Client.NextAreas.Enqueue([]);
+    await WaitUntilAsync(() => harness.Client.NextAreas.IsEmpty);
+    int seen = harness.Client.AreaCalls;
+    await WaitUntilAsync(() => harness.Client.AreaCalls >= seen + 3);
+
+    Assert.True(harness.Service.Status().Running);
+    Assert.Null(harness.Bridge.Connection.Message);
+    Assert.Equal(1, harness.Factory.Opens);
+
+    harness.Service.Stop();
+  }
+
+  /// <summary>An answer nobody foresaw must not end the watch, or the next drop goes unnoticed.</summary>
+  [Fact]
+  public async Task AnUnexpectedAnswerDoesNotEndTheWatch() {
+    Harness harness = await StreamingAsync();
+
+    harness.Client.AreasThrows = new InvalidOperationException("a web page instead of an answer");
+    await WaitUntilAsync(() => harness.Bridge.Connection.Message is not null);
+    harness.Client.AreasThrows = null;
+    harness.Client.Areas = [Booth];
+
+    await WaitUntilAsync(() => harness.Factory.Reopened.Sends > 0);
+
+    harness.Service.Stop();
+  }
+
+  [Fact]
+  public async Task AnUnexpectedFailureWhileReopeningIsTriedAgain() {
+    Harness harness = await StreamingAsync();
+
+    harness.Factory.Throws = new InvalidOperationException("nobody foresaw this");
+    harness.Client.Areas = [Booth];
+    await WaitUntilAsync(() => harness.Factory.Opens >= 3);
+    Assert.True(harness.Service.Status().Reopening);
+
+    harness.Factory.Throws = null;
+    await WaitUntilAsync(() => harness.Factory.Reopened.Sends > 0);
+
+    harness.Service.Stop();
+  }
+
+  /// <summary>
+  /// The handshake cannot be called off, so a stop walks away from it. The session it still
+  /// produces would hold the bridge's one slot with nobody sending to it.
+  /// </summary>
+  [Fact]
+  public async Task ASessionThatOpensAfterAStopIsClosed() {
+    Harness harness = await StreamingAsync();
+
+    TaskCompletionSource handshake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    harness.Factory.Handshake = handshake;
+    harness.Client.Areas = [Booth];
+    await WaitUntilAsync(() => harness.Factory.Opens == 2);
+
+    harness.Service.Stop();
+    Assert.False(harness.Factory.Reopened.Disposed);
+    handshake.SetResult();
+
+    await WaitUntilAsync(() => harness.Factory.Reopened.Disposed);
+    Assert.False(harness.Service.Status().Running);
+    Assert.Equal(0, harness.Factory.Reopened.Sends);
+  }
+
+  /// <summary>The bridge serves one stream, so one starting in another room ends this one.</summary>
+  [Theory]
+  [InlineData(0)]
+  [InlineData(2)]
+  public async Task AnApplicationStreamingToAnotherRoomIsLeftAlone(int looksBeforeItShows) {
+    Harness harness = await StreamingAsync(times: null, Lounge);
+
+    for(int look = 0; look < looksBeforeItShows; look++) {
+      harness.Client.NextAreas.Enqueue([Booth, Lounge]);
+    }
+
+    harness.Client.Areas = [Booth, Lounge with { Streaming = true, Streamer = SomebodyElse }];
+
+    await WaitUntilAsync(() => harness.Bridge.Connection.Message is { } said && said.Contains("Lounge", StringComparison.Ordinal));
+    await WaitUntilAsync(() => !harness.Service.Status().Reopening);
+    await Task.Delay(200, TestContext.Current.CancellationToken);
+
+    Assert.False(harness.Service.Status().Running);
+    Assert.Equal(1, harness.Factory.Opens);
+  }
+
+  /// <summary>
+  /// A stream that ends before the first look leaves Flux without its own id, and the bridge
+  /// still calls the room busy with the session that just ended.
+  /// </summary>
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task ABusyRoomWithNobodysNameKnownIsWaitedForAndThenLeftAlone(bool letsGo) {
+    Harness harness = await Harness.ReadyAsync();
+    harness.Service.Times = Quick with { Every = TimeSpan.FromHours(1), Again = TimeSpan.FromHours(1) };
+    harness.Factory.Opening = () => harness.Client.Areas = [Ours];
+    harness.Stream.ThrowOnSend = true;
+
+    Assert.True(await harness.Service.StartAsync(TestContext.Current.CancellationToken));
+    await WaitUntilAsync(() => harness.Service.Status().Reopening);
+
+    if(letsGo) {
+      int seen = harness.Client.AreaCalls;
+      await WaitUntilAsync(() => harness.Client.AreaCalls >= seen + 2);
+      harness.Client.Areas = [Booth];
+      await WaitUntilAsync(() => harness.Factory.Reopened.Sends > 0);
+      harness.Service.Stop();
+    } else {
+      await AssertGivenUpAsync(harness);
+    }
+  }
+
+  /// <summary>The watch takes back its own message and nobody else's.</summary>
+  [Fact]
+  public async Task ABridgeThatAnswersAgainLeavesAnotherMessageStanding() {
+    Harness harness = await StreamingAsync();
+
+    harness.Client.AreasThrows = new HueBridgeException("no answer");
+    await WaitUntilAsync(() => harness.Bridge.Connection.Message is not null);
+    harness.Bridge.Note("something else");
+    harness.Client.AreasThrows = null;
+
+    int seen = harness.Client.AreaCalls;
+    await WaitUntilAsync(() => harness.Client.AreaCalls >= seen + 3);
+    Assert.Equal("something else", harness.Bridge.Connection.Message);
+
+    harness.Service.Stop();
   }
 
   /// <summary>This computer losing its network makes the send itself fail, and the room is as dark.</summary>

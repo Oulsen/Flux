@@ -5,6 +5,7 @@ using HueApi.Models.Clip;
 using HueApi.Models.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Text.Json;
 
 namespace Flux.Hue;
 
@@ -156,6 +157,12 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
       LocalHueApi api = this.AreasApi(bridge.Address, credentials.ApplicationKey);
       HueResponse<EntertainmentConfiguration> response = await api.EntertainmentConfiguration.GetAllAsync().ConfigureAwait(false);
 
+      if(response.HasErrors) {
+        // The library does not throw for a refusal the bridge puts into words: it answers
+        // with no data beside the errors, which reads as a bridge that has no areas at all.
+        throw new HueBridgeException($"The bridge at {bridge.Address} would not list its entertainment areas: {string.Join(", ", response.Errors.Select(error => error.Description))}");
+      }
+
       return [.. response.Data.Select(configuration => new HueArea(
         configuration.Id,
         configuration.Metadata?.Name is { Length: > 0 } name ? name : "Unnamed area",
@@ -170,7 +177,9 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
           channel.ChannelId,
           channel.Position is { } at ? new LightPosition(at.X, at.Y, at.Z) : LightPosition.Centre))],
         configuration.ActiveStreamer?.Rid))];
-    } catch(HueException e) {
+    } catch(Exception e) when(e is HueException or JsonException or UnauthorizedAccessException) {
+      // The last two are a bridge that is starting up and answers with a web page, and one
+      // that no longer knows Flux's key.
       throw new HueBridgeException($"The bridge at {bridge.Address} would not list its entertainment areas: {e.Message}", e);
     } catch(HttpRequestException e) {
       throw new HueBridgeException($"The bridge at {bridge.Address} could not be reached.", e);

@@ -372,27 +372,38 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
     try {
       return await opening.WaitAsync(OpenTimeout, cancellationToken).ConfigureAwait(false);
+    } catch(OperationCanceledException) {
+      // Somebody pressed stop during the handshake, which goes on without them.
+      this.CloseWhenOpen(opening);
+      throw;
     } catch(TimeoutException e) {
-      // Abandoned rather than cancelled, because the handshake underneath cannot be
-      // cancelled. The continuation is not tidiness: a session that completes after
-      // this point belongs to nobody, and an undisposed one holds the bridge's only
-      // slot until Flux exits.
-      opening.ContinueWith(
-        finished => {
-          if(finished.IsCompletedSuccessfully) {
-            finished.Result.Dispose();
-          } else if(finished.Exception is { } failure) {
-            this.logger.LogDebug(failure.GetBaseException(), "The abandoned light stream session never opened.");
-          }
-        },
-        CancellationToken.None,
-        TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default).FireAndForget(this.logger, "closing an abandoned light stream session");
+      this.CloseWhenOpen(opening);
 
       throw new HueBridgeException(
         $"The bridge did not open a light stream within {OpenTimeout.TotalSeconds:F0} seconds. The usual cause is another application holding its one entertainment session.",
         e);
     }
+  }
+
+  /// <summary>
+  /// Closes a session nobody is waiting for any more, as soon as it opens.
+  ///
+  /// The handshake underneath cannot be cancelled, only walked away from. A session that
+  /// completes after that belongs to nobody, and an undisposed one holds the bridge's only
+  /// slot until Flux exits.
+  /// </summary>
+  private void CloseWhenOpen(Task<IHueStream> opening) {
+    opening.ContinueWith(
+      finished => {
+        if(finished.IsCompletedSuccessfully) {
+          finished.Result.Dispose();
+        } else if(finished.Exception is { } failure) {
+          this.logger.LogDebug(failure.GetBaseException(), "The abandoned light stream session never opened.");
+        }
+      },
+      CancellationToken.None,
+      TaskContinuationOptions.ExecuteSynchronously,
+      TaskScheduler.Default).FireAndForget(this.logger, "closing an abandoned light stream session");
   }
 
   /// <summary>

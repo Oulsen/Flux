@@ -514,6 +514,9 @@ public partial class HueStreamServiceTests {
     /// <summary>Runs when a session opens, which is when a real bridge starts calling the area busy.</summary>
     public Action? Opening { get; set; }
 
+    /// <summary>Holds the handshake until a test lets it finish, like a slow bridge.</summary>
+    public TaskCompletionSource? Handshake { get; set; }
+
     /// <summary>A handshake that never answers, which is what a taken session does.</summary>
     public bool Hang { get; set; }
 
@@ -527,6 +530,10 @@ public partial class HueStreamServiceTests {
       if(this.Hang) {
         // Deliberately ignores the token, exactly as the real one does.
         await Task.Delay(Timeout.Infinite, CancellationToken.None).ConfigureAwait(false);
+      }
+
+      if(this.Handshake is { } handshake) {
+        await handshake.Task.ConfigureAwait(false);
       }
 
       this.Opening?.Invoke();

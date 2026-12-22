@@ -48,7 +48,11 @@ public sealed record HueArea(
   IReadOnlyList<HueChannel>? Channels = null,
   Guid? Streamer = null);
 
-/// <summary>One look at one area, which can go unanswered.</summary>
+/// <summary>One look at the area being streamed to, which can go unanswered.</summary>
 /// <param name="Answered">Whether the bridge answered at all. When it did not, nothing is known about the area.</param>
-/// <param name="Area">The area, or null when the bridge no longer has it.</param>
-public readonly record struct HueAreaReading(bool Answered, HueArea? Area);
+/// <param name="Area">The area, or null when the bridge did not list it.</param>
+/// <param name="Elsewhere">
+/// Another area that something is streaming to, or null. A bridge serves one stream at a
+/// time, so a stream starting there is what ends the one here.
+/// </param>
+public readonly record struct HueAreaReading(bool Answered, HueArea? Area, HueArea? Elsewhere = null);

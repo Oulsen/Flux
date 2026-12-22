@@ -328,7 +328,7 @@ public sealed class HueBridgeService: BackgroundService {
   }
 
   /// <summary>
-  /// Asks the bridge about one area and tells nobody else.
+  /// Asks the bridge about the area being streamed to and tells nobody else.
   ///
   /// Not <see cref="TryRefreshAreasAsync"/>, because this is asked every few seconds while
   /// a stream runs: that one announces a new list to every page and clears the message on
@@ -346,8 +346,13 @@ public sealed class HueBridgeService: BackgroundService {
 
     try {
       IReadOnlyList<HueArea> areas = await asking.WaitAsync(patience, cancellationToken).ConfigureAwait(false);
-      return new HueAreaReading(Answered: true, areas.FirstOrDefault(area => area.Id == areaId));
-    } catch(Exception e) when(e is HueBridgeException or TimeoutException) {
+      return new HueAreaReading(
+        Answered: true,
+        areas.FirstOrDefault(area => area.Id == areaId),
+        areas.FirstOrDefault(area => area.Id != areaId && area.Streaming));
+    } catch(Exception e) when(!cancellationToken.IsCancellationRequested) {
+      // Whatever went wrong, the answer is the same: nothing was learned. The one asking is
+      // a loop that has to survive every way a bridge can fail, and it asks again.
       // Read, so a request that fails after it was given up on is not an unobserved exception.
       _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
