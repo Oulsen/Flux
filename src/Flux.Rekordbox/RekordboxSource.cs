@@ -60,6 +60,13 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
   private static readonly TimeSpan NamesFor = TimeSpan.FromMilliseconds(250);
 
   /// <summary>
+  /// How long to wait before reading a track's file again for a name it did not give.
+  /// Flux's own number, reasoned: the poll thread should not go to the disk four times a
+  /// second for a file that has none.
+  /// </summary>
+  private static readonly TimeSpan FileNameRetry = TimeSpan.FromSeconds(2);
+
+  /// <summary>
   /// Part of every track id, raised whenever what <see cref="Track"/> answers changes
   /// shape. The page keeps an answer for good under its id, so a new build that answered
   /// the same id differently would be read with the stale answer: a page that had cached a
@@ -76,7 +83,7 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
   private (string Path, string Id, double AtMicros)? named;
 
   /// <summary>What the followed track is called, on which deck it was read, and when.</summary>
-  private (int Deck, string Path, TrackNames Names, string? FileName, double AtMicros)? called;
+  private Called? called;
 
   /// <summary>The last track handed to the page, kept because each page that opens asks for it.</summary>
   private RekordboxTrack? served;
@@ -363,13 +370,12 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
     }
 
     string path = playhead.TrackPath;
-    (int Deck, string Path, TrackNames Names, string? FileName, double AtMicros)? known;
+    Called? known;
     lock(this.trackGate) {
-      known = this.called;
+      known = this.called is { } last && last.Deck == playhead.Deck && last.Path == path ? last : null;
     }
 
-    bool same = known is { } last && last.Deck == playhead.Deck && last.Path == path;
-    if(same && now - known!.Value.AtMicros < NamesFor.TotalMicroseconds) {
+    if(known is not null && now - known.AtMicros < NamesFor.TotalMicroseconds) {
       return;
     }
 
@@ -379,9 +385,30 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
       return;
     }
 
-    string? fileName = same ? known!.Value.FileName : AnlzTrackFile.Name(path);
+    // A read can miss while rekordbox moves something, so a name that was known is only
+    // dropped when it is missing twice running. Not longer than that, or the artist of the
+    // track before, read in the moment of a load, would stay on one that has none.
+    bool bridged = false;
+    if(known is { Bridged: false }) {
+      TrackNames kept = new TrackNames(
+        names.Title ?? known.Names.Title,
+        names.Artist ?? known.Names.Artist,
+        names.Key ?? known.Names.Key);
+      bridged = kept != names;
+      names = kept;
+    }
+
+    // Once per track, and again after a while when the file could not be read: rekordbox
+    // may have been writing it.
+    string? fileName = known?.FileName;
+    double fileAt = known?.FileAtMicros ?? now;
+    if(known is null || (fileName is null && now - fileAt >= FileNameRetry.TotalMicroseconds)) {
+      fileName = AnlzTrackFile.Name(path);
+      fileAt = now;
+    }
+
     lock(this.trackGate) {
-      this.called = (playhead.Deck, path, names, fileName, now);
+      this.called = new Called(playhead.Deck, path, names, bridged, fileName, fileAt, now);
     }
   }
 
@@ -406,6 +433,19 @@ public sealed partial class RekordboxSource: BackgroundService, ISyncSource {
 
   [LoggerMessage(Level = LogLevel.Warning, Message = "Reading rekordbox failed; trying again.")]
   private partial void LogReadFailed(Exception exception);
+
+  /// <summary>
+  /// What a track is called. <paramref name="Bridged"/> says a name in it was missing from
+  /// the newest read and is the one from the read before.
+  /// </summary>
+  private sealed record Called(
+    int Deck,
+    string Path,
+    TrackNames Names,
+    bool Bridged,
+    string? FileName,
+    double FileAtMicros,
+    double AtMicros);
 }
 
 /// <summary>

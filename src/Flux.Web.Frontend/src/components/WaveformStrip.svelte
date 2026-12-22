@@ -94,7 +94,6 @@
         accent: paletteColor(element, '--accent', '#60a5fa'),
         live: paletteColor(element, '--live', '#4ade80'),
       },
-      performance.now(),
     );
 
     const observer = new ResizeObserver((entries) => {

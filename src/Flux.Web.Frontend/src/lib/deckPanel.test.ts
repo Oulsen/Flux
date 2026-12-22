@@ -50,3 +50,10 @@ test('the time left reads as minutes and seconds, rounded up', () => {
   assert.equal(formatTimeLeft(0), '0:00');
   assert.equal(formatTimeLeft(null), '--');
 });
+
+test('the beat keeps its pace past a grid whose last beats share one time', () => {
+  const piled = { ...track, beatTimesMs: [1000, 1200, 1200, 1200], beatsInBar: [1, 2, 3, 4] };
+  assert.equal(beatInBar(piled, 1201), 4);
+  assert.equal(beatInBar(piled, 1204), 4);
+  assert.equal(beatInBar(piled, 1401), 1);
+});

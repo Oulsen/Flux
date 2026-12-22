@@ -188,7 +188,9 @@
        bars, and the strip shows where those bars fall on the track. -->
   {#if store.deck !== null}
     <div class="deck">
-      <DeckPanel held={store.deck} />
+      <div class="track" class:yields={lookOpen}>
+        <DeckPanel held={store.deck} />
+      </div>
       {#if waveformOn}
         <WaveformStrip held={store.deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
       {/if}
@@ -387,6 +389,14 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--gap);
+  }
+
+  /* The look panel opens into the height the rows below it leave, and on a phone or in a
+     short window the track's panel leaves it next to nothing. */
+  @media (max-width: 40rem), (max-height: 45rem) {
+    .track.yields {
+      display: none;
+    }
   }
 
   .deck {

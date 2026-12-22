@@ -12,7 +12,7 @@
   import { beatInBar, formatTimeLeft, timeLeftMs, trackName } from '../lib/deckPanel.ts';
   import { formatBpm, UNKNOWN } from '../lib/format.ts';
   import { followTrack } from '../lib/trackLoader.ts';
-  import { type DeckTrack, type HeldDeck, playheadAt } from '../lib/waveform.ts';
+  import { type DeckTrack, type HeldDeck, SteadyPlayhead } from '../lib/waveform.ts';
 
   interface Props {
     /** The deck and when its frame arrived. Never null here: the caller hides the panel without one. */
@@ -37,11 +37,13 @@
   });
 
   // Carried on between frames, so the beat turns over when it does rather than up to a
-  // frame late. The state only changes when what is shown does.
+  // frame late, and steadied, so a late frame does not turn it back for a moment. The
+  // state only changes when what is shown does.
   $effect(() => {
+    const playhead = new SteadyPlayhead();
     const tick = (): void => {
       frame = requestAnimationFrame(tick);
-      const position = playheadAt(held, performance.now());
+      const position = playhead.at(held, performance.now());
       beat = track === null ? null : beatInBar(track, position);
       left = formatTimeLeft(track === null ? null : timeLeftMs(track, position));
     };

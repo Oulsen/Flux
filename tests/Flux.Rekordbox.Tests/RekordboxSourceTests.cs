@@ -142,6 +142,41 @@ public sealed class RekordboxSourceTests {
   }
 
   [Fact]
+  public void KeepsANameThroughOneReadThatMissesItAndDropsItAfterTwo() {
+    using Rig rig = new Rig();
+    rig.Title = "First Invention";
+    rig.Attach();
+    rig.Play(deck: 0, fromMs: 1_000, forMs: 100);
+
+    rig.Title = null;
+    rig.Play(deck: 0, fromMs: 1_100, forMs: 250);
+    Assert.Equal("First Invention", rig.Source.Deck()!.Title);
+
+    rig.Play(deck: 0, fromMs: 1_350, forMs: 300);
+    Assert.Null(rig.Source.Deck()!.Title);
+    Assert.Equal("Nobody", rig.Source.Deck()!.Artist);
+  }
+
+  [Fact]
+  public void ReadsTheFileAgainForANameItDidNotGive() {
+    using Rig rig = new Rig();
+    byte[] whole = File.ReadAllBytes(rig.PathOf("a"));
+    byte[] nameless = [.. whole];
+    "XXXX"u8.CopyTo(nameless.AsSpan(nameless.AsSpan().IndexOf("PPTH"u8)));
+    File.WriteAllBytes(rig.PathOf("a"), nameless);
+    rig.Attach();
+    rig.Play(deck: 0, fromMs: 1_000, forMs: 100);
+    Assert.Null(rig.Source.Deck()!.FileName);
+
+    File.WriteAllBytes(rig.PathOf("a"), whole);
+    rig.Play(deck: 0, fromMs: 1_100, forMs: 1_000);
+    Assert.Null(rig.Source.Deck()!.FileName);
+
+    rig.Play(deck: 0, fromMs: 2_100, forMs: 1_500);
+    Assert.Equal("track", rig.Source.Deck()!.FileName);
+  }
+
+  [Fact]
   public void ReadsTheNamesAgainAfterAMomentOnTheSameTrack() {
     using Rig rig = new Rig();
     rig.Title = "First Invention";
@@ -435,8 +470,8 @@ public sealed class RekordboxSourceTests {
 
     internal FakeRekordbox Process { get; } = new FakeRekordbox();
 
-    /// <summary>The title the next reads find, for a table with chains for the names.</summary>
-    internal string Title { get; set; } = "Invented Title";
+    /// <summary>The title the next reads find; null for a read that misses it.</summary>
+    internal string? Title { get; set; } = "Invented Title";
 
     /// <summary>
     /// What successive attaches answer. A null throws, and an empty queue answers that
@@ -500,7 +535,7 @@ public sealed class RekordboxSourceTests {
       FakeProcessMemory memory = new FakeProcessMemory();
       Rekordbox7219.Deck(memory, deck, bpm, (long)Math.Round(positionMs * 44.1), this.PathOf(track));
       Rekordbox7219.Master(memory, (byte)deck);
-      Rekordbox7219.Names(memory, deck, Encoding.UTF8.GetBytes(this.Title), "Nobody"u8.ToArray(), "8A"u8.ToArray());
+      Rekordbox7219.Names(memory, deck, this.Title is { } title ? Encoding.UTF8.GetBytes(title) : null, "Nobody"u8.ToArray(), "8A"u8.ToArray());
       this.Process.Memory = memory;
       this.Clock.Advance(StepMicros);
       this.Process.Step();
