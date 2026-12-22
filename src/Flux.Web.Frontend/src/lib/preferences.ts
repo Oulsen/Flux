@@ -113,7 +113,7 @@ export function readDrawerTab(storage: PreferenceStore | null): DrawerTab {
   const saved = read(storage, DRAWER_TAB_KEY);
 
   if (saved !== null && Object.hasOwn(FORMER_TABS, saved)) {
-    return FORMER_TABS[saved];
+    return FORMER_TABS[saved] ?? DRAWER_TABS[0];
   }
 
   return DRAWER_TABS.find((tab) => tab === saved) ?? 'lights';

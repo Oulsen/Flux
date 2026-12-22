@@ -198,7 +198,7 @@
         format={hueSpeedLabel}
         hint="How fast the colour travels round the wheel."
         detail="Still holds it. On the screen only - the lights change colour with the music."
-        commit={(hueSpeed) => setStage({ hueSpeed })}
+        commit={(hueSpeed: number) => setStage({ hueSpeed })}
       />
     {/if}
 
@@ -219,7 +219,7 @@
       format={(bands) => `${bands} bars`}
       hint="How many bars the spectrum is divided into."
       detail="The whole 30 Hz to 16 kHz range is drawn at every setting - this changes the resolution, not how far up it goes."
-      commit={(bands) => setStage({ bands })}
+      commit={(bands: number) => setStage({ bands })}
     />
 
     <RangeSetting
@@ -232,7 +232,7 @@
       format={trailMsLabel}
       hint="How long the picture leaves a fading afterimage behind it."
       detail="Off draws every frame clean. On the screen only - the lights trail a beat by their pulse length."
-      commit={(trailMs) => setStage({ trailMs })}
+      commit={(trailMs: number) => setStage({ trailMs })}
     />
   {/if}
 </div>
