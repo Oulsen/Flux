@@ -112,6 +112,22 @@ numbers nobody has ever heard.
 - Everything committed is written as if the repo were already public: commit
   messages, branch names, PR bodies, comments, docs. No internal chatter, no
   jokes on disk.
+- The GitHub issues are the roadmap and the only to-do list. Work found along the
+  way becomes an issue once the user agrees; a defect in something not released
+  yet is simply fixed. After the merge into `develop` the issue is closed by hand
+  with "Fixed in #N." or "Done in #N.".
+- Issue titles are plain language with a prefix, and carry the matching label:
+  `(FEATURE)` something Flux lets you do, `(BUG)`, `(DEV)` our own tools, tests,
+  docs and reviews, `(ANALYSIS) ...?` an idea that needs research first, phrased
+  as a question and ending in a decision. Milestones are versions, plus `Later`
+  for planned work without one.
+- Issue bodies: "What it adds" / "What goes wrong" / "The question" in plain
+  words, "Who notices it" (left out when only a developer does), "Done when" (a
+  checklist), "Technical notes" (short, with the test group; long details in a
+  collapsed `<details>` block) and "Related". The test group says what the check
+  by hand needs: A nothing, B the Flux window or a phone, C the lights in the room
+  or rekordbox on screen, D the FLX-10. Issues that touch one area share a PR, with
+  a `Refs #N` for each.
 - Commit messages: imperative mood, specific about what changed.
 - Branches: `type/short-description`, lowercase. Every change reaches
   `develop` through a PR, squash-merged; the PR body becomes the commit
@@ -185,7 +201,7 @@ numbers nobody has ever heard.
 
 ## Working notes
 
-If a `.plan/` folder exists locally, it holds gitignored working notes: read
-`.plan/PROGRESS.md` first and update it last (dated log entry, absolute
-dates). It is intentionally never committed; do not reference its contents in
-committed text.
+If a `.plan/` folder exists locally, it is a gitignored archive: the measurements
+and the reasons behind earlier decisions. Search it when a question is about why
+something is the way it is. Open work goes into an issue, not in there. It is
+intentionally never committed; do not reference its contents in committed text.
