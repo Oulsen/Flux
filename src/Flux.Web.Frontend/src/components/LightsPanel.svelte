@@ -14,6 +14,8 @@
     engine: HueEngineData;
     /** Non-null exactly while Flux is streaming. The only field that says so. */
     light: LightData | null;
+    /** Whether Flux is getting a dropped stream back, which a stop calls off. */
+    reopening: boolean;
     /** Whether the beat source names phrases, for the control that follows them. */
     phrases: boolean;
     setEngine: (change: Partial<HueEngineData>) => void;
@@ -21,9 +23,10 @@
     stopStream: () => void;
   }
 
-  const { hue, engine, light, phrases, setEngine, startStream, stopStream }: Props = $props();
+  const { hue, engine, light, reopening, phrases, setEngine, startStream, stopStream }: Props = $props();
 
   const streaming = $derived(light !== null);
+  const wanted = $derived(streaming || reopening);
 </script>
 
 <!--
@@ -47,11 +50,11 @@
       class="action"
       class:live={streaming}
       disabled={hue.selectedAreaId === null}
-      onclick={streaming ? stopStream : startStream}
+      onclick={wanted ? stopStream : startStream}
     >
       <!-- "sync" rather than "lights": the button does not switch anything on, it takes
            the room over from whatever had it and hands it back on stop. -->
-      {streaming ? 'stop light sync' : 'start light sync'}
+      {wanted ? 'stop light sync' : 'start light sync'}
     </button>
 
     {#if light !== null}
@@ -59,6 +62,8 @@
            showing it: a stream quietly achieving half its rate is otherwise
            indistinguishable from lights that are less smooth than expected. -->
       <p class="rate">{formatRate(light.fps)} frames a second to the bridge</p>
+    {:else if reopening}
+      <p class="rate">the lights lost their stream, opening it again</p>
     {/if}
   </div>
 

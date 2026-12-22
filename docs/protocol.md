@@ -191,6 +191,10 @@ the key rides in a query on `phoneUrl`, which a page only ever shows as a QR cod
 its look refused as `invalid_data` rather than quietly applied without a speed it never
 chose. The version stays 2.
 
+`state` then gained `reopening`, which is an addition. An older page ignores it and reads
+`light` as null, which is true: nothing is streaming. It offers its start button, and a
+`startStream` during the attempts is answered as accepted. The version stays 2.
+
 ## Units and conventions
 
 | Field | Unit |
@@ -305,7 +309,8 @@ changed. It is a snapshot and is never a delta.
     ]
   },
   "diagnostics": { "reanchorMaxBeats": 0.0, "packets": 4821 },
-  "preview": null
+  "preview": null,
+  "reopening": false
 }}
 ```
 
@@ -320,6 +325,7 @@ changed. It is a snapshot and is never a delta.
 | `diagnostics` | object | Health counters for the active source |
 | `preview` | object or **null** | What the light engine would be sending while nothing streams. **Null whenever `light` is present** |
 | `deck` | object or **null** | The rekordbox deck being followed and where its playhead is. Null while none is, and always in a build that reads no DJ program |
+| `reopening` | bool | Whether the stream dropped and Flux is opening it again. **Only ever true while `light` is null** |
 
 `sourceState` distinguishes three situations that a single boolean would blur:
 
@@ -589,6 +595,22 @@ running, and a zero would read as a stream that is running and failing. Why it
 is not running is `hue`'s question, not this one's - no bridge, no area chosen,
 somebody pressed stop, or the bridge's one session belongs to another
 application.
+
+### `state.reopening`
+
+True from the moment Flux finds that the bridge has ended its stream until the stream is
+open again, somebody sends `stopStream`, another room is chosen, or the room turns out to
+belong to another application. `light` is null for all of it, because the room is not lit,
+and `preview` carries the picture.
+
+It is a field of its own because `light` being null leaves a page with the wrong button.
+The light sync somebody asked for is still wanted, so what a page has to offer is stop.
+`hue.message` carries the same news in words, and says why when Flux gives up.
+
+**Flux asks the bridge, because nothing else would tell it.** Frames go out over UDP, so a
+send succeeds whether or not a session is there to receive it, and `light.fps` reads a
+perfect 50 into a dark room. A bridge that does not answer is not a drop: the session may
+be alive behind a bad link, so `light` stays and `hue.message` says that the bridge is quiet.
 
 ### `state.preview`
 

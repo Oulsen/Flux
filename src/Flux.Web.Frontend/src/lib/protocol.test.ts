@@ -67,6 +67,12 @@ test('a state absent its optional frames reads them as null', () => {
   assert.equal(decoded?.preview, null);
 });
 
+test('a state says whether a dropped stream is being reopened, and an older server never does', () => {
+  assert.equal(decodeState(state)?.reopening, false);
+  assert.equal(decodeState({ ...state, reopening: true })?.reopening, true);
+  assert.equal(decodeState({ ...state, reopening: 'yes' }), null);
+});
+
 test('a state whose sources are not a list is rejected', () => {
   assert.equal(decodeState({ ...state, sources: 'link' }), null);
   assert.equal(decodeState({ ...state, diagnostics: null }), null);

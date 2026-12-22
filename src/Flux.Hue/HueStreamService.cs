@@ -26,11 +26,16 @@ namespace Flux.Hue;
 /// What each light was sent, and where it listens on the frequency axis. Empty until a
 /// frame has gone out.
 /// </param>
+/// <param name="Reopening">
+/// Whether a stream that dropped is being opened again. Never alongside
+/// <paramref name="Running"/>: the room is not lit, and a stop still ends the attempts.
+/// </param>
 public readonly record struct HueStreamStatus(
   bool Running,
   double Fps,
   HueColor? Color = null,
-  IReadOnlyList<LightChannel>? Channels = null);
+  IReadOnlyList<LightChannel>? Channels = null,
+  bool Reopening = false);
 
 /// <summary>One light, as a page is shown it.</summary>
 /// <param name="At">Where it listens on the frequency axis, 0 for the kick and 1 for the top.</param>
@@ -183,7 +188,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       // more.
       return this.running && this.current is { } session
         ? new HueStreamStatus(Running: true, session.Fps, session.Rendered, session.Lights())
-        : new HueStreamStatus(Running: false, Fps: 0, Color: null);
+        : new HueStreamStatus(Running: false, Fps: 0, Color: null, Reopening: this.recovery is not null);
     }
   }
 
@@ -203,17 +208,16 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   public async Task<bool> StartAsync(CancellationToken cancellationToken) {
     HueBridge located;
     HueCredentials keys;
-    Guid areaId;
     Session session;
-    CancellationToken token;
 
     lock(this.gate) {
-      if(this.running || this.starting || !this.options.Value.Enabled) {
+      if(this.running || this.starting || this.recovery is not null || !this.options.Value.Enabled) {
         // A handshake in flight answers yes, even though nothing is streaming yet. The
         // second client pressing start is watching the first attempt succeed, and false
         // here reaches them as the refusal text - choose a reachable room, stop whatever
-        // else is streaming - a moment before the lights come on.
-        return this.running || this.starting;
+        // else is streaming - a moment before the lights come on. A dropped stream being
+        // reopened is the same case, only longer.
+        return this.running || this.starting || this.recovery is not null;
       }
 
       HueConnection connection = this.bridge.Connection;
@@ -225,34 +229,55 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
       located = bridgeNow;
       keys = keysNow;
-      areaId = chosen;
-
-      session = new Session(areaId);
-      this.current = session;
-      token = session.Cancellation.Token;
-
-      // Not `running`. That flag is what the page reads as "Flux is streaming", and a
-      // handshake in progress is not streaming - saying otherwise is how a stream that
-      // never opened ends up displayed as one sending zero frames a second.
-      this.starting = true;
+      session = this.Claim(new Session(chosen));
     }
+
+    return await this.OpenSessionAsync(located, keys, session, this.IsAreaFreeAsync, cancellationToken).ConfigureAwait(false);
+  }
+
+  /// <summary>Makes a session the current one, with its handshake still to come. Called with the gate held.</summary>
+  private Session Claim(Session session) {
+    this.current = session;
+
+    // Not `running`. That flag is what the page reads as "Flux is streaming", and a
+    // handshake in progress is not streaming - saying otherwise is how a stream that
+    // never opened ends up displayed as one sending zero frames a second.
+    this.starting = true;
+
+    return session;
+  }
+
+  /// <summary>Opens a claimed session and starts its pump, or gives the claim back.</summary>
+  /// <param name="located">The bridge to open against.</param>
+  /// <param name="keys">Its credentials.</param>
+  /// <param name="session">The session <see cref="Claim"/> made current.</param>
+  /// <param name="isFree">The pre-flight, or null for a caller that has just asked.</param>
+  /// <param name="cancellationToken">Ends the attempt.</param>
+  private async Task<bool> OpenSessionAsync(
+    HueBridge located,
+    HueCredentials keys,
+    Session session,
+    Func<Guid, CancellationToken, Task<bool>>? isFree,
+    CancellationToken cancellationToken) {
+    CancellationToken token = session.Cancellation.Token;
 
     try {
       using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, token);
 
-      if(!await this.IsAreaFreeAsync(areaId, linked.Token).ConfigureAwait(false)) {
+      if(isFree is not null && !await isFree(session.AreaId, linked.Token).ConfigureAwait(false)) {
         return false;
       }
 
-      IHueStream stream = await this.OpenAsync(located, keys, areaId, linked.Token).ConfigureAwait(false);
+      IHueStream stream = await this.OpenAsync(located, keys, session.AreaId, linked.Token).ConfigureAwait(false);
 
       lock(this.gate) {
-        if(token.IsCancellationRequested || !ReferenceEquals(this.current, session)) {
+        if(linked.IsCancellationRequested || !ReferenceEquals(this.current, session)) {
           stream.Dispose();
           return false;
         }
 
         this.running = true;
+        this.recovery = null;
         session.Thread = new Thread(() => this.Run(stream, session)) {
           Name = "Flux Hue stream",
           IsBackground = true,
@@ -265,6 +290,8 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
         session.Thread.Start();
       }
+
+      this.WatchAsync(session, token).FireAndForget(this.logger, "watching the light stream");
 
       // Whatever was said about the last attempt does not apply to this one.
       this.bridge.Note(null);
@@ -312,10 +339,8 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     await this.bridge.TryRefreshAreasAsync(cancellationToken).ConfigureAwait(false);
 
     if(this.bridge.Connection.Areas.FirstOrDefault(area => area.Id == areaId) is not { } area) {
-      const string gone = "That room is no longer on the bridge. Choose another one.";
-
-      this.logger.LogWarning("{Message}", gone);
-      this.bridge.Note(gone);
+      this.logger.LogWarning("{Message}", Gone);
+      this.bridge.Note(Gone);
       return false;
     }
 
@@ -323,7 +348,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       // Said on screen and not only to the console. A refusal nobody can see is barely
       // an improvement on the hang it replaced: the user presses a button, nothing
       // happens, and the reason is in a log they are not reading.
-      string busy = $"'{area.Name.Trim()}' is already being streamed to by another application - Hue Sync, most likely. Stop that first, then refresh the rooms.";
+      string busy = Busy(area);
 
       this.logger.LogWarning("{Message}", busy);
       this.bridge.Note(busy);
@@ -331,6 +356,12 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     }
 
     return true;
+  }
+
+  private const string Gone = "That room is no longer on the bridge. Choose another one.";
+
+  private static string Busy(HueArea area) {
+    return $"'{area.Name.Trim()}' is already being streamed to by another application - Hue Sync, most likely. Stop that first, then refresh the rooms.";
   }
 
   /// <summary>
@@ -341,27 +372,38 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
     try {
       return await opening.WaitAsync(OpenTimeout, cancellationToken).ConfigureAwait(false);
+    } catch(OperationCanceledException) {
+      // Somebody pressed stop during the handshake, which goes on without them.
+      this.CloseWhenOpen(opening);
+      throw;
     } catch(TimeoutException e) {
-      // Abandoned rather than cancelled, because the handshake underneath cannot be
-      // cancelled. The continuation is not tidiness: a session that completes after
-      // this point belongs to nobody, and an undisposed one holds the bridge's only
-      // slot until Flux exits.
-      opening.ContinueWith(
-        finished => {
-          if(finished.IsCompletedSuccessfully) {
-            finished.Result.Dispose();
-          } else if(finished.Exception is { } failure) {
-            this.logger.LogDebug(failure.GetBaseException(), "The abandoned light stream session never opened.");
-          }
-        },
-        CancellationToken.None,
-        TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default).FireAndForget(this.logger, "closing an abandoned light stream session");
+      this.CloseWhenOpen(opening);
 
       throw new HueBridgeException(
         $"The bridge did not open a light stream within {OpenTimeout.TotalSeconds:F0} seconds. The usual cause is another application holding its one entertainment session.",
         e);
     }
+  }
+
+  /// <summary>
+  /// Closes a session nobody is waiting for any more, as soon as it opens.
+  ///
+  /// The handshake underneath cannot be cancelled, only walked away from. A session that
+  /// completes after that belongs to nobody, and an undisposed one holds the bridge's only
+  /// slot until Flux exits.
+  /// </summary>
+  private void CloseWhenOpen(Task<IHueStream> opening) {
+    opening.ContinueWith(
+      finished => {
+        if(finished.IsCompletedSuccessfully) {
+          finished.Result.Dispose();
+        } else if(finished.Exception is { } failure) {
+          this.logger.LogDebug(failure.GetBaseException(), "The abandoned light stream session never opened.");
+        }
+      },
+      CancellationToken.None,
+      TaskContinuationOptions.ExecuteSynchronously,
+      TaskScheduler.Default).FireAndForget(this.logger, "closing an abandoned light stream session");
   }
 
   /// <summary>
@@ -372,15 +414,18 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   /// </summary>
   public void Stop() {
     Session? leaving;
+    bool changed;
 
     lock(this.gate) {
       leaving = this.current;
       leaving?.Cancellation.Cancel();
+
+      changed = this.recovery is not null;
+      this.recovery?.Cancellation.Cancel();
+      this.recovery = null;
     }
 
     leaving?.Thread?.Join(StopTimeout);
-
-    bool changed = false;
 
     lock(this.gate) {
       // Cleared here and not only in the pump's own finally, which is the fix for a real
@@ -392,7 +437,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       // it has no pump to abandon and its own start is about to tidy it away.
       if(ReferenceEquals(this.current, leaving) && leaving is { Thread: not null }) {
         this.current = null;
-        changed = this.running;
+        changed |= this.running;
         this.running = false;
       }
     }
@@ -432,11 +477,13 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     Guid target;
 
     lock(this.gate) {
-      if(!this.running || this.current is not { Thread: not null } session) {
+      if(this.running && this.current is { Thread: not null } session) {
+        target = session.AreaId;
+      } else if(this.recovery is { } reopening) {
+        target = reopening.AreaId;
+      } else {
         return;
       }
-
-      target = session.AreaId;
     }
 
     if(connection.Bridge is not null && connection.SelectedAreaId == target) {
@@ -453,6 +500,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
   private void Run(IHueStream stream, Session session) {
     CancellationToken token = session.Cancellation.Token;
+    bool failed = false;
 
     try {
       this.logger.LogInformation(
@@ -471,6 +519,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       // every other page down with a light stream. The same rule holds for the Link
       // listener: a peripheral that cannot be reached must never be able to stop Flux.
       this.logger.LogError(e, "The light stream ended with an error.");
+      failed = true;
     } finally {
       try {
         stream.Dispose();
@@ -480,6 +529,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       }
 
       bool mine;
+      Recovery? reopening = null;
 
       lock(this.gate) {
         // Only the session that still owns the service may clear its state. A pump that
@@ -490,16 +540,27 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
         mine = ReferenceEquals(this.current, session);
 
         if(mine) {
+          // Whoever stops a stream cancels it first, so a send that failed on its own is
+          // the network going away, and the room is worth getting back.
+          if(failed && !token.IsCancellationRequested) {
+            reopening = this.BeginRecovery(session);
+          }
+
           this.current = null;
           this.running = false;
         }
+
+        // Ends the watch over this session, which has nothing else to tell it.
+        session.Cancellation.Cancel();
       }
 
       session.Dispose();
 
       this.logger.LogInformation("The light stream has stopped.");
 
-      if(mine) {
+      if(reopening is not null) {
+        this.RecoverAsync(reopening).FireAndForget(this.logger, "reopening the light stream");
+      } else if(mine) {
         this.Changed?.Invoke();
       }
     }
@@ -648,6 +709,17 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
     /// <summary>The area this session opened against, so a change of target is noticeable.</summary>
     public Guid AreaId { get; }
+
+    /// <summary>
+    /// The bridge's id for Flux, learned from the first look at the running stream. A
+    /// different one later means another application has taken the room.
+    /// </summary>
+    public Guid? Streamer { get; set; }
+
+    /// <summary>How many attempts it took to get here since a session last held.</summary>
+    public int Attempts { get; init; }
+
+    public long StartedAt { get; } = Stopwatch.GetTimestamp();
 
     public CancellationTokenSource Cancellation { get; } = new CancellationTokenSource();
 

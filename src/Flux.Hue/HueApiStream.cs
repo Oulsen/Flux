@@ -4,6 +4,7 @@ using HueApi.Entertainment.Models;
 using HueApi.Models;
 using HueApi.Models.Exceptions;
 using System.Net.Sockets;
+using System.Text.Json;
 
 namespace Flux.Hue;
 
@@ -53,7 +54,9 @@ internal sealed class HueApiStreamFactory: IHueStreamFactory {
       await client.ConnectAsync(areaId).ConfigureAwait(false);
 
       return new HueApiStream(client, group, layer);
-    } catch(Exception e) when(e is HueException or HueEntertainmentException or HttpRequestException or SocketException) {
+    } catch(Exception e) when(e is HueException or HueEntertainmentException or HttpRequestException or SocketException
+      or IOException or JsonException or UnauthorizedAccessException) {
+      // IOException is what a failed DTLS handshake arrives as.
       client.Dispose();
       throw new HueBridgeException(
         $"The bridge at {bridge.Address} would not open a light stream. The usual cause is another application holding its one entertainment session.",

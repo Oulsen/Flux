@@ -69,6 +69,21 @@ public sealed class WireFormatTests {
   }
 
   [Fact]
+  public void StateSaysWhetherADroppedStreamIsBeingReopened() {
+    StateData state = new StateData(
+      "audio",
+      "live",
+      [],
+      Grid: null,
+      new AlignmentData(Aligned: false, Method: null),
+      Light: null,
+      new DiagnosticsData(0.0));
+
+    Assert.False(Payload(Frames.State(state), "state").GetProperty("reopening").GetBoolean());
+    Assert.True(Payload(Frames.State(state with { Reopening = true }), "state").GetProperty("reopening").GetBoolean());
+  }
+
+  [Fact]
   public void StateCarriesTheDeckAndSaysNullWhenThereIsNone() {
     StateData state = new StateData(
       "rekordbox",

@@ -334,6 +334,12 @@ export interface StateData {
    * and in a build that reads no DJ program. Absent from a server older than the field.
    */
   deck?: DeckData | null;
+  /**
+   * Whether the bridge dropped the stream and Flux is opening it again. Only ever true
+   * while `light` is null, and `stopStream` ends the attempts. False from a server older
+   * than the field.
+   */
+  reopening: boolean;
 }
 
 /** The deck followed, sent with every state. See `docs/protocol.md`. */
@@ -689,12 +695,13 @@ export function decodeState(data: unknown): StateData | null {
       diagnostics: 'record',
       preview: 'record?',
       deck: 'record?',
+      reopening: 'boolean?',
     })
   ) {
     return null;
   }
 
-  return { ...data, grid: data.grid ?? null, light: data.light ?? null, preview: data.preview ?? null } as unknown as StateData;
+  return { ...data, grid: data.grid ?? null, light: data.light ?? null, preview: data.preview ?? null, reopening: data.reopening ?? false } as unknown as StateData;
 }
 
 export function decodeDevices(data: unknown): DevicesData | null {

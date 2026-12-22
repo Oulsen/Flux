@@ -217,6 +217,7 @@
           hue={store.hue}
           engine={{ ...store.hue.engine, ...store.pendingEngine }}
           light={store.light}
+          reopening={store.reopening}
           phrases={store.source === 'rekordbox'}
           setEngine={commands.setLightSettings}
           startStream={commands.startStream}

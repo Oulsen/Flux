@@ -140,6 +140,9 @@ export class FluxStore {
   /** Non-null exactly while Flux is streaming to a bridge. */
   light = $state<LightData | null>(null);
 
+  /** Whether Flux is getting a dropped stream back. Never true alongside `light`. */
+  reopening = $state(false);
+
   /** The engine's picture while nothing streams. Never non-null alongside `light`. */
   preview = $state<PreviewData | null>(null);
 
@@ -294,6 +297,7 @@ export class FluxStore {
     this.alignment = state.alignment;
     this.grid = state.grid;
     this.light = state.light;
+    this.reopening = state.reopening;
     this.preview = state.preview ?? null;
     this.deck = state.deck ? { deck: state.deck, receivedAt: performance.now() } : null;
     this.diagnostics = state.diagnostics;
@@ -428,6 +432,7 @@ export class FluxStore {
     // A stream Flux may or may not still be running is not a measured frame rate,
     // and this field's whole contract is that a number in it was measured.
     this.light = null;
+    this.reopening = false;
     this.preview = null;
 
     // `hue` is deliberately kept, unlike everything above it. A reconnect brings a

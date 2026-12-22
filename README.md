@@ -117,6 +117,9 @@ Around them:
 - **A steady stream.** An encrypted 50 Hz stream, with the rate actually
   achieved shown on screen. Bulbs render about 25 updates a second over Zigbee
   whatever the stream does.
+- **Back after a dropout.** When the bridge drops the stream, the page says so and
+  Flux opens it again by itself. A room that another app has taken over is left
+  alone.
 - **Per-bulb light.** A new hue every few bars, landing on the downbeat.
   Brightness pulses on the beat and fades: the whole room on the downbeat, then
   a smaller pulse moving outward through the room over the rest of the bar, and
