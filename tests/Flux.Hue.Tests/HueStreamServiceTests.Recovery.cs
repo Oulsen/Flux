@@ -453,6 +453,7 @@ public partial class HueStreamServiceTests {
     harness.Client.LivesAt = moved.Address;
     harness.Client.Areas = [Booth];
     harness.Client.Bridges = [moved];
+    harness.Client.AtAddress[moved.Address] = moved;
 
     await WaitUntilAsync(() => harness.Factory.Reopened.Sends > 0);
     Assert.Equal(moved, harness.Bridge.Connection.Bridge);
@@ -466,6 +467,7 @@ public partial class HueStreamServiceTests {
     HueBridge moved = harness.Bridge.Connection.Bridge! with { Address = "192.168.1.77" };
     TaskCompletionSource<IReadOnlyList<HueBridge>> answer = new TaskCompletionSource<IReadOnlyList<HueBridge>>();
     harness.Client.DiscoverAnswer = () => answer.Task;
+    harness.Client.AtAddress[moved.Address] = moved;
 
     Task search = harness.Bridge.FindMovedBridgeAsync(TestContext.Current.CancellationToken);
     await harness.Bridge.ForgetAsync(TestContext.Current.CancellationToken);

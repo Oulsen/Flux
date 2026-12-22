@@ -202,6 +202,55 @@ public class HueBridgeServiceTests {
     Assert.Equal(Bridge, harness.Service.Connection.Bridge);
   }
 
+  /// <summary>The old bridge was reset and is still on, so it answers and refuses Flux's key.</summary>
+  [Fact]
+  public async Task LookingForBridgesListsTheNewOneWhileTheOldOneStillAnswers() {
+    HueBridge replacement = new HueBridge("ecb5fafffe0dbeef", "192.168.1.60");
+    Harness harness = new Harness(stored: settings => settings.Stored = new HueSettings(null, null, LastBridgeAddress: Bridge.Address));
+    harness.Credentials.Stored = Credentials;
+    harness.Client.AtAddress[Bridge.Address] = Bridge;
+    harness.Client.AreasThrows = new HueBridgeException("unauthorized user");
+    harness.Client.Bridges = [replacement];
+    await harness.RunStartupAsync();
+
+    await harness.Service.DiscoverAsync(TestContext.Current.CancellationToken);
+
+    Assert.Contains(replacement, harness.Service.Connection.Discovered);
+    Assert.Equal(1, harness.Client.DiscoverCalls);
+  }
+
+  [Theory]
+  [InlineData(null, 1)]
+  [InlineData("192.168.1.51", 0)]
+  public async Task LooksForAMovedBridgeOnlyWithoutAConfiguredAddress(string? configured, int searches) {
+    Harness harness = new Harness(options => options.BridgeAddress = configured);
+    harness.Credentials.Stored = Credentials;
+    harness.Client.Bridges = [Bridge];
+    harness.Client.Areas = [Living];
+    await harness.RunStartupAsync();
+    int before = harness.Client.DiscoverCalls;
+
+    await harness.Service.FindMovedBridgeAsync(TestContext.Current.CancellationToken);
+
+    Assert.Equal(searches, harness.Client.DiscoverCalls - before);
+  }
+
+  /// <summary>The discovery service on the internet can list an address the bridge has left.</summary>
+  [Fact]
+  public async Task ABridgeThatDoesNotAnswerWhereItWasFoundKeepsItsAddress() {
+    Harness harness = new Harness();
+    harness.Credentials.Stored = Credentials;
+    harness.Client.Bridges = [Bridge];
+    harness.Client.Areas = [Living];
+    await harness.RunStartupAsync();
+
+    harness.Client.Bridges = [Bridge with { Address = "192.168.1.20" }];
+    await harness.Service.FindMovedBridgeAsync(TestContext.Current.CancellationToken);
+
+    Assert.Equal(Bridge, harness.Service.Connection.Bridge);
+    Assert.Equal(Bridge.Address, harness.Settings.Stored.LastBridgeAddress);
+  }
+
   [Fact]
   public async Task ReportsAnAreaSomethingElseIsAlreadyStreamingTo() {
     // The busy pre-flight: read before anything opens a socket, because the failure

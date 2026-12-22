@@ -48,7 +48,7 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
       // results: somebody who names an address has already answered the question
       // discovery exists to ask, and returning a list for them to choose from again
       // would be a strange way to honour it.
-      return [await DescribeAsync(configured, cancellationToken).ConfigureAwait(false)];
+      return [await DescribeAsync(configured, timeout, cancellationToken).ConfigureAwait(false)];
     }
 
     // mDNS and SSDP together, and concurrently, because they are both passive listens
@@ -129,15 +129,9 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
       return null;
     }
 
-    Task<HueBridge> asking = DescribeAsync(address, cancellationToken);
-
-    // Its error is read whatever happens below: an address given up on can still fail later,
-    // and would be reported as an error nobody looked at.
-    _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-
     try {
-      return await asking.WaitAsync(HintTimeout, cancellationToken).ConfigureAwait(false);
-    } catch(Exception e) when(e is HueBridgeException or TimeoutException) {
+      return await DescribeAsync(address, HintTimeout, cancellationToken).ConfigureAwait(false);
+    } catch(HueBridgeException) {
       // A hint that did not pay off is not a failure worth reporting: the address is
       // remembered precisely because it might be stale.
       return null;
@@ -220,15 +214,23 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
     }
   }
 
-  private async Task<HueBridge> DescribeAsync(string address, CancellationToken cancellationToken) {
+  /// <param name="address">Where to ask.</param>
+  /// <param name="patience">How long it gets. The library's own request takes no cancellation, so it is walked away from.</param>
+  /// <param name="cancellationToken">Ends the wait.</param>
+  private static async Task<HueBridge> DescribeAsync(string address, TimeSpan patience, CancellationToken cancellationToken) {
     // Asked without a key on purpose: the identity of a bridge is not privileged, and
     // this runs before there are any credentials to ask with. What it buys is that a
     // configured address still produces the same bridge id discovery would have
     // found, so credentials belong to a bridge rather than to a line in a settings
     // file.
     try {
-      BridgeConfig? config = await new LocalHueApi(address, string.Empty).GetConfigAsync().ConfigureAwait(false);
-      cancellationToken.ThrowIfCancellationRequested();
+      Task<BridgeConfig?> asking = new LocalHueApi(address, string.Empty).GetConfigAsync();
+
+      // Its error is read whatever happens below: an address given up on can still fail later,
+      // and would be reported as an error nobody looked at.
+      _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
+      BridgeConfig? config = await asking.WaitAsync(patience, cancellationToken).ConfigureAwait(false);
 
       if(config is null || string.IsNullOrEmpty(config.BridgeId)) {
         throw new HueBridgeException($"Whatever answered at {address} did not identify itself as a Hue bridge.");
@@ -239,7 +241,7 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
       // The last is a web page: a router or a NAS that holds the bridge's old address now, or
       // a bridge that is starting up.
       throw new HueBridgeException($"No Hue bridge answered at {address}.", e);
-    } catch(OperationCanceledException e) when(!cancellationToken.IsCancellationRequested) {
+    } catch(Exception e) when(e is TimeoutException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested)) {
       throw new HueBridgeException($"The bridge at {address} took too long to answer.", e);
     }
   }
