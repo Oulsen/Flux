@@ -655,7 +655,8 @@ Null in a build with no Hue support, which has no engine to preview.
 
 The deck the rekordbox source follows, whichever source is active, so the page can
 draw the track's waveform under a playhead and the track's beatgrid over it, and say
-what the track is.
+what the track is. The page shows it only while `source` is `rekordbox` or `link`: under
+the others the room may be playing something else.
 
 ```json
 "deck": { "number": 2, "track": "3f9a0c27d1e84b65", "positionMs": 61250.5, "rate": 1.05, "playing": true,

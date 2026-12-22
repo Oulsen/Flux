@@ -12,6 +12,16 @@ import { beatAt, type DeckTrack } from './waveform.ts';
 /** rekordbox counts its bars in fours, whatever Flux's quantum is. */
 const BEATS_PER_BAR = 4;
 
+/**
+ * Whether the deck belongs on the stage while `source` drives the beat. The deck is
+ * rekordbox's, and so are the beats Link brings; following the audio input or a tap, the
+ * room may be playing something else altogether, and a track named there would be taken
+ * for what is heard.
+ */
+export function showsDeck(source: string | null): boolean {
+  return source === 'rekordbox' || source === 'link';
+}
+
 /** What the panel calls the track, and whether that is a stand-in for a title nobody could read. */
 export interface TrackName {
   text: string;

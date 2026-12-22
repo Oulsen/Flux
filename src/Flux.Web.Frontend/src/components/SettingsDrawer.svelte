@@ -19,6 +19,7 @@
   import RangeSetting from './RangeSetting.svelte';
   import StagePanel from './StagePanel.svelte';
   import UpdateNotice from './UpdateNotice.svelte';
+  import { showsDeck } from '../lib/deckPanel.ts';
   import type { FluxCommands } from '../lib/commands.ts';
   import type { FluxStore } from '../lib/flux.svelte.ts';
   import { bridgeNeedsSetup, showsRooms } from '../lib/hue.ts';
@@ -289,7 +290,7 @@
       <StagePanel
         on={stageOn}
         {waveformOn}
-        hasDeck={store.deck !== null}
+        hasDeck={showsDeck(store.source) && store.deck !== null}
         {setWaveformOn}
         {waveformStyle}
         {setWaveformStyle}

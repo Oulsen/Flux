@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beatInBar, formatTimeLeft, timeLeftMs, trackLengthMs, trackName } from './deckPanel.ts';
+import { beatInBar, formatTimeLeft, showsDeck, timeLeftMs, trackLengthMs, trackName } from './deckPanel.ts';
 import type { DeckData } from './protocol.ts';
 import type { DeckTrack } from './waveform.ts';
 
@@ -56,4 +56,8 @@ test('the beat keeps its pace past a grid whose last beats share one time', () =
   assert.equal(beatInBar(piled, 1201), 4);
   assert.equal(beatInBar(piled, 1204), 4);
   assert.equal(beatInBar(piled, 1401), 1);
+});
+
+test('the deck is only shown while the beat can be the one rekordbox plays', () => {
+  assert.deepEqual(['rekordbox', 'link', 'audio', 'manual', null].map(showsDeck), [true, true, false, false, false]);
 });

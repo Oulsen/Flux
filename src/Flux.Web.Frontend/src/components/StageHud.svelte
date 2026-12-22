@@ -18,6 +18,7 @@
   import SourceSelector from './SourceSelector.svelte';
   import StrobeButton from './StrobeButton.svelte';
   import WaveformStrip from './WaveformStrip.svelte';
+  import { showsDeck } from '../lib/deckPanel.ts';
   import { stagePhrase } from '../lib/diagnostics.ts';
   import type { FluxCommands } from '../lib/commands.ts';
   import type { FluxStore } from '../lib/flux.svelte.ts';
@@ -88,6 +89,9 @@
 
   /** The engine as this page believes it to be: the server's picture under its own unconfirmed changes. */
   const engine = $derived(store.hue === null ? null : { ...store.hue.engine, ...store.pendingEngine });
+
+  /** The deck to show, while the beat Flux follows can be that deck's. */
+  const deck = $derived(showsDeck(store.source) ? store.deck : null);
 
   /*
    * Whether to say on the stage that the lights are off. The stage looks the same drawn
@@ -186,19 +190,19 @@
   -->
   <!-- Between the look panel and the readings it explains: the beat dots count Flux's
        bars, and the strip shows where those bars fall on the track. -->
-  {#if store.deck !== null}
+  {#if deck !== null}
     <div class="deck">
       <div class="track" class:yields={lookOpen}>
-        <DeckPanel held={store.deck} />
+        <DeckPanel held={deck} />
       </div>
       {#if waveformOn}
-        <WaveformStrip held={store.deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
+        <WaveformStrip held={deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
       {/if}
     </div>
   {/if}
 
   <div class="row bottom">
-    <div class="cluster left">
+    <div class="cluster left" class:told={deck !== null}>
       <BpmReadout bpm={store.grid?.bpm ?? null} stale={store.sourceState === 'quiet'} />
     </div>
 
@@ -391,9 +395,9 @@
     gap: var(--gap);
   }
 
-  /* The look panel opens into the height the rows below it leave, and on a phone or in a
-     short window the track's panel leaves it next to nothing. */
-  @media (max-width: 40rem), (max-height: 45rem) {
+  /* The look panel opens into the height the rows below it leave, and in a short window
+     the track's panel leaves it next to nothing. A phone opens it over the rows instead. */
+  @media (min-width: 40.01rem) and (max-height: 45rem) {
     .track.yields {
       display: none;
     }
@@ -782,9 +786,24 @@
       grid-row: 1;
     }
 
+    /* The track's panel says the tempo too, and a phone has no height to say it twice:
+       with both, the way into the look panel was pushed off the bottom. */
+    .left.told {
+      display: none;
+    }
+
+    /* Over the readings rather than between them, where a phone leaves a slit to scroll
+       in. It stops above its own toggle, which stays in reach to close it again. */
     .look {
-      justify-self: stretch;
+      --toggle: calc(max(var(--gap), env(safe-area-inset-bottom)) + 3.25rem);
+
+      position: absolute;
+      grid-area: auto;
+      inset: auto var(--gap) var(--toggle);
+      z-index: 1;
       width: auto;
+      max-height: calc(100% - var(--toggle) - var(--gap));
+      margin: 0;
     }
   }
 </style>

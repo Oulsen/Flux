@@ -146,7 +146,8 @@ Around them:
 - With light sync off, the stage previews the look in the colours the lights
   would get, laid out like the room, so palettes can be judged with no bulbs on
   or no bridge at all.
-- With rekordbox playing an analysed track, a panel above the beat shows the
+- With Flux following rekordbox or Link, and rekordbox playing an analysed
+  track, a panel above the beat shows the
   master deck's track: title, artist and key, with its tempo, beat in the bar and
   time left. The key is the track's own and does not follow a key shift. A title
   that cannot be read is stood in for by the file's name, marked as one.
