@@ -22,11 +22,6 @@ area at 50 frames a second.
 - **It looks after itself:** updates arrive in the app, and the lights come back when the
   bridge drops out
 
-> [!CAUTION]
-> Flux flashes lights to music, and its strobe flashes the whole room white. Flashing
-> light can trigger seizures in people with photosensitive epilepsy. The strobe is off
-> until you switch it on; warn people before you do.
-
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). What is coming:
 [Roadmap](#roadmap).
 

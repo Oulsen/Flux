@@ -28,9 +28,13 @@ die() { echo "release-notes: $*" >&2; exit 1; }
 version=${BASH_REMATCH[1]}
 props=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props")
 [ "$props" = "$version" ] || die "<Version> is $props, the tag is $tag"
+[ -r "$issues" ] || die "cannot read the issue list $issues"
 
-tr -d '\r' < "$root/CHANGELOG.md" | awk -v version="v$version" -v issues="$issues" '
+# The path goes through the environment: awk reads backslashes in a -v value as escapes, and on
+# Windows the path has them.
+tr -d '\r' < "$root/CHANGELOG.md" | ISSUES="$issues" awk -v version="v$version" '
   BEGIN {
+    issues = ENVIRON["ISSUES"]
     while ((getline line < issues) > 0) {
       sub(/\r$/, "", line)
       tab = index(line, "\t")
