@@ -231,6 +231,32 @@ public sealed class RequestGateTests: IDisposable {
     Assert.Contains("max-age=", cookie, StringComparison.OrdinalIgnoreCase);
   }
 
+  /// <summary>Scanned again by a phone that has the cookie already.</summary>
+  [Fact]
+  public async Task TakesTheKeyOutOfTheAddressOfAPhoneThatIsLetInAlready() {
+    Outcome outcome = await this.SendAsync(remote: "192.168.1.50", query: $"?key={this.key.Current}", cookie: this.key.Current);
+
+    Assert.Equal(StatusCodes.Status302Found, outcome.Status);
+    Assert.Equal("/", outcome.Location);
+    Assert.NotEqual(string.Empty, outcome.SetCookie);
+  }
+
+  [Theory]
+  [InlineData("LIVINGROOM-DJ-L:5050")]
+  [InlineData("livingroom-dj-laptop:5050")]
+  [InlineData("livingroom-dj-laptop.local:5050")]
+  public void ServesAPcByBothItsNames(string host) {
+    RequestGate named = new RequestGate(
+      Options.Create(new WebOptions()),
+      this.key,
+      () => new HashSet<string> { Lan },
+      NullLogger<RequestGate>.Instance,
+      ["LIVINGROOM-DJ-L", "livingroom-dj-laptop"]);
+
+    Assert.True(named.IsAllowedHost(HostString.FromUriComponent(host)));
+    Assert.False(named.IsAllowedHost(HostString.FromUriComponent("livingroom-dj:5050")));
+  }
+
   [Fact]
   public async Task RedirectsToThePlainAddressWhenTheKeyWasTheOnlyParameter() {
     Outcome outcome = await this.SendAsync(remote: "192.168.1.50", query: $"?key={this.key.Current}");

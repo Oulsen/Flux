@@ -1411,7 +1411,8 @@ while somebody was walking, which is precisely what `rejected` already means.
 
 Looks for bridges and puts the result in `discovered`. **Once a bridge is paired
 it also re-reads that bridge's areas**, so the same message refreshes
-`areas[].streaming`. `data` is empty and is ignored.
+`areas[].streaming`, and it connects to a paired bridge that was not there when Flux
+started. `data` is empty and is ignored.
 
 The two halves are one message because they answer one question - what is out
 there now - and because the half that matters changes fastest. An area's

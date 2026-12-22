@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using NAudio.CoreAudioApi;
-using System.Runtime.InteropServices;
 
 namespace Flux.Audio;
 
@@ -60,7 +59,7 @@ internal sealed class AudioDeviceCatalog: IAudioDeviceCatalog {
 
       this.Collect(enumerator, DataFlow.Capture, AudioDeviceKind.Capture, devices);
       this.Collect(enumerator, DataFlow.Render, AudioDeviceKind.Loopback, devices);
-    } catch(Exception ex) when(ex is COMException or InvalidOperationException) {
+    } catch(Exception ex) when(AudioDeviceErrors.Covers(ex)) {
       this.log.LogWarning(ex, "Could not enumerate audio endpoints. Trying again shortly.");
     }
 
@@ -76,7 +75,7 @@ internal sealed class AudioDeviceCatalog: IAudioDeviceCatalog {
     try {
       using MMDeviceEnumerator enumerator = new MMDeviceEnumerator();
       return enumerator.GetDevice(id);
-    } catch(Exception ex) when(ex is COMException or ArgumentException or InvalidOperationException) {
+    } catch(Exception ex) when(AudioDeviceErrors.Covers(ex)) {
       // The ordinary case, not a fault: a device unplugged between a list being
       // sent to a browser and a button being pressed on it.
       this.log.LogDebug(ex, "Audio endpoint {Id} could not be opened.", id);
@@ -135,7 +134,7 @@ internal sealed class AudioDeviceCatalog: IAudioDeviceCatalog {
       using(device) {
         try {
           devices.Add(new AudioDevice(device.ID, device.FriendlyName, kind));
-        } catch(Exception ex) when(ex is COMException or InvalidOperationException) {
+        } catch(Exception ex) when(AudioDeviceErrors.Covers(ex)) {
           this.log.LogDebug(ex, "Skipping an audio endpoint that would not describe itself.");
         }
       }

@@ -7,6 +7,7 @@
    * pointer back from the HUD's sheet of glass.
    */
 
+  import { MediaQuery } from 'svelte/reactivity';
   import AlignmentBadge from './AlignmentBadge.svelte';
   import AnchorButton from './AnchorButton.svelte';
   import BarShift from './BarShift.svelte';
@@ -52,6 +53,13 @@
     waveformStyle,
     lookOpen = $bindable(),
   }: Props = $props();
+
+  /*
+   * A window with no height to spare: a phone held sideways, or a small one held upright.
+   * The bottom row is what is pressed in the dark and nothing here scrolls, so the track
+   * shrinks to one line and its waveform goes before a button leaves the screen.
+   */
+  const short = new MediaQuery('(max-height: 30rem), ((max-width: 40rem) and (max-height: 34.9rem))');
 
   /*
    * The source and the look, one tap from the stage.
@@ -193,9 +201,9 @@
   {#if deck !== null}
     <div class="deck">
       <div class="track" class:yields={lookOpen}>
-        <DeckPanel held={deck} />
+        <DeckPanel held={deck} compact={short.current} />
       </div>
-      {#if waveformOn}
+      {#if waveformOn && !short.current}
         <WaveformStrip held={deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
       {/if}
     </div>

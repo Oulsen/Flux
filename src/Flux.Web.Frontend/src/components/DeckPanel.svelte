@@ -17,9 +17,11 @@
   interface Props {
     /** The deck and when its frame arrived. Never null here: the caller hides the panel without one. */
     held: HeldDeck;
+    /** One line, for a window without the height for more: no artist, and no beat. */
+    compact: boolean;
   }
 
-  const { held }: Props = $props();
+  const { held, compact }: Props = $props();
 
   let track = $state<DeckTrack | null>(null);
   let beat = $state<number | null>(null);
@@ -53,7 +55,7 @@
   });
 </script>
 
-<section class="panel" aria-label="Deck {held.deck.number}">
+<section class="panel" class:compact aria-label="Deck {held.deck.number}">
   <p class="name" class:stand-in={name.kind !== 'title'}>
     <span class="tag">deck {held.deck.number}</span>
     {#if name.kind === 'file'}
@@ -61,7 +63,7 @@
     {/if}
     <span class="text title">{name.text}</span>
   </p>
-  {#if held.deck.artist}
+  {#if held.deck.artist && !compact}
     <p class="text artist">{held.deck.artist}</p>
   {/if}
   <dl>
@@ -75,10 +77,12 @@
         <dd class="text">{held.deck.key}</dd>
       </div>
     {/if}
-    <div>
-      <dt>beat</dt>
-      <dd class="numeric">{beat ?? UNKNOWN}</dd>
-    </div>
+    {#if !compact}
+      <div>
+        <dt>beat</dt>
+        <dd class="numeric">{beat ?? UNKNOWN}</dd>
+      </div>
+    {/if}
     <div>
       <dt>left</dt>
       <dd class="numeric">{left}</dd>
@@ -164,6 +168,43 @@
   dd {
     font-size: 1.75rem;
     line-height: 1.2;
+  }
+
+  .compact {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .compact .name {
+    min-width: 0;
+  }
+
+  .compact .title {
+    font-size: var(--text-md);
+  }
+
+  .compact dl {
+    flex: none;
+    gap: var(--space-3);
+  }
+
+  .compact dl div {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+  }
+
+  .compact dd {
+    font-size: var(--text-md);
+  }
+
+  /* On a phone held upright the names of the numbers would take the title's room. */
+  @media (max-width: 40rem) {
+    .compact dt {
+      display: none;
+    }
   }
 
   /* Wide screens have the room to keep the numbers together rather than at the far ends. */

@@ -13,6 +13,13 @@ import { decodeTrack, type DeckTrack } from './waveform.ts';
  */
 export const RETRY_MS = 2000;
 
+/**
+ * How long a request may go without a byte arriving. Flux's own number. A connection that
+ * died without a word would otherwise be waited for until the browser gives up on it, and a
+ * limit on the whole request would cut a slow phone off every time, a little before the end.
+ */
+const QUIET_MS = 10_000;
+
 /** Asks for one track; null when it is not to be had. */
 export type TrackRequest = (id: string) => Promise<DeckTrack | null>;
 
@@ -44,12 +51,33 @@ export function sharing(request: TrackRequest): TrackRequest {
 }
 
 /** The response for an id never changes, so the browser may keep it for good. */
-async function requestTrack(id: string): Promise<DeckTrack | null> {
-  const response = await fetch(`/api/track/${encodeURIComponent(id)}`);
-  return response.ok ? decodeTrack((await response.json()) as TrackData) : null;
+export async function requestTrack(id: string, quietMs: number = QUIET_MS): Promise<DeckTrack | null> {
+  const dead = new AbortController();
+  const giveUp = (): void => dead.abort();
+  let quiet = setTimeout(giveUp, quietMs);
+
+  const heard = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform(chunk, onward) {
+      clearTimeout(quiet);
+      quiet = setTimeout(giveUp, quietMs);
+      onward.enqueue(chunk);
+    },
+  });
+
+  try {
+    const response = await fetch(`/api/track/${encodeURIComponent(id)}`, { signal: dead.signal });
+
+    if (!response.ok || response.body === null) {
+      return null;
+    }
+
+    return decodeTrack((await new Response(response.body.pipeThrough(heard)).json()) as TrackData);
+  } finally {
+    clearTimeout(quiet);
+  }
 }
 
-const shared = sharing(requestTrack);
+const shared = sharing((id) => requestTrack(id));
 
 /**
  * Hands the track `id` names to `arrived` once it is here, asking again while it is not:

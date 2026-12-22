@@ -115,6 +115,11 @@ public sealed class HueBridgeService: BackgroundService {
   /// Does not change the paired state: discovery is how an unpaired user finds a
   /// bridge, and it is also how a paired one checks that theirs is still on the
   /// network, so it must not throw away what is already working.
+  ///
+  /// A paired bridge that Flux has not reached yet is connected to as well: it was off when
+  /// Flux started, and finding it is what the person looking is after. After the search and
+  /// not instead of it, because the old bridge may still answer while the person is looking
+  /// for the one that replaces it.
   /// </summary>
   public async Task DiscoverAsync(CancellationToken cancellationToken) {
     if(!_options.Value.Enabled) {
@@ -134,6 +139,11 @@ public sealed class HueBridgeService: BackgroundService {
 
       IReadOnlyList<HueBridge> found = await _client.DiscoverAsync(_options.Value.DiscoveryTimeout, cancellationToken).ConfigureAwait(false);
       _logger.LogInformation("Bridge discovery found {Count} bridge(s).", found.Count);
+
+      if(Connection.Bridge is null && _credentials.Load() is not null) {
+        await ConnectAsync(cancellationToken, found).ConfigureAwait(false);
+        return;
+      }
 
       bool settled = resting == HueConnectionState.Discovering;
 
@@ -283,6 +293,60 @@ public sealed class HueBridgeService: BackgroundService {
   /// </summary>
   public void Note(string? message) {
     Update(connection => connection with { Message = message });
+  }
+
+  /// <summary>
+  /// Says that the bridge works, from somebody who has just seen it do so.
+  ///
+  /// Takes back a failure as well as a message: a refresh pressed while the bridge was away
+  /// leaves the page saying the conversation failed, with the rooms hidden, and nothing else
+  /// would change that once the lights are back.
+  /// </summary>
+  internal void NoteWorking() {
+    Update(connection => connection with {
+      State = connection is { State: HueConnectionState.Failed, Bridge: not null } ? HueConnectionState.Ready : connection.State,
+      Message = null,
+    });
+  }
+
+  /// <summary>
+  /// Looks for the paired bridge at another address, for a stream whose bridge has gone quiet.
+  ///
+  /// Not <see cref="RefreshAsync"/>, which takes the bridge screen down while it runs. This
+  /// says nothing until it has found something, and holds nothing up: the bridge being
+  /// forgotten meanwhile is noticed when the answer is written.
+  /// </summary>
+  internal async Task FindMovedBridgeAsync(CancellationToken cancellationToken) {
+    // A configured address is the only place Flux looks, so there is nowhere else to find it.
+    if(Connection.Bridge is not { } lost || _options.Value.BridgeAddress is { Length: > 0 }) {
+      return;
+    }
+
+    try {
+      IReadOnlyList<HueBridge> found = await _client.DiscoverAsync(_options.Value.DiscoveryTimeout, cancellationToken).ConfigureAwait(false);
+      HueBridge? moved = found.FirstOrDefault(bridge => string.Equals(bridge.Id, lost.Id, StringComparison.OrdinalIgnoreCase) && bridge.Address != lost.Address);
+
+      // Asked before it is believed: the last place a search looks is a service on the internet,
+      // which can still list the address the bridge had before this one.
+      if(moved is null
+        || await _client.TryDescribeAsync(moved.Address, cancellationToken).ConfigureAwait(false) is not { } answering
+        || !string.Equals(answering.Id, lost.Id, StringComparison.OrdinalIgnoreCase)) {
+        return;
+      }
+
+      lock(_state) {
+        if(_connection.Bridge != lost) {
+          return;
+        }
+
+        _logger.LogInformation("The paired bridge has moved from {Old} to {New}.", lost.Address, moved.Address);
+        RememberAddress(moved);
+        Update(connection => connection with { Bridge = moved });
+      }
+    } catch(Exception e) when(e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
+      // Asked by a loop that has to survive every way a search can fail, and that asks again.
+      _logger.LogDebug(e, "Looking for the paired bridge at another address failed.");
+    }
   }
 
   /// <summary>
@@ -496,7 +560,9 @@ public sealed class HueBridgeService: BackgroundService {
     });
   }
 
-  private async Task ConnectAsync(CancellationToken cancellationToken) {
+  /// <param name="cancellationToken">Ends the attempt.</param>
+  /// <param name="found">What a search that has just run came up with, or null to search when that is needed.</param>
+  private async Task ConnectAsync(CancellationToken cancellationToken, IReadOnlyList<HueBridge>? found = null) {
     HueCredentials? credentials = _credentials.Load();
     if(credentials is null) {
       Update(connection => connection with { State = HueConnectionState.Unpaired, Bridge = null, Areas = [] });
@@ -514,7 +580,7 @@ public sealed class HueBridgeService: BackgroundService {
         Message = null,
       });
 
-      HueBridge? bridge = await FindPairedBridgeAsync(credentials.BridgeId, cancellationToken).ConfigureAwait(false);
+      HueBridge? bridge = await FindPairedBridgeAsync(credentials.BridgeId, found, cancellationToken).ConfigureAwait(false);
       if(bridge is null) {
         Update(connection => connection with {
           State = HueConnectionState.Failed,
@@ -534,12 +600,7 @@ public sealed class HueBridgeService: BackgroundService {
       _logger.LogInformation("Bridge {BridgeId} at {Address} has {Count} entertainment area(s).", bridge.Id, bridge.Address, areas.Count);
 
       // Written on success only, so the hint is always an address that worked.
-      lock(_state) {
-        HueSettings stored = _settings.Load();
-        if(stored.LastBridgeAddress != bridge.Address) {
-          _settings.Save(stored with { LastBridgeAddress = bridge.Address });
-        }
-      }
+      RememberAddress(bridge);
 
       Update(connection => connection with {
         State = HueConnectionState.Ready,
@@ -551,10 +612,30 @@ public sealed class HueBridgeService: BackgroundService {
       });
     } catch(HueBridgeException e) {
       Fail(e);
+    } catch(Exception e) when(e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
+      // Whatever a bridge or the network comes up with: this runs at startup as well, where
+      // an error nobody catches ends Flux.
+      Fail(e, "Something went wrong while talking to the bridge. The log says what.");
     }
   }
 
-  private async Task<HueBridge?> FindPairedBridgeAsync(string bridgeId, CancellationToken cancellationToken) {
+  private void RememberAddress(HueBridge bridge) {
+    lock(_state) {
+      HueSettings stored = _settings.Load();
+      if(stored.LastBridgeAddress == bridge.Address) {
+        return;
+      }
+
+      try {
+        _settings.Save(stored with { LastBridgeAddress = bridge.Address });
+      } catch(IOException e) {
+        // Only what makes the next start quicker, so not a reason to be without lights now.
+        _logger.LogWarning(e, "The bridge's address could not be remembered. The next start looks for the bridge again.");
+      }
+    }
+  }
+
+  private async Task<HueBridge?> FindPairedBridgeAsync(string bridgeId, IReadOnlyList<HueBridge>? found, CancellationToken cancellationToken) {
     // The last working address first, because that is where the bridge almost always
     // still is, and discovery is the slow way to learn it: a Hue Bridge Pro answers
     // neither mDNS nor SSDP, so discovery runs through the LAN scan and the cloud
@@ -564,7 +645,7 @@ public sealed class HueBridgeService: BackgroundService {
     // a bridge that DHCP moved fails here and discovery finds it at its new address,
     // and Flux never streams to or pairs with whatever else holds the old lease.
     string? hint = _settings.Load().LastBridgeAddress is { Length: > 0 } stored ? stored : null;
-    if(await TryRememberedAddressAsync(hint, bridgeId, cancellationToken).ConfigureAwait(false) is { } remembered) {
+    if(found is null && await TryRememberedAddressAsync(hint, bridgeId, cancellationToken).ConfigureAwait(false) is { } remembered) {
       return remembered;
     }
 
@@ -572,7 +653,7 @@ public sealed class HueBridgeService: BackgroundService {
     // bridge between sessions and the credentials stay valid across the move. The
     // stored identity is the bridge, and this is the step that turns it back into a
     // place.
-    IReadOnlyList<HueBridge> found = await _client.DiscoverAsync(_options.Value.DiscoveryTimeout, cancellationToken).ConfigureAwait(false);
+    found ??= await _client.DiscoverAsync(_options.Value.DiscoveryTimeout, cancellationToken).ConfigureAwait(false);
     Update(connection => connection with { Discovered = found });
 
     if(found.FirstOrDefault(bridge => string.Equals(bridge.Id, bridgeId, StringComparison.OrdinalIgnoreCase)) is { } located) {
@@ -584,10 +665,14 @@ public sealed class HueBridgeService: BackgroundService {
     // first ask is held to a short wait, and a start at login can fall inside the
     // seconds the network adapter is still coming up; by the time discovery has
     // given up, the bridge has had that long again to become reachable.
-    return await TryRememberedAddressAsync(hint, bridgeId, cancellationToken).ConfigureAwait(false);
+    return await TryRememberedAddressAsync(hint, bridgeId, cancellationToken, found).ConfigureAwait(false);
   }
 
-  private async Task<HueBridge?> TryRememberedAddressAsync(string? hint, string bridgeId, CancellationToken cancellationToken) {
+  /// <param name="hint">The address that worked last, or null.</param>
+  /// <param name="bridgeId">Which bridge has to answer there.</param>
+  /// <param name="cancellationToken">Ends the wait.</param>
+  /// <param name="others">What a search found, to keep on the list beside it.</param>
+  private async Task<HueBridge?> TryRememberedAddressAsync(string? hint, string bridgeId, CancellationToken cancellationToken, IReadOnlyList<HueBridge>? others = null) {
     if(hint is null
       || await _client.TryDescribeAsync(hint, cancellationToken).ConfigureAwait(false) is not { } remembered
       || !string.Equals(remembered.Id, bridgeId, StringComparison.OrdinalIgnoreCase)) {
@@ -595,14 +680,14 @@ public sealed class HueBridgeService: BackgroundService {
     }
 
     _logger.LogInformation("The paired bridge answered at its last address, {Address}.", hint);
-    Update(connection => connection with { Discovered = [remembered] });
+    Update(connection => connection with { Discovered = [remembered, .. others ?? []] });
 
     return remembered;
   }
 
-  private void Fail(HueBridgeException e) {
+  private void Fail(Exception e, string? message = null) {
     _logger.LogWarning(e, "The bridge conversation failed.");
-    Update(connection => connection with { State = HueConnectionState.Failed, PairingSecondsRemaining = null, Message = e.Message });
+    Update(connection => connection with { State = HueConnectionState.Failed, PairingSecondsRemaining = null, Message = message ?? e.Message });
   }
 
   private void Update(Func<HueConnection, HueConnection> change) {

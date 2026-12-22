@@ -13,6 +13,9 @@ what went wrong; it is fixed in the version it is listed under.
 - (FEATURE) Every lighting setting adjustable from the page
 - (BUG) The lights stay at their default after the bridge drops the stream
 - (BUG) The lights take about five seconds to come back after Flux starts
+- (BUG) Flux closes at start when another device has the bridge's old address
+- (BUG) A paired bridge that comes on after Flux cannot be connected from the page
+- (BUG) Audio stays dead until a restart after Windows has refused a device once
 
 ## v0.6.1
 
