@@ -15,6 +15,8 @@ on:
 
 permissions:
   contents: write
+  # The numbers beside the titles in the notes.
+  issues: read
 
 jobs:
   draft:
@@ -51,6 +53,19 @@ jobs:
                echo "pre=false" >> "$GITHUB_OUTPUT" ;;
           esac
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # Before the build, so a changelog that is not ready stops the release in seconds. A
+      # patch may have no milestone, and then its notes have no issue numbers.
+      - name: Write the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh issue list --milestone "${TAG%%-test*}" --state all --limit 500 \
+            --json number,title --jq '.[] | "\(.number)\t\(.title)"' > "$RUNNER_TEMP/issues.txt" \
+            || echo "::warning::no issues listed for ${TAG%%-test*}: the notes have no numbers"
+          bash tools/release-notes.sh "$TAG" "$RUNNER_TEMP/issues.txt" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
 
       - uses: actions/setup-node@v4
         with:
@@ -95,4 +110,5 @@ jobs:
           dotnet vpk upload github --repoUrl "https://github.com/${{ github.repository }}" \
             --token "$GH_TOKEN" --outputDir releases \
             --tag "$TAG" --releaseName "$TAG" --targetCommitish "$GITHUB_SHA" "${pre[@]}"
-          echo "Draft $TAG is ready: install its Setup.exe, then publish it on GitHub."
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Draft $TAG is ready: install its Setup.exe, edit its notes, then publish it on GitHub."
