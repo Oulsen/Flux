@@ -24,6 +24,14 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
 
   private readonly IOptions<HueOptions> _options;
   private readonly ILogger<HueApiBridgeClient> _logger;
+  private readonly Lock _apiGate = new();
+
+  /// <summary>
+  /// The connection the areas are read over, kept because they are read every few seconds
+  /// while a stream runs. Each instance holds an HTTP client of its own, so a new one per
+  /// read would leave the bridge a growing pile of idle connections.
+  /// </summary>
+  private (string Address, string Key, LocalHueApi Api)? _areasApi;
 
   public HueApiBridgeClient(IOptions<HueOptions> options, ILogger<HueApiBridgeClient> logger) {
     ArgumentNullException.ThrowIfNull(options);
@@ -145,7 +153,7 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
     ArgumentNullException.ThrowIfNull(credentials);
 
     try {
-      LocalHueApi api = new LocalHueApi(bridge.Address, credentials.ApplicationKey);
+      LocalHueApi api = this.AreasApi(bridge.Address, credentials.ApplicationKey);
       HueResponse<EntertainmentConfiguration> response = await api.EntertainmentConfiguration.GetAllAsync().ConfigureAwait(false);
 
       return [.. response.Data.Select(configuration => new HueArea(
@@ -160,11 +168,23 @@ internal sealed class HueApiBridgeClient: IHueBridgeClient {
         // side tests are sign tests, and LightPlacements does the ranking.
         [.. (configuration.Channels ?? []).Select(channel => new HueChannel(
           channel.ChannelId,
-          channel.Position is { } at ? new LightPosition(at.X, at.Y, at.Z) : LightPosition.Centre))]))];
+          channel.Position is { } at ? new LightPosition(at.X, at.Y, at.Z) : LightPosition.Centre))],
+        configuration.ActiveStreamer?.Rid))];
     } catch(HueException e) {
       throw new HueBridgeException($"The bridge at {bridge.Address} would not list its entertainment areas: {e.Message}", e);
     } catch(HttpRequestException e) {
       throw new HueBridgeException($"The bridge at {bridge.Address} could not be reached.", e);
+    }
+  }
+
+  private LocalHueApi AreasApi(string address, string key) {
+    lock(_apiGate) {
+      if(_areasApi is not { } held || held.Address != address || held.Key != key) {
+        held = (address, key, new LocalHueApi(address, key));
+        _areasApi = held;
+      }
+
+      return held.Api;
     }
   }
 

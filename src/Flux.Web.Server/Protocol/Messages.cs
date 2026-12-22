@@ -116,6 +116,10 @@ public sealed record DiagnosticsData(
 /// alongside <paramref name="Light"/>, which stays the one authority on whether Flux is streaming.
 /// </param>
 /// <param name="Deck">The DJ program's deck being followed and where its playhead is, or null while none is.</param>
+/// <param name="Reopening">
+/// Whether the bridge dropped the stream and Flux is opening it again. Only ever true while
+/// <paramref name="Light"/> is null; <c>stopStream</c> ends the attempts.
+/// </param>
 public sealed record StateData(
   string Source,
   string SourceState,
@@ -125,7 +129,8 @@ public sealed record StateData(
   LightData? Light,
   DiagnosticsData Diagnostics,
   PreviewData? Preview = null,
-  DeckData? Deck = null);
+  DeckData? Deck = null,
+  bool Reopening = false);
 
 /// <summary>
 /// The deck being followed, for the page to draw the track's waveform under a playhead.

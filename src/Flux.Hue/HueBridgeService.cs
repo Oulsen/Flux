@@ -328,6 +328,35 @@ public sealed class HueBridgeService: BackgroundService {
   }
 
   /// <summary>
+  /// Asks the bridge about one area and tells nobody else.
+  ///
+  /// Not <see cref="TryRefreshAreasAsync"/>, because this is asked every few seconds while
+  /// a stream runs: that one announces a new list to every page and clears the message on
+  /// screen, and it waits behind a search for bridges that can take seconds.
+  /// </summary>
+  /// <param name="areaId">The area to ask about.</param>
+  /// <param name="patience">How long the bridge gets. The HTTP client's own limit is a hundred seconds.</param>
+  /// <param name="cancellationToken">Ends the wait.</param>
+  internal async Task<HueAreaReading> ReadAreaAsync(Guid areaId, TimeSpan patience, CancellationToken cancellationToken) {
+    if(Connection.Bridge is not { } bridge || _credentials.Load() is not { } credentials) {
+      return new HueAreaReading(Answered: false, Area: null);
+    }
+
+    Task<IReadOnlyList<HueArea>> asking = _client.GetAreasAsync(bridge, credentials, cancellationToken);
+
+    try {
+      IReadOnlyList<HueArea> areas = await asking.WaitAsync(patience, cancellationToken).ConfigureAwait(false);
+      return new HueAreaReading(Answered: true, areas.FirstOrDefault(area => area.Id == areaId));
+    } catch(Exception e) when(e is HueBridgeException or TimeoutException) {
+      // Read, so a request that fails after it was given up on is not an unobserved exception.
+      _ = asking.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
+      _logger.LogDebug(e, "The bridge did not answer a question about the streaming room.");
+      return new HueAreaReading(Answered: false, Area: null);
+    }
+  }
+
+  /// <summary>
   /// Re-reads the bridge: where it is now, and what areas it has.
   ///
   /// The area list is not static - areas are created and deleted in the Hue app while

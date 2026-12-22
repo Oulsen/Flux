@@ -123,7 +123,16 @@
          grey pill with one word different: green while the room is lit, amber while the
          stage shows a preview of what it would be, grey with nothing to show. A phone
          gets the short form, which says the same in a third of the width. -->
-    {#if lightsOff && store.hue?.selectedAreaId != null}
+    {#if lightsOff && store.reopening}
+      <!-- Still a stop: the light sync somebody asked for is on its way back, and this
+           is where they call it off. -->
+      <button type="button" class="sync switch" onclick={commands.stopStream}>
+        <span class="dot quiet"></span>
+        <span class="long">lights lost · reconnecting</span>
+        <span class="short">reconnecting</span>
+        · <span class="go">stop</span>
+      </button>
+    {:else if lightsOff && store.hue?.selectedAreaId != null}
       <button type="button" class="sync switch" onclick={commands.startStream}>
         <span class="dot" class:quiet={store.preview !== null}></span>
         <span class="long">light sync off{store.preview !== null ? ' · showing a preview' : ''}</span>

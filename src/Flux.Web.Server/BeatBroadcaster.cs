@@ -211,7 +211,8 @@ public sealed class BeatBroadcaster: IHostedService, IDisposable {
         snapshot.IsBarAligned)
       : null;
 
-    LightData? light = Reading();
+    HueStreamStatus? stream = this.stream?.Status();
+    LightData? light = Reading(stream);
 
     return new StateData(
       activeName,
@@ -226,7 +227,8 @@ public sealed class BeatBroadcaster: IHostedService, IDisposable {
       light,
       Counters(active.Diagnostics, snapshot.MaxReanchorJumpBeats),
       light is null ? this.Previewing() : null,
-      this.decks?.Playhead() is { } deck ? new DeckData(deck.Deck, deck.Track, deck.PositionMs, deck.Rate, deck.Playing) : null);
+      this.decks?.Playhead() is { } deck ? new DeckData(deck.Deck, deck.Track, deck.PositionMs, deck.Rate, deck.Playing) : null,
+      stream?.Reopening ?? false);
   }
 
   /// <summary>
@@ -258,8 +260,8 @@ public sealed class BeatBroadcaster: IHostedService, IDisposable {
   /// lasts a single frame and is still worth saying rather than filling with black -
   /// black is a colour the engine can legitimately send.
   /// </summary>
-  private LightData? Reading() {
-    if(this.stream?.Status() is not { Running: true } status) {
+  private static LightData? Reading(HueStreamStatus? stream) {
+    if(stream is not { Running: true } status) {
       return null;
     }
 

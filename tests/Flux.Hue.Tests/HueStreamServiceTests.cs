@@ -14,7 +14,7 @@ namespace Flux.Hue.Tests;
 /// the only thing that caught it was a test that started the thread and counted what
 /// came out. This is that test for the light stream.
 /// </summary>
-public class HueStreamServiceTests {
+public partial class HueStreamServiceTests {
   private static readonly HueBridge Bridge = new HueBridge("ecb5fafffe0d1234", "192.168.1.51");
   private static readonly HueCredentials Credentials = new HueCredentials("ecb5fafffe0d1234", "app-key", "client-key");
   private static readonly HueArea Booth = new HueArea(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Booth", 3, Streaming: false);
@@ -453,7 +453,11 @@ public class HueStreamServiceTests {
         this.Bridge,
         this.Credentials,
         Options.Create(options),
-        NullLogger<HueStreamService>.Instance);
+        NullLogger<HueStreamService>.Instance) {
+        // Out of the way: the bridge here says nobody is streaming whatever Flux does, and
+        // only the tests about a dropped stream give it a better answer.
+        Times = Never,
+      };
     }
 
     public FakeHueBridgeClient Client { get; } = new FakeHueBridgeClient();
@@ -507,6 +511,9 @@ public class HueStreamServiceTests {
 
     public Exception? Throws { get; set; }
 
+    /// <summary>Runs when a session opens, which is when a real bridge starts calling the area busy.</summary>
+    public Action? Opening { get; set; }
+
     /// <summary>A handshake that never answers, which is what a taken session does.</summary>
     public bool Hang { get; set; }
 
@@ -521,6 +528,8 @@ public class HueStreamServiceTests {
         // Deliberately ignores the token, exactly as the real one does.
         await Task.Delay(Timeout.Infinite, CancellationToken.None).ConfigureAwait(false);
       }
+
+      this.Opening?.Invoke();
 
       return this.Opens == 1 ? this.Opened : this.Reopened;
     }

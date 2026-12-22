@@ -35,4 +35,20 @@ public sealed record HueBridge(string Id, string Address);
 /// room as it is laid out without opening a stream to ask; the stream still reads its own
 /// copy when it opens, because the channels it streams to are the ones that decide.
 /// </param>
-public sealed record HueArea(Guid Id, string Name, int ChannelCount, bool Streaming, IReadOnlyList<HueChannel>? Channels = null);
+/// <param name="Streamer">
+/// The bridge's own id for the application that holds the session, or null when none does
+/// or the bridge did not say. No name comes with it, so it cannot be shown to anybody: it
+/// only tells one application from another.
+/// </param>
+public sealed record HueArea(
+  Guid Id,
+  string Name,
+  int ChannelCount,
+  bool Streaming,
+  IReadOnlyList<HueChannel>? Channels = null,
+  Guid? Streamer = null);
+
+/// <summary>One look at one area, which can go unanswered.</summary>
+/// <param name="Answered">Whether the bridge answered at all. When it did not, nothing is known about the area.</param>
+/// <param name="Area">The area, or null when the bridge no longer has it.</param>
+public readonly record struct HueAreaReading(bool Answered, HueArea? Area);
