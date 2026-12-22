@@ -26,6 +26,10 @@
       return { text: 'connecting', tone: 'dead' };
     }
 
+    if (connection === 'refused') {
+      return { text: 'scan again', tone: 'alarm' };
+    }
+
     if (connection === 'closed') {
       return { text: 'reconnecting', tone: 'alarm' };
     }

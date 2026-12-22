@@ -12,7 +12,11 @@ import { parseMessage, type ClientMessage, type RawMessage } from './protocol.ts
  */
 const DEAD_AFTER_MS = 5_000;
 
-export type ConnectionState = 'connecting' | 'open' | 'closed';
+/** `refused` is a page whose key Flux no longer accepts: trying again changes nothing until it is given the new one. */
+export type ConnectionState = 'connecting' | 'open' | 'closed' | 'refused';
+
+/** Whether Flux would let this page in. `unknown` when nothing answered, which says nothing about the key. */
+export type Admission = 'allowed' | 'refused' | 'unknown';
 
 export interface SocketEvents {
   message(message: RawMessage): void;
@@ -30,16 +34,21 @@ export interface SocketEvents {
 export class FluxSocket {
   readonly #url: string;
   readonly #events: SocketEvents;
+  readonly #ask: () => Promise<Admission>;
 
   #socket: WebSocket | null = null;
   #attempt = 0;
   #retry: ReturnType<typeof setTimeout> | null = null;
   #watchdog: ReturnType<typeof setTimeout> | null = null;
   #stopped = false;
+  #opened = false;
+  #asking = false;
+  #refused = false;
 
-  constructor(url: string, events: SocketEvents) {
+  constructor(url: string, events: SocketEvents, ask: () => Promise<Admission> = askAdmission) {
     this.#url = url;
     this.#events = events;
+    this.#ask = ask;
   }
 
   start(): void {
@@ -68,8 +77,14 @@ export class FluxSocket {
   }
 
   #open(): void {
-    this.#events.connection('connecting');
+    // A refused page keeps trying, so that one whose phone scans the new code comes back
+    // by itself. It does so without saying it: "connecting" every few seconds would hide
+    // the one thing that needs doing.
+    if (!this.#refused) {
+      this.#events.connection('connecting');
+    }
 
+    this.#opened = false;
     const socket = new WebSocket(this.#url);
     this.#socket = socket;
 
@@ -80,6 +95,8 @@ export class FluxSocket {
 
     socket.addEventListener('open', () => {
       this.#attempt = 0;
+      this.#opened = true;
+      this.#refused = false;
       this.#events.connection('open');
     });
 
@@ -109,8 +126,42 @@ export class FluxSocket {
 
     this.#clearWatchdog();
     this.#socket = null;
-    this.#events.connection('closed');
+
+    if (!this.#refused) {
+      this.#events.connection('closed');
+    }
+
+    if (!this.#opened) {
+      void this.#findOutWhy();
+    }
+
     this.#scheduleRetry();
+  }
+
+  /**
+   * Asks whether an attempt that never opened was turned away or found nobody home. The
+   * browser reports both as the same close event, without a status.
+   */
+  async #findOutWhy(): Promise<void> {
+    if (this.#asking) {
+      return;
+    }
+
+    this.#asking = true;
+    const admission = await this.#ask();
+    this.#asking = false;
+
+    // An answer from before the connection opened, or after the page let go of it, is old
+    // news. Silence changes nothing either: a refused page stays refused until told.
+    if (this.#stopped || admission === 'unknown' || (this.#opened && this.#socket !== null)) {
+      return;
+    }
+
+    const refused = admission === 'refused';
+    if (refused !== this.#refused) {
+      this.#refused = refused;
+      this.#events.connection(refused ? 'refused' : 'closed');
+    }
   }
 
   #armWatchdog(socket: WebSocket): void {
@@ -147,6 +198,19 @@ export class FluxSocket {
         this.#open();
       }
     }, delay);
+  }
+}
+
+/**
+ * Asks for the page itself, which Flux answers with 403 to a device without a valid key.
+ * Past the cache, or the browser would answer from the copy it is showing.
+ */
+export async function askAdmission(): Promise<Admission> {
+  try {
+    const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(DEAD_AFTER_MS) });
+    return response.status === 403 ? 'refused' : 'allowed';
+  } catch {
+    return 'unknown';
   }
 }
 

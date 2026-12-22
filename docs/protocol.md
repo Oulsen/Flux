@@ -1917,6 +1917,12 @@ happened to land between two of them. Neither is subscription-gated, because a
 phone that has switched off the spectrum to save its battery still has to be able
 to pair a bridge.
 
+**A refused socket looks like an absent server**: a browser reports both as a close event
+with no status. A client whose attempt never opened can ask for `/` with an ordinary
+request, and a 403 there means its key is no longer valid. The page then says that the QR
+code has to be scanned again, and keeps trying, since a scan on the same device gives every
+open page the new cookie.
+
 **Subscriptions do not survive a reconnect** and are not meant to. A new
 connection starts with everything expensive switched off, so a client that wants
 the spectrum back has to say so again. The alternative would have the server

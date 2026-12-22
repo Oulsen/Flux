@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { FluxSocket, socketUrl, type ConnectionState } from './socket.ts';
+import { askAdmission, FluxSocket, socketUrl, type Admission, type ConnectionState } from './socket.ts';
 import type { RawMessage } from './protocol.ts';
 
 type Listener = (event: unknown) => void;
@@ -64,14 +64,19 @@ interface Rig {
   /** The newest connection attempt. */
   readonly latest: () => FakeWebSocket;
   readonly tick: (ms: number) => void;
+  /** How often the page asked why it did not get in. */
+  readonly asked: () => number;
 }
+
+/** Lets an answer that is already there arrive. */
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 /**
  * Builds a socket on fake sockets and fake timers. The jitter is pinned to its top, so a
  * retry waits exactly the backoff step, and the real globals come back when the test
  * ends.
  */
-function rig(t: TestContext): Rig {
+function rig(t: TestContext, admission: () => Admission | Promise<Admission> = () => 'unknown'): Rig {
   const real = globalThis.WebSocket;
   FakeWebSocket.instances = [];
   globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
@@ -84,9 +89,13 @@ function rig(t: TestContext): Rig {
 
   const states: ConnectionState[] = [];
   const messages: RawMessage[] = [];
+  let asked = 0;
   const socket = new FluxSocket('ws://flux.test/ws', {
     connection: (state) => states.push(state),
     message: (message) => messages.push(message),
+  }, async () => {
+    asked += 1;
+    return admission();
   });
   t.after(() => socket.stop());
 
@@ -96,6 +105,7 @@ function rig(t: TestContext): Rig {
     messages,
     latest: () => FakeWebSocket.instances.at(-1)!,
     tick: (ms) => t.mock.timers.tick(ms),
+    asked: () => asked,
   };
 }
 
@@ -307,4 +317,116 @@ test('the socket address follows the page: secure pages get wss and the same hos
 
   globalThis.window = { location: { protocol: 'http:', host: '192.168.1.20:5050' } } as unknown as typeof window;
   assert.equal(socketUrl(), 'ws://192.168.1.20:5050/ws');
+});
+
+test('an attempt Flux turns away is reported refused, once, while the page keeps trying', async (t) => {
+  const { socket, states, latest, tick } = rig(t, () => 'refused');
+  socket.start();
+  latest().drop();
+  await settle();
+  assert.deepEqual(states, ['connecting', 'closed', 'refused']);
+
+  tick(10_000);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  latest().drop();
+  await settle();
+  assert.deepEqual(states, ['connecting', 'closed', 'refused']);
+});
+
+test('a refused page that is let in again opens by itself', async (t) => {
+  const { socket, states, latest, tick } = rig(t, () => 'refused');
+  socket.start();
+  latest().drop();
+  await settle();
+
+  tick(10_000);
+  latest().open();
+  assert.equal(states.at(-1), 'open');
+
+  latest().drop();
+  assert.equal(states.at(-1), 'closed');
+});
+
+test('an attempt that finds nobody home keeps saying it is reconnecting', async (t) => {
+  const { socket, states, latest, asked } = rig(t, () => 'unknown');
+  socket.start();
+  latest().drop();
+  await settle();
+
+  assert.equal(asked(), 1);
+  assert.deepEqual(states, ['connecting', 'closed']);
+});
+
+test('a refused page stays refused while Flux is away, and stops once its key is good', async (t) => {
+  let admission: Admission = 'refused';
+  const { socket, states, latest, tick } = rig(t, () => admission);
+  socket.start();
+  latest().drop();
+  await settle();
+
+  admission = 'unknown';
+  tick(10_000);
+  latest().drop();
+  await settle();
+  assert.equal(states.at(-1), 'refused');
+
+  admission = 'allowed';
+  tick(10_000);
+  latest().drop();
+  await settle();
+  assert.equal(states.at(-1), 'closed');
+});
+
+test('a connection that was open is not questioned when it drops', async (t) => {
+  const { socket, latest, asked } = rig(t, () => 'refused');
+  socket.start();
+  latest().open();
+  latest().drop();
+  await settle();
+
+  assert.equal(asked(), 0);
+});
+
+test('an answer that arrives after the connection opened or stopped is ignored', async (t) => {
+  let answer: (admission: Admission) => void = () => {};
+  const { socket, states, latest, tick } = rig(t, () => new Promise((resolve) => (answer = resolve)));
+  socket.start();
+  latest().drop();
+  await settle();
+  tick(10_000);
+  latest().open();
+  answer('refused');
+  await settle();
+  assert.equal(states.at(-1), 'open');
+
+  latest().drop();
+  tick(10_000);
+  latest().drop();
+  await settle();
+  socket.stop();
+  const before = states.length;
+  answer('refused');
+  await settle();
+  assert.equal(states.length, before);
+});
+
+test('only a 403 on the page itself reads as refused', async (t) => {
+  const answers: (() => Promise<Response>)[] = [
+    () => Promise.resolve(new Response('', { status: 403 })),
+    () => Promise.resolve(new Response('', { status: 200 })),
+    () => Promise.resolve(new Response('', { status: 421 })),
+    () => Promise.reject(new TypeError('no network')),
+  ];
+  const requests: unknown[][] = [];
+  t.mock.method(globalThis, 'fetch', (...request: unknown[]) => {
+    requests.push(request);
+    return answers[requests.length - 1]!();
+  });
+
+  assert.equal(await askAdmission(), 'refused');
+  assert.equal(await askAdmission(), 'allowed');
+  assert.equal(await askAdmission(), 'allowed');
+  assert.equal(await askAdmission(), 'unknown');
+  assert.equal(requests[0]?.[0], '/');
+  assert.equal((requests[0]?.[1] as RequestInit).cache, 'no-store');
 });
