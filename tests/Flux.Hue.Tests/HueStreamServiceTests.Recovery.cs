@@ -155,6 +155,51 @@ public partial class HueStreamServiceTests {
   }
 
   /// <summary>
+  /// A question still open when the light sync stops, which then fails. Nobody is waiting
+  /// for it any more, and an error nobody looked at is reported as a failure of Flux's own.
+  /// </summary>
+  [Fact]
+  public async Task AQuestionThatFailsAfterTheStopIsNotAnUnobservedError() {
+    string marker = Guid.NewGuid().ToString();
+    int unobserved = 0;
+    void Count(object? sender, UnobservedTaskExceptionEventArgs e) {
+      if(e.Exception.ToString().Contains(marker, StringComparison.Ordinal)) {
+        Interlocked.Increment(ref unobserved);
+      }
+    }
+
+    TaskScheduler.UnobservedTaskException += Count;
+    try {
+      await AskStopAndFailAsync(marker);
+
+      // An unobserved error is only noticed when the task that holds it is collected.
+      for(int i = 0; i < 5; i++) {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        await Task.Delay(20, TestContext.Current.CancellationToken);
+      }
+    } finally {
+      TaskScheduler.UnobservedTaskException -= Count;
+    }
+
+    Assert.Equal(0, unobserved);
+  }
+
+  /// <summary>Apart from the test, so that nothing of it is still held when the test looks.</summary>
+  private static async Task AskStopAndFailAsync(string marker) {
+    Harness harness = await Harness.ReadyAsync();
+    TaskCompletionSource<IReadOnlyList<HueArea>> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    harness.Client.AreasAnswer = () => answer.Task;
+    using CancellationTokenSource stop = new CancellationTokenSource();
+
+    Task<HueAreaReading> reading = harness.Bridge.ReadAreaAsync(Booth.Id, TimeSpan.FromMinutes(1), stop.Token);
+    await stop.CancelAsync();
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+
+    answer.SetException(new HueBridgeException(marker));
+  }
+
+  /// <summary>
   /// A stop and an error from the bridge in the same instant. The error must not carry the
   /// loop past the place where it takes its message back.
   /// </summary>
