@@ -116,9 +116,10 @@
       message: (message) => store.apply(message),
       connection: (state) => {
         store.connection = state;
-        if (state !== 'open') {
-          store.disconnected();
-        }
+
+        // On an opening too: a refused page reports nothing between its attempts, so a
+        // setting touched there would otherwise come along and overwrite newer ones.
+        store.disconnected();
       },
     });
 

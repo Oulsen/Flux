@@ -165,8 +165,13 @@
     </button>
   </div>
 
-  {#if store.protocolMismatch}
-    <p class="mismatch">
+  {#if store.connection === 'refused'}
+    <p class="notice">
+      Flux no longer knows this device. Scan the QR code in the Flux window on the computer again: it is under
+      "phone" in the setup tab.
+    </p>
+  {:else if store.protocolMismatch}
+    <p class="notice">
       This page speaks protocol {PROTOCOL_VERSION} and Flux speaks {store.protocol}. Reload to pick up the
       current page; until then the readings below are frozen at the last values this page could trust.
     </p>
@@ -653,7 +658,7 @@
 
   /*
    * Just above the bottom row, in the space between it and the top: the HUD's middle
-   * row, placed explicitly so it can share that cell with the mismatch warning. Sized
+   * row, placed explicitly so it can share that cell with a notice. Sized
    * to that row and scrolling inside it, so on a short window it never covers the
    * buttons it was opened beside.
    */
@@ -692,7 +697,7 @@
     gap: var(--space-2);
   }
 
-  .mismatch {
+  .notice {
     grid-row: 2;
     align-self: start;
     justify-self: center;
