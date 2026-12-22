@@ -197,11 +197,12 @@ what ran, and it is also the more defensible of the two: a kick's fundamental si
 near 50 Hz, but its *attack*, which is what spectral flux measures, carries well
 above 100.
 
-**The highs comment is wrong by nearly an order of magnitude, and it costs
-nothing.** Bins 15 to 25 are 750 to 1300 Hz on the scene's own scale, not "8k+".
-As coded wins here too, and the reason it is safe to take that literally is that
-no decision is made on this band: it is drawn, never decided on. It reaches a
-browser as the protocol's `highs`.
+**The highs comment is wrong by nearly an order of magnitude, and the indices win
+here too.** Bins 15 to 25 are 750 to 1300 Hz on the scene's own scale, not "8k+".
+The beat detector decides nothing on this band, so its edges cannot cost a beat.
+The light engine does read it: `BandDynamics` weighs it beside the kick and the
+mids, so moving its edges changes what the lights do. It reaches a browser as the
+protocol's `highs`. Hi-hats have a band of their own, below.
 
 **Band edges are recomputed from the device's real sample rate**, never assumed.
 44.1 kHz happens to put the kick band in exactly the same bins as 48 kHz, which is

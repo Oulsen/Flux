@@ -15,8 +15,8 @@ namespace Flux.Audio;
 /// drawing only.
 /// </param>
 /// <param name="Kick">Bass band energy, 0 to 1. The one the detector triggers on.</param>
-/// <param name="Mids">Mid band energy, 0 to 1. Used only to tell a kick from a snare.</param>
-/// <param name="Highs">High band energy, 0 to 1. Drawn, never decided on.</param>
+/// <param name="Mids">Mid band energy, 0 to 1. The detector uses it only to tell a kick from a snare.</param>
+/// <param name="Highs">High band energy, 0 to 1. Read by the light engine and sent to the page, never used by the detector.</param>
 /// <param name="Generation">
 /// Which unbroken run of audio this frame belongs to; a new one starts whenever the analyzer
 /// forgets its smoothing.

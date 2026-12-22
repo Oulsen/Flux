@@ -26,8 +26,8 @@ public enum BeatStrength {
 /// </summary>
 /// <param name="Bins">The log-spaced display columns, low first, each 0 to 255. For drawing only.</param>
 /// <param name="Kick">Bass band energy, 0 to 1. The band the detector triggers on.</param>
-/// <param name="Mids">Mid band energy, 0 to 1. Used only to tell a kick from a snare.</param>
-/// <param name="Highs">High band energy, 0 to 1. Drawn, never decided on.</param>
+/// <param name="Mids">Mid band energy, 0 to 1. The detector uses it only to tell a kick from a snare.</param>
+/// <param name="Highs">High band energy, 0 to 1. Read by the light engine and sent to the page, never used by the detector.</param>
 /// <param name="Flux">
 /// The rise in bass energy against the previous frame: the number the adaptive threshold is
 /// compared against, so the one that explains why a beat did or did not fire.
