@@ -44,8 +44,8 @@ public enum LightPalette {
 ///
 /// Eight hues each, which is not a coincidence either - the scene drove up to eight
 /// independent colour sections and needed one candidate per section. Flux sends a
-/// single colour across the whole area in this phase, so the list is a bag to draw
-/// from rather than a layout, and per-light spatial colour is Phase 4's problem.
+/// colour per colour group, so the list is a bag to draw from rather than a layout:
+/// which light takes which colour is decided by where it sits in the room.
 /// </summary>
 internal static class LightPalettes {
   private static readonly int[] WarmHues = [0, 15, 30, 45, 350, 335, 320, 20];

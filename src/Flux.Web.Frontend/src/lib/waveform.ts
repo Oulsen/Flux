@@ -40,6 +40,16 @@ export function decodeTrack(data: TrackData): DeckTrack {
   };
 }
 
+/** A byte of a waveform, read only at indices the callers have already bounded by its length. */
+function byteAt(bytes: Uint8Array, index: number): number {
+  return bytes[index] ?? 0;
+}
+
+/** A beat's time, read only at indices the callers have already bounded by the grid's length. */
+function timeAt(beatTimesMs: number[], index: number): number {
+  return beatTimesMs[index] ?? 0;
+}
+
 function fromBase64(text: string | null | undefined): Uint8Array {
   // Undefined as well as null: an answer from a build before the field existed has none.
   if (text === null || text === undefined) {
@@ -71,14 +81,14 @@ export function rgbOver(heightRgb: Uint8Array, from: number, to: number): [numbe
   const end = Math.min(count, Math.max(start + 1, Math.ceil(to)));
   let best = -1;
   for (let i = start; i < end; i++) {
-    if (best < 0 || heightRgb[i * 4] > heightRgb[best * 4]) {
+    if (best < 0 || byteAt(heightRgb, i * 4) > byteAt(heightRgb, best * 4)) {
       best = i;
     }
   }
 
   return best < 0
     ? null
-    : [heightRgb[best * 4], heightRgb[best * 4 + 1], heightRgb[best * 4 + 2], heightRgb[best * 4 + 3]];
+    : [byteAt(heightRgb, best * 4), byteAt(heightRgb, best * 4 + 1), byteAt(heightRgb, best * 4 + 2), byteAt(heightRgb, best * 4 + 3)];
 }
 
 /** A deck frame and when, on this page's clock, it arrived. */
@@ -146,8 +156,8 @@ export function beatAt(beatTimesMs: number[], ms: number): number {
     return 0;
   }
 
-  if (ms < beatTimesMs[0]) {
-    return (ms - beatTimesMs[0]) / interval(beatTimesMs, 0);
+  if (ms < timeAt(beatTimesMs, 0)) {
+    return (ms - timeAt(beatTimesMs, 0)) / interval(beatTimesMs, 0);
   }
 
   // The last beat at or before ms.
@@ -155,19 +165,22 @@ export function beatAt(beatTimesMs: number[], ms: number): number {
   let hi = count - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (beatTimesMs[mid] <= ms) {
+    if (timeAt(beatTimesMs, mid) <= ms) {
       lo = mid;
     } else {
       hi = mid - 1;
     }
   }
 
-  return lo + (ms - beatTimesMs[lo]) / interval(beatTimesMs, lo);
+  return lo + (ms - timeAt(beatTimesMs, lo)) / interval(beatTimesMs, lo);
 }
 
 /** The time to the next beat from beat `at`, or to it from the one before at the end; never 0. */
 function interval(beatTimesMs: number[], at: number): number {
-  const next = at + 1 < beatTimesMs.length ? beatTimesMs[at + 1] - beatTimesMs[at] : beatTimesMs[at] - beatTimesMs[at - 1];
+  const next =
+    at + 1 < beatTimesMs.length
+      ? timeAt(beatTimesMs, at + 1) - timeAt(beatTimesMs, at)
+      : timeAt(beatTimesMs, at) - timeAt(beatTimesMs, at - 1);
   return next > 0 ? next : 1;
 }
 
@@ -210,10 +223,98 @@ export function peakOver(lowMidHigh: Uint8Array, from: number, to: number): [num
   let mid = 0;
   let high = 0;
   for (let i = start; i < end; i++) {
-    low = Math.max(low, lowMidHigh[i * 3]);
-    mid = Math.max(mid, lowMidHigh[i * 3 + 1]);
-    high = Math.max(high, lowMidHigh[i * 3 + 2]);
+    low = Math.max(low, byteAt(lowMidHigh, i * 3));
+    mid = Math.max(mid, byteAt(lowMidHigh, i * 3 + 1));
+    high = Math.max(high, byteAt(lowMidHigh, i * 3 + 2));
   }
 
   return [low, mid, high];
+}
+
+/**
+ * How many seconds of track the strip shows, by its width. Flux's own numbers: a
+ * second for every 150 pixels keeps a beat at 120 BPM about 75 pixels wide, as rekordbox's
+ * own detail view roughly is, within four seconds on a phone and twelve on a wide screen.
+ */
+export const PIXELS_PER_SECOND = 150;
+export const MIN_SECONDS = 4;
+export const MAX_SECONDS = 12;
+
+/** The span of track the strip shows, in milliseconds, for a canvas `cssWidth` wide. */
+export function viewSpanMs(cssWidth: number): number {
+  return Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, cssWidth / PIXELS_PER_SECOND)) * 1000;
+}
+
+/** Whether the strip draws the track's RGB waveform: asked for, or the only one it has. */
+export function drawsRgb(track: DeckTrack, style: string): boolean {
+  return track.heightRgb.length > 0 && (style === 'rgb' || track.lowMidHigh.length === 0);
+}
+
+/** One pixel column of the RGB waveform: its half-height in pixels and which of the 512 colours it is. */
+export interface RgbBar {
+  height: number;
+  style: number;
+}
+
+/** The RGB column a pixel draws, or null where there is nothing to draw. */
+export function rgbBar(heightRgb: Uint8Array, from: number, to: number, half: number): RgbBar | null {
+  const column = rgbOver(heightRgb, from, to);
+  if (column === null || column[0] === 0) {
+    return null;
+  }
+
+  const levels = RGB_MAX_COLOR + 1;
+
+  return {
+    height: (column[0] / RGB_MAX_HEIGHT) * half,
+    style: (column[1] * levels + column[2]) * levels + column[3],
+  };
+}
+
+/** The half-height in pixels of one band of the 3-band waveform over columns `from` up to `to`. */
+export function bandHeight(lowMidHigh: Uint8Array, from: number, to: number, band: number, half: number): number {
+  const peak = peakOver(lowMidHigh, from, to)[band] ?? 0;
+
+  return (peak / MAX_HEIGHT) * half;
+}
+
+/** One of the track's beats as the strip draws it. */
+export interface BeatMark {
+  /** Pixel column of the beat line. */
+  x: number;
+  /** Whether the track's own grid says this is a bar's first beat. */
+  trackDownbeat: boolean;
+  /** Whether Flux counts this beat as its bar 1. */
+  fluxDownbeat: boolean;
+}
+
+/**
+ * The beats of the track's grid visible in the span, with where each falls on screen.
+ * `downbeat` is one of Flux's bar 1s on the grid, or null with none to mark.
+ */
+export function beatMarks(
+  track: DeckTrack,
+  leftMs: number,
+  spanMs: number,
+  msPerPixel: number,
+  downbeat: number | null,
+  quantum: number,
+): BeatMark[] {
+  if (track.beatTimesMs.length === 0) {
+    return [];
+  }
+
+  const first = Math.max(0, Math.floor(beatAt(track.beatTimesMs, leftMs)));
+  const last = Math.min(track.beatTimesMs.length - 1, Math.ceil(beatAt(track.beatTimesMs, leftMs + spanMs)));
+  const marks: BeatMark[] = [];
+
+  for (let beat = first; beat <= last; beat++) {
+    marks.push({
+      x: Math.round(((track.beatTimesMs[beat] ?? 0) - leftMs) / msPerPixel),
+      trackDownbeat: track.beatsInBar[beat] === 1,
+      fluxDownbeat: downbeat !== null && isFluxDownbeat(beat, downbeat, quantum),
+    });
+  }
+
+  return marks;
 }

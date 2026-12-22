@@ -616,3 +616,140 @@ export function parseMessage(text: string): RawMessage | null {
 
   return { type: candidate.type, data: candidate.data };
 }
+
+/**
+ * What a field must be for a decoder to accept the payload. A trailing `?` also
+ * accepts a missing or null value, for fields the protocol documents as nullable or
+ * as absent from an older server.
+ */
+type FieldKind = 'string' | 'number' | 'boolean' | 'array' | 'record' | `${'string' | 'number' | 'boolean' | 'array' | 'record'}?`;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function fieldMatches(value: unknown, kind: FieldKind): boolean {
+  const optional = kind.endsWith('?');
+  if (optional && (value === undefined || value === null)) {
+    return true;
+  }
+
+  switch (optional ? kind.slice(0, -1) : kind) {
+    case 'array':
+      return Array.isArray(value);
+    case 'record':
+      return isRecord(value);
+    default:
+      return typeof value === (optional ? kind.slice(0, -1) : kind);
+  }
+}
+
+/**
+ * Whether `data` is an object carrying every listed field in the listed kind.
+ *
+ * Only the fields the store reads or replaces wholesale are checked: a decoder that
+ * rejected every unknown shape would turn a field a newer server adds into a dropped
+ * message, and the protocol says a client ignores what it does not recognise.
+ */
+function hasFields(data: unknown, fields: Record<string, FieldKind>): data is Record<string, unknown> {
+  return isRecord(data) && Object.entries(fields).every(([name, kind]) => fieldMatches(data[name], kind));
+}
+
+/** Each decoder returns null for a payload the page cannot use, and the message is then ignored. */
+export function decodeHello(data: unknown): HelloData | null {
+  return hasFields(data, { protocol: 'number', app: 'string', quantum: 'number', stateHz: 'number', phoneUrl: 'string?' })
+    ? (data as unknown as HelloData)
+    : null;
+}
+
+/**
+ * The protocol version alone, read even from a greeting `decodeHello` rejects: a server
+ * on another version may not carry this version's fields, and the page has to learn the
+ * version to say so rather than stay silent.
+ */
+export function decodeProtocolVersion(data: unknown): number | null {
+  return hasFields(data, { protocol: 'number' }) ? (data.protocol as number) : null;
+}
+
+export function decodeUpdate(data: unknown): UpdateData | null {
+  return hasFields(data, { status: 'string', version: 'string?' })
+    ? ({ status: data.status, version: data.version ?? null } as UpdateData)
+    : null;
+}
+
+export function decodeState(data: unknown): StateData | null {
+  if (
+    !hasFields(data, {
+      source: 'string',
+      sourceState: 'string',
+      sources: 'array',
+      alignment: 'record',
+      grid: 'record?',
+      light: 'record?',
+      diagnostics: 'record',
+      preview: 'record?',
+      deck: 'record?',
+    })
+  ) {
+    return null;
+  }
+
+  return { ...data, grid: data.grid ?? null, light: data.light ?? null, preview: data.preview ?? null } as unknown as StateData;
+}
+
+export function decodeDevices(data: unknown): DevicesData | null {
+  return hasFields(data, { devices: 'array' }) ? (data as unknown as DevicesData) : null;
+}
+
+export function decodePhone(data: unknown): PhoneData | null {
+  return hasFields(data, { phoneUrl: 'string?' }) ? { phoneUrl: (data.phoneUrl as string | null | undefined) ?? null } : null;
+}
+
+export function decodeAudio(data: unknown): AudioData | null {
+  return hasFields(data, { sensitivity: 'number' }) ? (data as unknown as AudioData) : null;
+}
+
+export function decodeStage(data: unknown): StageData | null {
+  return hasFields(data, {
+    layout: 'string',
+    shape: 'string',
+    color: 'string',
+    bands: 'number',
+    trailMs: 'number',
+    hueSpeed: 'number',
+  })
+    ? (data as unknown as StageData)
+    : null;
+}
+
+export function decodeHue(data: unknown): HueData | null {
+  return hasFields(data, {
+    state: 'string',
+    discovered: 'array',
+    areas: 'array',
+    latencyOffsetMs: 'number',
+    engine: 'record',
+  })
+    ? (data as unknown as HueData)
+    : null;
+}
+
+export function decodeSpectrum(data: unknown): SpectrumData | null {
+  return hasFields(data, { bins: 'array', kick: 'number', mids: 'number', highs: 'number', flux: 'number', beat: 'string' })
+    ? (data as unknown as SpectrumData)
+    : null;
+}
+
+export function decodeBeat(data: unknown): BeatData | null {
+  return hasFields(data, { index: 'number', positionInBar: 'number', barAligned: 'boolean', bpm: 'number' })
+    ? (data as unknown as BeatData)
+    : null;
+}
+
+export function decodePong(data: unknown): EchoData | null {
+  return hasFields(data, { t: 'number' }) ? (data as unknown as EchoData) : null;
+}
+
+export function decodeError(data: unknown): ErrorData | null {
+  return hasFields(data, { code: 'string', message: 'string' }) ? (data as unknown as ErrorData) : null;
+}

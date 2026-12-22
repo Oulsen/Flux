@@ -9,15 +9,13 @@
    * that was already correct. `inert` is what keeps a closed drawer out of the tab
    * order and away from a screen reader, since off-screen alone does neither.
    *
-   * Not modal, corrected on 2026-09-11 after using it. There was a full-screen backdrop
-   * here that dismissed the drawer when tapped, and being full-screen it also covered
-   * the stage - so pressing anchor with the settings open closed the drawer and threw
-   * the press away, which is the one control that gets pressed while something else is
-   * being adjusted. The comment justifying the backdrop argued it kept dismissal
-   * reachable on a phone, and that argument does not survive the drawer being full-width
-   * on a phone: there is no backdrop to reach there. What dismisses this is the close
-   * button, Escape, the toggle that opened it, and on the desk a press on the stage
-   * beside it.
+   * Not modal. A full-screen backdrop that dismissed the drawer when tapped would also
+   * cover the stage, so pressing anchor with the settings open would close the drawer
+   * and throw the press away, and anchor is the one control that gets pressed while
+   * something else is being adjusted. Nor would a backdrop keep dismissal reachable on
+   * a phone: the drawer is full-width there, so there is no backdrop left to reach.
+   * What dismisses this is the close button, Escape, the toggle that opened it, and on
+   * the desk a press on the stage beside it.
    *
    * That last one is still not a backdrop, and the difference is the whole point: a
    * backdrop is an element over the stage that receives every press, while the page

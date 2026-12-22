@@ -2,8 +2,8 @@
 
 What good code looks like in Flux. The rules here are the ones that need judgment: each is short,
 says why in one line, and names what checks it. Mechanical rules are not written out here. They
-live in config. The build enforces the ones at `warning` or `error`. A rule at `suggestion` (or an
-ESLint `warn`) only reports, until the change that brings its count to zero raises it (section 6):
+live in config. The build enforces the ones at `warning` or `error`. A rule at `suggestion` only
+reports, until the change that brings its count to zero raises it (section 6):
 
 - `.editorconfig`: layout and C# style
 - `Directory.Build.props`: nullable, analysis level, style in the build
@@ -22,7 +22,7 @@ something nobody would notice in a review.
 
 | What | Why | Checked by |
 |---|---|---|
-| Tuned numbers carried across from the scene: the palettes in `LightPalette.cs`, the separation, attempts, transition rate, pulse and strobe values in `LightSettings.cs` / `LightEngine.cs`, and every constant in `AudioConstants.cs` | Somebody arrived at them by listening. A re-derived value looks reasonable and quietly regresses the room (`CLAUDE.md`) | `docs/audio-constants.md`, the beat and light tests, review |
+| Tuned numbers carried across from the scene: the palettes in `LightPalette.cs`, the separation, attempts, transition rate, pulse and strobe values in `LightSettings.cs`, `HuePicker.cs`, `BeatPulse.cs` and `StrobeFlash.cs`, and every constant in `AudioConstants.cs` | Somebody arrived at them by listening. A re-derived value looks reasonable and quietly regresses the room (`CLAUDE.md`) | `docs/audio-constants.md`, the beat and light tests, review |
 | Entries in `src/Flux.Rekordbox/chains.json` | Each one is keyed to one exact rekordbox build and was checked against it | `docs/rekordbox-chains.md`, `RekordboxChainsTests` |
 | Message names, field names and their meaning on the WebSocket | `docs/protocol.md` is the contract. A change bumps the protocol version when an existing client could misread it | `WireFormatTests`, review |
 | `packages.lock.json` and `package-lock.json` | Restored with `--locked-mode` / `npm ci`. A package change commits its lock file in the same change | CI |
@@ -241,8 +241,8 @@ cast turns that into `undefined` deep in a component.*
 
 **W5. Lint and tests.**
 - `npm run lint` (ESLint: `recommended`, typescript-eslint `recommendedTypeChecked`,
-  eslint-plugin-svelte `recommended`, and the size rules of C3) reports warnings. CI runs it as a
-  report that does not fail the build, until the count reaches zero.
+  eslint-plugin-svelte `recommended`, and the size rules of C3) runs with `--max-warnings 0`, so a
+  warning fails it. CI runs it as a gate.
 - `npm run check` and `npm test` must pass.
 - Each new `lib` module gets a `*.test.ts` beside it.
 
@@ -356,14 +356,15 @@ Claude and other agents follow everything above, and these points in particular:
 | `Directory.Build.props` | `Nullable` on, nullable warnings as errors. `AnalysisLevel` pinned to `10-default`, so an SDK upgrade adds no rules. `EnforceCodeStyleInBuild`, so the `.editorconfig` warnings (IDE0005, file-scoped namespaces) are build warnings, errors in CI | `dotnet build` |
 | `.editorconfig` | Layout, C# style, naming, and the rules adopted beyond the default set. At warning: CA2000, CA2213, CA2025, CA1849 (the four at suggestion in tests), CA1806, CA5392, SYSLIB1054, IDE0052. At suggestion: CA1502, CA1848, CA1001, CA2016, IDE0051. CA2007 is off | the IDE; `dotnet format style --severity warn --verbosity quiet` |
 | `CodeMetricsConfig.txt` | CA1502's limit: cyclomatic complexity 15 | build |
-| `tsconfig.json` | `strict`, `exactOptionalPropertyTypes`, unused locals and parameters | `npm run check` |
+| `tsconfig.json` | `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `noImplicitOverride`, unused locals and parameters | `npm run check` |
 | `eslint.config.js` | Recommended plus type-checked rules, the Svelte rules, and the C3 size rules, all as warnings | `npm run lint` |
-| CI (`.github/workflows/ci.yml`) | `npm run check`, `npm test`, `npm run lint` (report only), the frontend build, `dotnet restore --locked-mode`, `dotnet format whitespace --verify-no-changes`, `dotnet build -warnaserror`, every test project | on every PR |
+| CI (`.github/workflows/ci.yml`) | `npm run check`, `npm test`, `npm run lint` (a gate: no warnings), the frontend build, `dotnet restore --locked-mode`, `dotnet format whitespace --verify-no-changes`, `dotnet build -warnaserror`, every test project | on every PR |
 
 **Adopting a rule.** A new analyzer rule enters `.editorconfig` at `suggestion`, so it shows in the
 IDE and as info in a build, never as a CI failure. The PR that brings its count to zero raises it
-to `warning`, and from then on CI holds it there. The same holds for an ESLint rule and its move
-into CI. To count the info-level findings of one project, build it with a SARIF log:
+to `warning`, and from then on CI holds it there. An ESLint warning fails CI at once, so an ESLint
+rule is added only with its count at zero. To count the info-level findings of one project, build
+it with a SARIF log:
 `dotnet build src/Flux.Hue --no-incremental -p:ErrorLog=hue.sarif%2Cversion=2.1`.
 
 Not used: a third-party analyzer package or Prettier. Adding one is a decision of its own, made

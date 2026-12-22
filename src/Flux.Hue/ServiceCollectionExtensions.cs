@@ -64,7 +64,7 @@ public static class ServiceCollectionExtensions {
     // audio project registers no IAudioSpectrum and the engine is expected to light
     // every channel alike in that case. The constructor takes it as nullable but not
     // optional, which is what makes this line fail to compile rather than silently skip
-    // it - the trap step 3 hit with the analyzer's band count.
+    // it - which is how the analyzer's band count once failed to arrive.
     services.AddSingleton<LightEngine>(provider => new LightEngine(
       provider.GetRequiredService<BeatScheduler>(),
       provider.GetRequiredService<HueBridgeService>(),

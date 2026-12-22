@@ -16,7 +16,7 @@ public sealed class HueOptions {
   /// The largest latency offset that means anything, in either direction.
   ///
   /// Half a second is a whole beat at 120 BPM. An offset larger than that is not a
-  /// latency correction any more, it is an offset to a different beat, and the
+  /// latency correction but an offset to a different beat, and the
   /// smaller equivalent is the number somebody actually meant.
   ///
   /// Public because the bound is enforced twice and must not be able to disagree

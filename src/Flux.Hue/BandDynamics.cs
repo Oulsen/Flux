@@ -6,24 +6,20 @@ namespace Flux.Hue;
 /// Turns three band energies into three numbers that can be compared with each other.
 ///
 /// <b>The problem this exists for is that the bands are not comparable as they arrive.</b>
-/// Music carries far more energy in the kick band than in the highs, always, so reading
-/// the raw levels against each other answers the same way on every frame of every track:
-/// the kick leads. A room mapped straight off them is a fixed gradient - bright in the
-/// middle, dim at the edges - that pulses in unison and never rearranges. It looks like
-/// a dimmer set wrong rather than like music moving through a room, which is what
-/// sixty frames off the live socket showed on 2026-09-11.
+/// Music carries far more energy in the kick band than in the highs, always, so the raw
+/// levels answer the same way on every frame of every track: the kick leads. A room
+/// mapped straight off them is a fixed gradient - bright in the middle, dim at the edges
+/// - that pulses in unison and never rearranges, which is what sixty frames off the live
+/// socket showed on 2026-09-11.
 ///
 /// Each band is therefore read against its own recent loudest rather than against the
-/// other two. A hi-hat at the top of what hats do in this track counts as fully lit
-/// exactly as a kick at the top of what kicks do, so during a break with no kick the
-/// outer lights lead, and the moment the drop lands the centre takes it back. That
-/// inversion is the whole point: the ordering has to be able to change or there is no
-/// information in it.
+/// other two, so during a break with no kick the outer lights lead, and the moment the
+/// drop lands the centre takes it back. That inversion is the whole point: the ordering
+/// has to be able to change or there is no information in it.
 ///
-/// This is Flux's own and has no counterpart in the scene being reimplemented, which
-/// drove colour sections by index and never compared one band against another. Nothing
-/// here is a carried-across tuned value, so unlike the palette and the pulse the two
-/// constants below are open to argument.
+/// Flux's own: the scene drove colour sections by index and never compared one band
+/// against another. Nothing here is a carried-across tuned value, so every constant is
+/// open to argument. The longer arguments are in <c>docs/light-engine.md</c>.
 /// </summary>
 internal sealed class BandDynamics {
   /// <summary>
@@ -47,13 +43,9 @@ internal sealed class BandDynamics {
   ///
   /// Without it, normalising divides a silent band by its own decayed-to-nothing peak
   /// and hands back a number near one, so a room with no music would light up as though
-  /// every band were at full - and the quieter the input, the more confidently wrong the
-  /// answer. The floor turns that into the honest reading: a band nothing is happening
-  /// in produces nothing.
-  ///
-  /// Deliberately not a silence *gate* for the room as a whole. Whether a quiet room
-  /// should be a dark room is the beat-energy envelope's question, and answering it here
-  /// as well would leave two places deciding it.
+  /// every band were at full. The floor turns that into the honest reading: a band
+  /// nothing is happening in produces nothing. Deliberately not a silence *gate* for the
+  /// room as a whole, which is the beat-energy envelope's question.
   /// </summary>
   private const double SilentBelow = 0.02;
 
@@ -61,22 +53,15 @@ internal sealed class BandDynamics {
   /// How long the room's reference loudness takes to fall to a tenth, with nothing
   /// louder arriving.
   ///
-  /// A minute, which is fifteen times the per-band window above, and the two are
-  /// different measurements rather than one number used twice. A band's reference
-  /// answers "is this band busy right now", where two bars is the right memory. The
-  /// room's answers "how loud is this passage compared with the track it is part of",
-  /// and a breakdown runs sixteen to thirty-two bars - so a reference that forgets
-  /// inside one would quietly decide, halfway through the break, that the break is now
-  /// normal and bring the lights back up under it. That is precisely the effect this
-  /// measurement exists to avoid.
+  /// A minute, fifteen times the per-band window above, which answers "is this band busy
+  /// right now". The room's answers "how loud is this passage compared with the track it
+  /// is part of", and a breakdown runs sixteen to thirty-two bars: a reference that
+  /// forgot inside one would decide halfway through that the break is normal and bring
+  /// the lights back up. The cost is that a quiet track following a loud one reads as
+  /// quiet for its first minute, the right way round for a set.
   ///
-  /// The cost is at the other end and is stated rather than hidden: a genuinely quiet
-  /// track following a loud one is read as quiet for its first minute. That is the right
-  /// way round for a set, where the alternative flattens every dynamic a DJ builds.
-  ///
-  /// <b>Flux's own and never listened to.</b> This number and
-  /// <see cref="PeakFallsToTenthInSeconds"/> are the two in this file that want tuning
-  /// by ear with music playing, not by argument.
+  /// <b>Flux's own and never listened to.</b> This and <see cref="PeakFallsToTenthInSeconds"/>
+  /// are the two that want tuning by ear with music playing, not by argument.
   /// </summary>
   private const double LoudnessFallsToTenthInSeconds = 60.0;
 
@@ -86,13 +71,11 @@ internal sealed class BandDynamics {
   /// Three fifths, and this exists for the same reason <see cref="TransientAtRatio"/> was
   /// lowered: **a gate, not a dimmer.** Read as a bare ratio, loudness equals one only at
   /// the single loudest instant of the last minute and sits well below it the rest of the
-  /// time, so multiplying the pulse by it dimmed every beat of every track rather than
-  /// only the quiet ones - which is exactly what sixty frames off the live socket showed
-  /// on 2026-09-11, a room that never passed 44 per cent of its ceiling.
-  ///
-  /// Saturating at three fifths means ordinary playing is simply "playing", and the
-  /// measure does its work where it was always meant to: a breakdown well under the
-  /// track's own level, and a finished track at nothing.
+  /// time, so multiplying the pulse by it dimmed every beat of every track - sixty frames
+  /// off the live socket on 2026-09-11 showed a room that never passed 44 per cent of its
+  /// ceiling. Saturating at three fifths means ordinary playing is simply "playing", and
+  /// the measure bites on a breakdown well under the track's own level and a finished
+  /// track at nothing.
   /// </summary>
   private const double LoudEnoughFraction = 0.6;
 
@@ -101,32 +84,17 @@ internal sealed class BandDynamics {
   /// still count as playing a kick in full - and, below, how far under it counts as no
   /// kick at all.
   ///
-  /// <b>What sizes the beat's pulse, replacing two measures that each failed at one end,
-  /// found on 2026-09-30 by replaying frames recorded at the desk.</b> The first asked
-  /// how far the kick stood out from its own last second, which reads a fifth in a drop,
-  /// where the bassline fills the band and the kicks barely stand out. The patch for that
-  /// let the room's running-hot energy vouch for the beat, which then pulsed a vocal and
-  /// strings build at full on every beat, because a build is running hot by definition.
-  /// What separates the passages is simpler than either: whether the kick band is at the
-  /// level this track's kick plays at.
+  /// <b>What sizes the beat's pulse, found on 2026-09-30 by replaying frames recorded at
+  /// the desk:</b> whether the kick band is at the level this track's kick plays at, not
+  /// how far it stands out from its own last second (a drop's bassline fills the band) or
+  /// how hot the room is running (a build always is). Measured in decibels, because a
+  /// fraction of the band's energy cannot tell a bassline twenty decibels under the kick
+  /// from a kick: the drops of both recordings sit two to six under their loudest kick, a
+  /// break stretch fourteen to twenty, the 2026-09-30 build twenty-two to twenty-five.
   ///
-  /// <b>In decibels since 2026-11-12</b>, when the travelling pulse was seen running
-  /// through a break. Until then this was a fraction of the band's energy against a
-  /// reference falling to a tenth in a minute, and both halves of that were wrong for a
-  /// band that is on a decibel scale already: a bassline twenty decibels under the kick
-  /// still reads a sizeable fraction of it, and the reference forgets fast enough for
-  /// that fraction to climb within seconds. Replaying the 2026-09-08 session showed it -
-  /// a stretch fourteen to twenty decibels under the track's kick read as a kick at
-  /// seven tenths to all of one. Measured in decibels, the drops of both recordings sit
-  /// two to six under their loudest kick, that stretch fourteen to twenty, the 2026-09-30
-  /// build twenty-two to twenty-five.
-  ///
-  /// A ramp and not a switch, smoothed at both ends, so a kick a little under the
-  /// track's own gets most of a pulse. The light kick under the 2026-09-30 build sits
-  /// twenty-five under and now gets none, where the fraction gave it a small one: that
-  /// passage is carried by the shimmer instead. <b>Flux's own, reasoned from two
-  /// recordings</b>, and the first pair to move if a break still pulses or a drop's
-  /// kick reads short.
+  /// A ramp and not a switch. <b>Flux's own, reasoned from two recordings</b>, and the
+  /// first pair to move if a break still pulses or a drop's kick reads short; see
+  /// <c>docs/light-engine.md</c>.
   /// </summary>
   private const double KickFullWithinDb = 6;
 
@@ -139,15 +107,13 @@ internal sealed class BandDynamics {
   /// the second.
   ///
   /// <b>Level alone cannot tell a kick from a bassline, found on 2026-11-12</b> by
-  /// recording a break the lights pulsed straight through. The break's bass sat as loud
-  /// in the kick band as the drop's kicks, so it read as a whole kick on every beat. What
-  /// tells them apart is shape: a kick's thump hits and falls away inside the beat, and a
-  /// held bass does not. In the raw 40 to 100 Hz band that recording swung twenty to
-  /// thirty decibels a beat wherever a kick played and two and a half through the break
-  /// and the build. Measured per beat at 135 BPM, ten and sixteen let 2 of the break's 45
-  /// beats through and kept all 54 of the drop's, whose quietest tenth still swung
-  /// sixteen; six and twelve let 11 of the break's through, because a bassline does move
-  /// now and then. <b>Flux's own, reasoned from that one recording.</b>
+  /// recording a break the lights pulsed straight through. What tells them apart is
+  /// shape: a kick's thump hits and falls away inside the beat, and a held bass does not.
+  /// In the raw 40 to 100 Hz band that recording swung twenty to thirty decibels a beat
+  /// wherever a kick played and two and a half through the break and the build. Per beat
+  /// at 135 BPM, ten and sixteen let 2 of the break's 45 beats through and kept all 54 of
+  /// the drop's; six and twelve let 11 of the break's through. <b>Flux's own, reasoned
+  /// from that one recording.</b>
   /// </summary>
   private const double PunchNoneBelowDb = 10;
 
@@ -188,7 +154,7 @@ internal sealed class BandDynamics {
   ///
   /// A second, which is two beats at 120 BPM. Shorter and the average chases the pattern
   /// it is supposed to be the background of - at a third of a second a kick every half
-  /// second drags the mean up behind it and the next kick no longer stands out. Longer
+  /// second drags the mean up behind it and the next kick stops standing out. Longer
   /// and the measure stops being about now: a bar that has just got busier reads as
   /// ordinary for several seconds afterwards.
   /// </summary>
@@ -197,18 +163,13 @@ internal sealed class BandDynamics {
   /// <summary>
   /// How far above its own running average a band has to be to count as fully hitting.
   ///
-  /// Half again, lowered from twice on 2026-09-11 because the room was measurably dim:
-  /// sixty frames off the live socket never reached half the brightness they were
-  /// entitled to. **This is a gate and not a dimmer**, and that distinction is what the
-  /// number has to express. Whether a band is hitting is a yes-or-no question in
+  /// Half again, and not twice, because the room measured dim on 2026-09-11: sixty frames
+  /// off the live socket never reached half the brightness they were entitled to. **This
+  /// is a gate and not a dimmer.** Whether a band is hitting is a yes-or-no question in
   /// practice, so the answer should reach the top under ordinary playing and bite only
-  /// when the band has genuinely gone flat. Demanding a doubling made an ordinary kick
-  /// worth a fraction of a pulse and left the room permanently under its ceiling.
-  ///
-  /// Zero is unaffected by the change, which is what matters for a breakdown: a band
-  /// sitting at its own average scores nothing whatever this is set to, so what this
-  /// moves is how quickly a real hit counts for everything and never whether silence
-  /// counts for nothing.
+  /// when the band has genuinely gone flat; a doubling made an ordinary kick worth a
+  /// fraction of a pulse. A band sitting at its own average scores nothing whatever this
+  /// is set to, so it moves how quickly a real hit counts and never whether silence does.
   /// </summary>
   private const double TransientAtRatio = 1.5;
 
@@ -228,19 +189,14 @@ internal sealed class BandDynamics {
   /// sit and still pulse in full - and, below, how far under it pulses not at all.
   ///
   /// <b>The answer to "the lights beat just as hard when the music is quiet",
-  /// reported on 2026-11-12.</b> The bands are on a decibel scale already, so a passage
-  /// ten decibels under the drop still reads about two thirds of the drop's energy, and
-  /// the loudness gate counts anything over three fifths as fully playing. Replaying the
-  /// 2026-09-08 session showed the room pulsing at nine tenths of its height on nearly
-  /// every beat for minutes, through a stretch eight to twelve decibels under the rest.
-  /// Measured in decibels the passages separate: that session's steady playing sits
-  /// within three of its loudest, its quieter stretch eight to twelve under, and the
-  /// 2026-09-30 build fifteen to twenty-five under its drop.
-  ///
-  /// Smoothed between the two rather than linear, so neither end is a visible step, and
-  /// nine under - the middle - gets half a pulse. <b>Flux's own, reasoned from two
-  /// recordings and not yet listened to</b>, and the first pair to move if a quiet
-  /// passage still pumps or a drop looks held back.
+  /// reported on 2026-11-12.</b> A passage ten decibels under the drop still reads about
+  /// two thirds of its energy, so the loudness gate counts it as fully playing; the
+  /// 2026-09-08 session pulsed at nine tenths of its height for minutes through a stretch
+  /// eight to twelve under. In decibels the passages separate: steady playing within
+  /// three of its loudest, the quieter stretch eight to twelve under, the 2026-09-30
+  /// build fifteen to twenty-five. Smoothed between the two, so nine under gets half. <b>Flux's own, reasoned
+  /// from two recordings and not yet listened to</b>, and the first pair to move if a
+  /// quiet passage still pumps or a drop looks held back.
   /// </summary>
   private const double FullWithinDb = 3;
 
@@ -454,8 +410,8 @@ internal sealed class BandDynamics {
   /// <see cref="PunchWindowSeconds"/>; see <see cref="PunchNoneBelowDb"/>.
   ///
   /// One when the band was never measured - a source with no sub band, or a recording
-  /// made before it existed - so that the level check alone decides, exactly as it did
-  /// before this measure, rather than every beat reading as no kick.
+  /// made without it - so that the level check alone decides, rather than every beat
+  /// reading as no kick.
   /// </summary>
   private double Punch(double subDb) {
     this.subHistoryDb[this.subHistoryNext] = subDb;

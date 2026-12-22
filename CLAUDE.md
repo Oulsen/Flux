@@ -19,7 +19,8 @@ degrees, the 0.12 hue separation, 50 attempts at meeting it, the
 5.0-per-second transition rate, the 240 ms default pulse and the strobe's
 quarter-cycle flash all come from the
 scene this project reimplements, and each is documented where it is declared -
-`src/Flux.Hue/LightPalette.cs`, `LightSettings.cs` and `LightEngine.cs`. How
+`src/Flux.Hue/LightPalette.cs`, `LightSettings.cs`, `HuePicker.cs`, `BeatPulse.cs` and
+`StrobeFlash.cs`, with the longer arguments in `docs/light-engine.md`. How
 long a bar is is not among them: it is `Beat:Quantum`, which predates the light
 engine and is Flux's own, and the engine takes its bar count from the beat grid,
 which reads it, rather than restating four.
@@ -38,9 +39,9 @@ never compared one frequency band against another, so everything in
 to - the per-band and per-room reference windows, the transient ratio, the kick
 presence ramp and the sub-band punch that size the pulse, the section energy that
 scales it, the hi-hat hit detector, the swell a break follows - as are `ShimmerShare`, `MinimumLitFraction`,
-`StrobeStaleBeats`, the two beat accents, the sparkle, the break follow and
-wave (`ContourShare`, `SwellBase`, `WaveWidth`) and the lift smoothing in
-`LightEngine.cs`, the hat and sub bands
+`StrobeStaleBeats` (in `StrobeFlash.cs`), the two beat accents (`BeatPulse.cs`),
+the sparkle (`Sparkles.cs`), the break follow and wave (`ContourShare`,
+`SwellBase`, `WaveWidth`) and the lift smoothing in `BreakFollow.cs`, the hat and sub bands
 (`HatLowHz`, `HatHighHz`, `SubLowHz`, `SubHighHz`) in `AudioConstants.cs`, which
 the beat detector never reads, and the six
 stand-in lights in `LightPreview.cs`. The stage's afterimage trail in
@@ -96,8 +97,8 @@ numbers nobody has ever heard.
 - After C# edits are complete, run
   `dotnet format style --severity warn --verbosity quiet` (this repo opts in;
   it strips unused usings), then build, then run the tests.
-- After frontend edits, `npm run lint` too. It reports warnings only, in CI as
-  well, so read what it says about the lines you changed.
+- After frontend edits, `npm run lint` too. It fails on any warning
+  (`--max-warnings 0`), and CI runs it as a gate.
 - `.github/workflows/ci.yml` runs all of the above on every pull request, and
   adds four rules the local commands do not enforce: the restore is
   `--locked-mode`, so a changed package reference needs its `packages.lock.json`
@@ -166,8 +167,9 @@ numbers nobody has ever heard.
   so a number is never reused or lowered.
 - New and changed code follows `docs/CODING-STANDARDS.md`: the judgment rules,
   with the mechanical ones in `.editorconfig`, `Directory.Build.props` and
-  `eslint.config.js` (most of them only report until they are raised to warning). Existing code is brought up to it by refactor PRs of
-  its own, never by a drive-by rewrite.
+  `eslint.config.js` (an analyzer rule at suggestion only reports until it is
+  raised to warning; an ESLint warning fails the lint). Existing code is brought
+  up to it by refactor PRs of its own, never by a drive-by rewrite.
 - Comments explain why, not what, and never tell history (C1 there). Match the
   existing register: file-level summaries argue the design decision the code
   cannot show.

@@ -14,6 +14,8 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
 
     // Imports carry the .ts extension so the same files run unchanged under
     // `node --test`, which resolves real paths rather than bundler aliases.

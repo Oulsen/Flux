@@ -94,7 +94,7 @@ function rig(t: TestContext): Rig {
     socket,
     states,
     messages,
-    latest: () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1],
+    latest: () => FakeWebSocket.instances.at(-1)!,
     tick: (ms) => t.mock.timers.tick(ms),
   };
 }

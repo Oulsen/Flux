@@ -1,6 +1,6 @@
 // Correctness and size checks for the SPA (docs/CODING-STANDARDS.md, W5). Every
-// finding is a warning for now: `npm run lint` reports, CI does not run it yet,
-// and svelte-check stays the type gate. Layout is .editorconfig's job, not this one.
+// finding is a warning, and `npm run lint` passes `--max-warnings 0`, so any of them
+// fails CI; svelte-check stays the type gate. Layout is .editorconfig's job, not this one.
 import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import svelte from 'eslint-plugin-svelte';
