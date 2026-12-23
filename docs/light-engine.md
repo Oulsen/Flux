@@ -107,8 +107,12 @@ second over the same six tenths, none under 4 decibels up the band scale and who
 The larger of the two is taken. In the full parts of that mix the weak beats went from
 about a third to one in seven, the recorded breaks that keep their bass pulsed as before,
 and the live takes hardly changed. Flux's own, measured on one mix and a few takes, and
-judged in the room on two passages of that mix and one break that keeps its bass. A break
-whose bass is plucked or slapped has attacks of its own and would pulse.
+judged in the room on two passages of that mix and one break that keeps its bass.
+
+Any sharp rise between 50 and 200 Hz counts, so a break with a plucked or slapped bass, a
+tom, or a low piano or synth stab would pulse, with no thump under it. Asking for the sub
+band to rise too did not separate them on the recordings: hits inside breaks mostly lift
+the sub band further than kicks over a held bass do.
 
 ## The beat's accents
 

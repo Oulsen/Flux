@@ -184,6 +184,31 @@ public class BeatPulseTests {
   }
 
   /// <summary>
+  /// A rise is measured from the previous reading at least, so a slow stream or a stalled
+  /// frame, with nothing else inside the tenth of a second, still hears the kick arrive.
+  /// </summary>
+  [Theory]
+  [InlineData(100)]
+  [InlineData(250)]
+  public void AKickAttackIsStillHeardWithFramesFarApart(int frameMillis) {
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
+
+    void Hear(double kickDb, int frames) {
+      harness.Heard.Bands = new SpectrumLevels(Kick: Math.Pow(kickDb / 70, 2), Mids: 0.5, Highs: 0.5) { SubDb = -30 };
+      for(int frame = 0; frame < frames; frame++) {
+        harness.Clock.Advance(TimeSpan.FromMilliseconds(frameMillis));
+        harness.Engine.Render();
+      }
+    }
+
+    Hear(64, frames: 30);
+    Hear(70, frames: 1);
+    harness.BeatNow(index: 0);
+
+    Assert.Equal(1.0, Brightness(harness.Engine.Render()), 3);
+  }
+
+  /// <summary>
   /// The downbeat takes the whole pulse, the middle of the bar most of one and the rest
   /// about a third, so the room moves in bars rather than flashing alike on every beat.
   /// With nothing to listen to, so the accent is the only thing sizing the pulse.

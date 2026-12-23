@@ -442,9 +442,13 @@ internal sealed class BandDynamics {
   /// reading as no kick.
   /// </summary>
   private double Punch(double subDb, double kickDb) {
+    // The previous reading counts however old it is: at ten frames a second, or over a
+    // stall, nothing else falls inside the tenth of a second and no kick would ever rise.
+    int previous = (this.subHistoryNext + PunchHistory - 1) % PunchHistory;
     double before = kickDb;
     for(int index = 0; index < PunchHistory; index++) {
-      if(this.observedSeconds - this.subHistoryAt[index] <= AttackRiseSeconds) {
+      double at = this.subHistoryAt[index];
+      if(this.observedSeconds - at <= AttackRiseSeconds || (index == previous && double.IsFinite(at))) {
         before = Math.Min(before, this.kickHistoryDb[index]);
       }
     }
