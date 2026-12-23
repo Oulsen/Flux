@@ -18,7 +18,7 @@ namespace Flux.Audio;
 /// with a backoff, and never lets any of that reach the host: a machine with no
 /// usable input still has Link and still has a DJ who can tap.
 /// </summary>
-public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudioDevices {
+public sealed partial class AudioCaptureService: BackgroundService, IAudioSamples, IAudioDevices {
   /// <summary>
   /// Mono samples kept for the analyzer.
   ///
@@ -59,7 +59,7 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   private readonly AudioOptions options;
   private readonly IMonoTap tap;
   private readonly ILogger<AudioCaptureService> log;
-  private readonly MonoRingBuffer ring = new MonoRingBuffer(RingCapacity);
+  private readonly MonoRingBuffer ring;
   private readonly AudioMeter meter;
 
   /// <summary>
@@ -135,6 +135,9 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
 
   private bool saidThereIsNothing;
 
+  /// <summary>The recording standing in for the devices, or null when capturing one.</summary>
+  private readonly AudioReplay? replay;
+
   /// <summary>
   /// Internal because the catalog is: it hands out NAudio endpoints, and that is
   /// not a type this assembly wants in its public surface. Built by
@@ -147,7 +150,8 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
     IOptions<AudioOptions> options,
     IMonoTap tap,
     ILogger<AudioCaptureService> log,
-    IAudioSettingsStore? settings = null) {
+    IAudioSettingsStore? settings = null,
+    AudioReplay? replay = null) {
     ArgumentNullException.ThrowIfNull(options);
 
     this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -155,8 +159,10 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
     this.options = options.Value;
     this.tap = tap ?? throw new ArgumentNullException(nameof(tap));
     this.log = log ?? throw new ArgumentNullException(nameof(log));
+    this.ring = new MonoRingBuffer(RingCapacity, clock);
     this.meter = new AudioMeter(clock);
     this.settings = settings;
+    this.replay = replay is { Configured: true } ? replay : null;
 
     // Read once, at construction. A file that changes underneath a running Flux is
     // this process writing to it, and re-reading would only be able to disagree with
@@ -217,7 +223,8 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
   /// from a list somebody was looking at.
   /// </remarks>
   public bool TrySelect(string deviceId) {
-    if(deviceId is not { Length: > 0 }) {
+    // A replay has no device to change, and picking its entry must not be remembered as one.
+    if(deviceId is not { Length: > 0 } || this.replay is not null) {
       return false;
     }
 
@@ -274,7 +281,8 @@ public sealed class AudioCaptureService: BackgroundService, IAudioSamples, IAudi
     // back to StartAsync, so an exception here faults host startup - and a
     // controller that will not open is a bad reason for Flux not to launch at all.
     try {
-      await this.CaptureUntilStoppedAsync(stoppingToken).ConfigureAwait(false);
+      Task running = this.replay?.RunAsync(this, stoppingToken) ?? this.CaptureUntilStoppedAsync(stoppingToken);
+      await running.ConfigureAwait(false);
     } catch(OperationCanceledException) {
       // The host is stopping.
     } catch(Exception ex) {

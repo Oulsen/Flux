@@ -263,6 +263,84 @@ public sealed class AudioSyncSourceTests {
     Assert.Equal(AudioSettings.Empty, settings.Stored);
   }
 
+  /// <summary>
+  /// A loopback endpoint delivers nothing at all once no program plays, rather than
+  /// zeros. The picture has to go, the lights have to hear silence, and what comes
+  /// back is a new run of audio - however often that happens.
+  /// </summary>
+  [Fact]
+  public async Task ADeviceThatStopsDeliveringIsHeardAsSilence() {
+    CancellationToken token = TestContext.Current.CancellationToken;
+    BeatOptions beat = new BeatOptions();
+    MonotonicClock clock = new MonotonicClock();
+    BufferedDevice device = new BufferedDevice(clock);
+    SyncSourceManager sources = new SyncSourceManager(
+      new BeatGrid(clock, beat.Quantum, beat.StaleAfter),
+      Options.Create(beat),
+      settings: null,
+      NullLogger<SyncSourceManager>.Instance);
+    using SpectrumAnalyzer analyzer = new SpectrumAnalyzer(device, clock, NullLogger<SpectrumAnalyzer>.Instance, bands: null);
+    AudioSyncSource source = new AudioSyncSource(
+      analyzer,
+      sources,
+      clock,
+      Options.Create(new AudioOptions()),
+      Options.Create(beat),
+      NullLogger<AudioSyncSource>.Instance);
+
+    await source.StartAsync(token);
+    await analyzer.StartAsync(token);
+
+    try {
+      int generation = -1;
+
+      for(int cycle = 0; cycle < 3; cycle++) {
+        await Until(() => source.Spectrum() is not null && analyzer.Latest is not null, device.Deliver);
+        Assert.True(analyzer.Latest!.Generation > generation);
+        generation = analyzer.Latest.Generation;
+        Assert.True(source.Levels()!.Value.Highs > 0);
+
+        await Until(() => source.Spectrum() is null, () => { });
+        Assert.Null(analyzer.Latest);
+        Assert.Equal(new SpectrumLevels(0, 0, 0), source.Levels());
+      }
+
+      // A closed device is no opinion rather than silence, see docs/protocol.md.
+      device.SampleRate = 0;
+      Assert.Null(source.Levels());
+    } finally {
+      await analyzer.StopAsync(CancellationToken.None);
+      await source.StopAsync(CancellationToken.None);
+    }
+  }
+
+  private static async Task Until(Func<bool> condition, Action meanwhile) {
+    DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+
+    while(!condition()) {
+      Assert.True(DateTime.UtcNow < deadline, "The condition was never met.");
+      meanwhile();
+      await Task.Delay(10, TestContext.Current.CancellationToken);
+    }
+  }
+
+  /// <summary>A capture buffer that only holds what the test delivers into it.</summary>
+  private sealed class BufferedDevice: IAudioSamples {
+    private readonly MonoRingBuffer ring;
+    private readonly float[] block = [.. Enumerable.Range(0, AudioConstants.FftSize)
+      .Select(index => (float)(0.5 * Math.Sin(2.0 * Math.PI * 1_000 * index / 48_000.0)))];
+
+    public BufferedDevice(IMonotonicClock clock) {
+      this.ring = new MonoRingBuffer(AudioConstants.FftSize, clock);
+    }
+
+    public int SampleRate { get; set; } = 48_000;
+
+    public void Deliver() => this.ring.Write(this.block);
+
+    public bool TryReadLatest(Span<float> destination) => this.ring.CopyLatest(destination);
+  }
+
   private sealed class MemorySettings: IAudioSettingsStore {
     public MemorySettings(AudioSettings stored) {
       this.Stored = stored;

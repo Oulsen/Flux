@@ -62,75 +62,16 @@ internal sealed class WaveFile: IDisposable {
   public long Samples => this.samples;
 
   /// <summary>
-  /// Reads back a recording this class wrote.
-  ///
-  /// Deliberately narrow: mono 32-bit float, which is the only thing
-  /// <see cref="AudioRecorder"/> produces. A general WAVE reader would be a
-  /// different job with a different risk profile, and the one job here is replaying
-  /// Flux's own recordings through Flux's own analysis.
-  ///
-  /// Chunks are walked rather than assumed at fixed offsets. This class writes a
-  /// canonical forty-four byte header, but a file that has been through any other
-  /// tool may well have gained a <c>LIST</c> chunk, and reading the samples from a
-  /// fixed offset would then return metadata as audio.
+  /// Reads back a whole recording this class wrote, for the tests that need every sample at once.
+  /// <see cref="WaveRecording"/> says what is accepted and reads one a piece at a time.
   /// </summary>
   public static (int SampleRate, float[] Samples) Read(string path) {
-    byte[] bytes = File.ReadAllBytes(path);
+    using WaveRecording recording = WaveRecording.Open(path);
 
-    if(bytes.Length < 12 || Tag(bytes, 0) != "RIFF" || Tag(bytes, 8) != "WAVE") {
-      throw new InvalidDataException($"{path} is not a WAVE file.");
-    }
+    float[] samples = new float[recording.Length];
+    recording.Read(0, samples);
 
-    int rate = 0;
-    int position = 12;
-
-    while(position + 8 <= bytes.Length) {
-      string tag = Tag(bytes, position);
-      uint size = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(position + 4));
-      int body = position + 8;
-
-      if(tag == "fmt ") {
-        // Sixteen bytes is the shape this class writes and the smallest fmt chunk
-        // that can hold the fields read below. Checked so a truncated file fails
-        // the way every other malformation does, as a statement about the file,
-        // rather than as an index exception about this method.
-        if(size < 16 || body + 16 > bytes.Length) {
-          throw new InvalidDataException($"{path} has a truncated fmt chunk.");
-        }
-
-        ushort format = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(body));
-        ushort channels = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(body + 2));
-        ushort bits = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(body + 14));
-
-        if(format != IeeeFloat || channels != Channels || bits != BitsPerSample) {
-          throw new InvalidDataException(
-            $"{path} is {bits}-bit format {format} on {channels} channel(s). "
-              + "Only the mono 32-bit float recordings Flux writes can be replayed.");
-        }
-
-        rate = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(body + 4));
-      } else if(tag == "data") {
-        if(rate <= 0) {
-          throw new InvalidDataException($"{path} holds samples before it says what rate they are at.");
-        }
-
-        // Trusting the file's length over the header's size field, because a
-        // recording killed mid-flush has a size field one second stale - and the
-        // samples past it are perfectly good audio.
-        int available = bytes.Length - body;
-        int dataBytes = Math.Min((int)Math.Min(size, int.MaxValue), available);
-
-        float[] samples = new float[dataBytes / (BitsPerSample / 8)];
-        MemoryMarshal.Cast<byte, float>(bytes.AsSpan(body, samples.Length * (BitsPerSample / 8))).CopyTo(samples);
-
-        return (rate, samples);
-      }
-
-      // Chunks are padded to an even length, and the pad byte is not in the size.
-      position = body + (int)size + ((size & 1) == 1 ? 1 : 0);
-    }
-
-    throw new InvalidDataException($"{path} has no data chunk.");
+    return (recording.SampleRate, samples);
   }
 
   /// <summary>
@@ -182,10 +123,6 @@ internal sealed class WaveFile: IDisposable {
     this.Flush();
     this.closed = true;
     this.stream.Dispose();
-  }
-
-  private static string Tag(byte[] bytes, int offset) {
-    return System.Text.Encoding.ASCII.GetString(bytes, offset, 4);
   }
 
   private void WriteHeader() {

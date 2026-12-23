@@ -59,6 +59,29 @@ public class AudioOptionsValidatorTests {
     Assert.True(Validate(new AudioOptions { RecordFramesPath = " " }).Failed);
   }
 
+  [Theory]
+  [InlineData("RecordAudioPath")]
+  [InlineData("RecordFramesPath")]
+  public void RejectsRecordingOntoTheFileBeingReplayed(string key) {
+    // Spelled two ways, since it is the file that would be emptied and not the text.
+    string replay = Path.Combine("takes", "friday.wav");
+    string record = Path.Combine("takes", ".", "FRIDAY.wav");
+    AudioOptions options = key == "RecordAudioPath"
+      ? new AudioOptions { ReplayAudioPath = replay, RecordAudioPath = record }
+      : new AudioOptions { ReplayAudioPath = replay, RecordFramesPath = record };
+
+    ValidateOptionsResult result = Validate(options);
+
+    Assert.True(result.Failed);
+    Assert.Contains($"Audio:{key}", result.FailureMessage, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public void AcceptsAReplayAndARecordingOfADifferentFileButNotABlankPath() {
+    Assert.True(Validate(new AudioOptions { ReplayAudioPath = "a.wav", RecordAudioPath = "b.wav" }).Succeeded);
+    Assert.True(Validate(new AudioOptions { ReplayAudioPath = "  " }).Failed);
+  }
+
   private static ValidateOptionsResult Validate(AudioOptions options) =>
     new AudioOptionsValidator().Validate(Options.DefaultName, options);
 }

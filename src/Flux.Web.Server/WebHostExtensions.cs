@@ -98,7 +98,8 @@ public static class WebHostExtensions {
       provider.GetRequiredService<ILogger<SocketHub>>(),
       provider.GetRequiredService<PhoneAddress>(),
       provider.GetService<IAudioSensitivity>(),
-      provider.GetRequiredService<PageKey>()));
+      provider.GetRequiredService<PageKey>(),
+      provider.GetService<IAudioReplay>()));
 
     // A factory rather than constructor discovery, because it has an optional seam
     // of its own: GetService is the only resolution that answers null for a build
@@ -143,6 +144,10 @@ public static class WebHostExtensions {
     builder.Services.AddHostedService(provider => new AudioBroadcaster(
       provider.GetRequiredService<SocketHub>(),
       provider.GetService<IAudioSensitivity>()));
+
+    builder.Services.AddHostedService(provider => new ReplayBroadcaster(
+      provider.GetRequiredService<SocketHub>(),
+      provider.GetService<IAudioReplay>()));
 
     // Updates are optional the way audio is: only an installed desktop app has an
     // updater to register, and without one this starts nothing.

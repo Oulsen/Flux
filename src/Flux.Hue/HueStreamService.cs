@@ -268,6 +268,10 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
         return false;
       }
 
+      // Asked of the session and not of the linked source, which hears of a change of target
+      // a moment later: a handshake into the old room would hold the bridge's only slot.
+      token.ThrowIfCancellationRequested();
+
       IHueStream stream = await this.OpenAsync(located, keys, session.AreaId, linked.Token).ConfigureAwait(false);
 
       lock(this.gate) {
@@ -277,6 +281,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
         }
 
         this.running = true;
+        this.starting = false;
         this.recovery = null;
         session.Thread = new Thread(() => this.Run(stream, session)) {
           Name = "Flux Hue stream",
@@ -303,24 +308,23 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       this.logger.LogWarning(e, "The light stream could not be opened.");
       return false;
     } finally {
-      Session? abandoned = null;
-
       lock(this.gate) {
-        this.starting = false;
-
         // A session whose handshake never produced a pump owns nothing, and leaving it
         // in place would have the next stop waiting on a thread that was never created
-        // and the next start refused by a token already cancelled.
+        // and the next start refused by a token already cancelled. A claim that has been
+        // taken back already may have a successor, which is left alone.
         if(ReferenceEquals(this.current, session) && session.Thread is null) {
           this.current = null;
-          abandoned = session;
+          this.starting = false;
         }
       }
 
       // Outside the lock, and only for a session no pump ever took: the thread owns the
       // token while it lives, and disposing one underneath a wedged pump turns a stream
       // that will not stop into a process that will not survive.
-      abandoned?.Dispose();
+      if(session.Thread is null) {
+        session.Dispose();
+      }
     }
   }
 
@@ -465,7 +469,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   }
 
   /// <summary>
-  /// Ends a session whose target has moved out from under it.
+  /// Ends a session, or the attempt at one, whose target has moved out from under it.
   ///
   /// Choosing another room, or forgetting the bridge, leaves the pump sending to the
   /// room it opened against: the page shows the new room selected and a stop button,
@@ -474,20 +478,23 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   /// so the next pairing cannot stream and nothing says why.
   /// </summary>
   private void OnBridgeChanged(HueConnection connection) {
-    Guid target;
+    bool open;
+    bool reopening = false;
 
     lock(this.gate) {
-      if(this.running && this.current is { Thread: not null } session) {
-        target = session.AreaId;
-      } else if(this.recovery is { } reopening) {
-        target = reopening.AreaId;
-      } else {
+      if((this.current?.AreaId ?? this.recovery?.AreaId) is not { } target
+        || (connection.Bridge is not null && connection.SelectedAreaId == target)) {
         return;
       }
-    }
 
-    if(connection.Bridge is not null && connection.SelectedAreaId == target) {
-      return;
+      open = this.running;
+
+      // What is not open yet is taken back here and not on another thread: the handshake
+      // may finish, or start be pressed for the new room, before that thread has run.
+      if(!open) {
+        reopening = this.recovery is not null;
+        this.CallOff();
+      }
     }
 
     this.logger.LogInformation("The light stream's target changed, so its session is being closed.");
@@ -495,7 +502,28 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     // Off this thread, because this runs inside the bridge's own notification: a stop
     // that joined for two seconds here would hold every page's picture of the bridge
     // still for as long as it took.
-    this.StopAsync().FireAndForget(this.logger, "closing the light stream");
+    if(open) {
+      this.StopAsync().FireAndForget(this.logger, "closing the light stream");
+    } else if(reopening) {
+      Task.Run(() => this.Changed?.Invoke()).FireAndForget(this.logger, "saying that the light stream is not being reopened");
+    }
+  }
+
+  /// <summary>
+  /// Gives up a session still opening, and the attempts to reopen one. Called with the gate
+  /// held, inside the bridge's notification.
+  ///
+  /// Cancelled with <see cref="CancellationTokenSource.CancelAsync"/>, which marks the token
+  /// at once and runs what waits on it elsewhere. <see cref="CancellationTokenSource.Cancel()"/>
+  /// would run the rest of the attempt here, under both locks.
+  /// </summary>
+  private void CallOff() {
+    this.current?.Cancellation.CancelAsync().FireAndForget(this.logger, "calling off the light stream");
+    this.current = null;
+    this.starting = false;
+
+    this.recovery?.Cancellation.CancelAsync().FireAndForget(this.logger, "calling off the light stream's reopening");
+    this.recovery = null;
   }
 
   private void Run(IHueStream stream, Session session) {

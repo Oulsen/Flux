@@ -98,6 +98,9 @@ public sealed partial class SocketHub {
   /// </summary>
   private readonly PageKey? pageKey;
 
+  /// <summary>Null in a build with no audio; with audio, its status is null unless a recording is replayed.</summary>
+  private readonly IAudioReplay? replay;
+
   /// <summary>
   /// The quantum comes from the beat settings rather than from the web settings
   /// because it is a property of the music, not of the transport. It is also the
@@ -124,7 +127,8 @@ public sealed partial class SocketHub {
     ILogger<SocketHub> log,
     PhoneAddress? phone = null,
     IAudioSensitivity? sensitivity = null,
-    PageKey? pageKey = null) {
+    PageKey? pageKey = null,
+    IAudioReplay? replay = null) {
     ArgumentNullException.ThrowIfNull(options);
     ArgumentNullException.ThrowIfNull(beat);
     ArgumentNullException.ThrowIfNull(lifetime);
@@ -142,6 +146,7 @@ public sealed partial class SocketHub {
     this.phone = phone;
     this.sensitivity = sensitivity;
     this.pageKey = pageKey;
+    this.replay = replay;
 
     this.quantum = beat.Value.Quantum;
     this.handlers = this.BuildHandlers();
@@ -272,6 +277,11 @@ public sealed partial class SocketHub {
     // host with no updater, which is how the page knows to show no control for it.
     if(this.updates is not null) {
       client.Enqueue(UpdateFrames.Snapshot(this.updates.State));
+    }
+
+    // Where a replay is, which a paused one does not repeat.
+    if(this.replay?.Status is ReplayStatus replayed) {
+      client.Enqueue(Frames.Replay(replayed));
     }
 
     this.clients[id] = client;

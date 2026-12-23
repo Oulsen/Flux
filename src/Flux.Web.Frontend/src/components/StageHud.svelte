@@ -16,6 +16,7 @@
   import ConnectionBadge from './ConnectionBadge.svelte';
   import DeckPanel from './DeckPanel.svelte';
   import LookChoices from './LookChoices.svelte';
+  import ReplayControl from './ReplayControl.svelte';
   import SourceSelector from './SourceSelector.svelte';
   import StrobeButton from './StrobeButton.svelte';
   import WaveformStrip from './WaveformStrip.svelte';
@@ -198,13 +199,18 @@
   -->
   <!-- Between the look panel and the readings it explains: the beat dots count Flux's
        bars, and the strip shows where those bars fall on the track. -->
-  {#if deck !== null}
+  {#if deck !== null || store.replay !== null}
     <div class="deck">
-      <div class="track" class:yields={lookOpen}>
-        <DeckPanel held={deck} compact={short.current} />
-      </div>
-      {#if waveformOn && !short.current}
-        <WaveformStrip held={deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
+      {#if store.replay !== null}
+        <ReplayControl replay={store.replay} setPlaying={commands.setReplayPlaying} seek={commands.seekReplay} />
+      {/if}
+      {#if deck !== null}
+        <div class="track" class:yields={lookOpen}>
+          <DeckPanel held={deck} compact={short.current} />
+        </div>
+        {#if waveformOn && !short.current}
+          <WaveformStrip held={deck} grid={store.grid} aligned={store.alignment.aligned} quantum={store.quantum} style={waveformStyle} />
+        {/if}
       {/if}
     </div>
   {/if}

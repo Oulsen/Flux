@@ -100,3 +100,14 @@ test('fire and forget commands send their documented messages', () => {
     { type: 'subscribe', data: { spectrum: true, deviceLevels: false } },
   ]);
 });
+
+test('the replay controls go on the wire and wait for the replay frame', () => {
+  const { sent, commands } = setup(false);
+  commands.setReplayPlaying(true);
+  commands.seekReplay(754);
+
+  assert.deepEqual(sent, [
+    { type: 'setReplayPlaying', data: { playing: true } },
+    { type: 'seekReplay', data: { position: 754 } },
+  ]);
+});

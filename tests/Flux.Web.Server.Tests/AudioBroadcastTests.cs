@@ -47,6 +47,28 @@ public sealed class AudioBroadcastTests {
     }
   }
 
+  /// <summary>The page holds the last frame it was sent, so the end of the audio has to be said once.</summary>
+  [Fact]
+  public async Task ClearsThePictureOnceWhenTheAudioStops() {
+    FakeSpectrum audio = new FakeSpectrum { Latest = Snapshot(BeatStrength.Strong) };
+    Rig rig = await NewSubscribedRigAsync(spectrum: true, deviceLevels: false);
+
+    try {
+      SpectrumBroadcaster broadcaster = new SpectrumBroadcaster(rig.Hub, audio, Options.Create(new WebOptions()));
+      Assert.True(broadcaster.TryBroadcast());
+      await rig.NextAsync("spectrum");
+
+      audio.Latest = null;
+      Assert.True(broadcaster.TryBroadcast());
+
+      JsonElement frame = await rig.NextAsync("spectrum");
+      Assert.Equal(0, frame.GetProperty("bins").GetArrayLength());
+      Assert.False(broadcaster.TryBroadcast());
+    } finally {
+      await rig.CloseAsync();
+    }
+  }
+
   [Fact]
   public async Task SendsTheSpectrumWithTheDetectorsVerdictOnIt() {
     FakeSpectrum audio = new FakeSpectrum { Latest = Snapshot(BeatStrength.Strong) };
@@ -287,7 +309,7 @@ public sealed class AudioBroadcastTests {
 
   /// <summary>A spectrum feed a test sets by hand.</summary>
   private sealed class FakeSpectrum: IAudioSpectrum {
-    public SpectrumSnapshot? Latest { get; init; }
+    public SpectrumSnapshot? Latest { get; set; }
 
     public SpectrumSnapshot? Spectrum() {
       return this.Latest;

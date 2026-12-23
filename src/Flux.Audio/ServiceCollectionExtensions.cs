@@ -57,13 +57,20 @@ public static class ServiceCollectionExtensions {
     services.AddSingleton<IMonoTap>(provider => provider.GetRequiredService<AudioRecorder>());
     services.AddHostedService(provider => provider.GetRequiredService<AudioRecorder>());
 
+    // Registered whether or not Audio:ReplayAudioPath is set, and does nothing without it:
+    // deciding here would read the setting in a second place.
+    services.AddSingleton<IReplaySpeaker, ReplaySpeaker>();
+    services.AddSingleton<AudioReplay>();
+    services.AddSingleton<IAudioReplay>(provider => provider.GetRequiredService<AudioReplay>());
+
     services.AddSingleton<AudioCaptureService>(provider => new AudioCaptureService(
       provider.GetRequiredService<IAudioDeviceCatalog>(),
       provider.GetRequiredService<IMonotonicClock>(),
       provider.GetRequiredService<IOptions<AudioOptions>>(),
       provider.GetRequiredService<IMonoTap>(),
       provider.GetRequiredService<ILogger<AudioCaptureService>>(),
-      provider.GetRequiredService<IAudioSettingsStore>()));
+      provider.GetRequiredService<IAudioSettingsStore>(),
+      provider.GetRequiredService<AudioReplay>()));
     services.AddSingleton<IAudioDevices>(provider => provider.GetRequiredService<AudioCaptureService>());
     services.AddHostedService(provider => provider.GetRequiredService<AudioCaptureService>());
 

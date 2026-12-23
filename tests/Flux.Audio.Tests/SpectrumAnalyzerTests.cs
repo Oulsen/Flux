@@ -21,6 +21,8 @@ internal sealed class ToneSamples: IAudioSamples {
 
   public bool Delivering { get; set; } = true;
 
+  public int Epoch { get; set; }
+
   public bool TryReadLatest(Span<float> destination) {
     if(!this.Delivering || this.SampleRate <= 0) {
       return false;
@@ -344,6 +346,29 @@ public class SpectrumAnalyzerTests {
     // frame apart. The detector is driven from this event, so a frame that reached
     // the slot and not the handler is a frame the detector never hears.
     Assert.Equal(analyzer.Frames, seen);
+  }
+
+  [Fact]
+  public async Task StartsANewGenerationWhenTheEpochChangesThoughTheBufferNeverRanEmpty() {
+    // A jump in a replay can refill the buffer between two frames, and the detector must not
+    // carry its history across it.
+    ToneSamples source = new ToneSamples { Amplitude = 0.5, Frequency = ToneHz };
+    SpectrumAnalyzer analyzer = Build(source);
+
+    await analyzer.StartAsync(TestContext.Current.CancellationToken);
+
+    try {
+      Assert.True(await WaitUntil(() => analyzer.Latest is not null, Patience), "No frame arrived.");
+      int before = analyzer.Latest!.Generation;
+
+      source.Epoch++;
+
+      Assert.True(
+        await WaitUntil(() => analyzer.Latest?.Generation == before + 1, Patience),
+        "The jump did not start a new generation.");
+    } finally {
+      await Stop(analyzer);
+    }
   }
 
   /// <summary>

@@ -1,3 +1,5 @@
+using Flux.Beat;
+
 namespace Flux.Audio;
 
 /// <summary>
@@ -17,15 +19,34 @@ internal sealed class MonoRingBuffer {
   private readonly Lock gate = new();
   private readonly float[] samples;
 
+  /// <summary>
+  /// How long the buffer may go without a block before what it holds stops counting
+  /// as audio. A loopback endpoint delivers nothing at all while no program plays,
+  /// so silence is only visible as time.
+  ///
+  /// Flux's own number. It is the window <see cref="AudioMeter"/> calls no data
+  /// after, several times the 100 ms buffer a device is opened with, so late blocks
+  /// do not reach it, and short enough for the picture to clear within half a
+  /// second.
+  /// </summary>
+  private const double StalledAfterMicros = 250_000;
+
   /// <summary>Where the next sample goes; the oldest kept sample is here too.</summary>
   private int next;
 
   private long written;
 
-  public MonoRingBuffer(int capacity) {
+  /// <summary>Samples since the last reset or stall: what a window may be read from.</summary>
+  private long unbroken;
+
+  private double lastWriteMicros;
+  private readonly IMonotonicClock clock;
+
+  public MonoRingBuffer(int capacity, IMonotonicClock clock) {
     ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
 
     this.samples = new float[capacity];
+    this.clock = clock;
   }
 
   /// <summary>How many samples the buffer holds at most.</summary>
@@ -33,8 +54,7 @@ internal sealed class MonoRingBuffer {
 
   /// <summary>
   /// Every sample ever offered, including those since overwritten. A counter for
-  /// the diagnostics row, and the way <see cref="CopyLatest"/> knows whether the
-  /// buffer has filled far enough to answer at all.
+  /// the diagnostics row.
   /// </summary>
   public long Written {
     get {
@@ -49,6 +69,14 @@ internal sealed class MonoRingBuffer {
   /// </summary>
   public void Write(ReadOnlySpan<float> block) {
     lock(this.gate) {
+      // A window reaching back past a stall would splice two stretches of audio,
+      // and the detector would call the join a beat.
+      if(this.Stalled()) {
+        this.unbroken = 0;
+      }
+
+      this.lastWriteMicros = this.clock.NowMicros;
+
       // A block larger than the whole buffer can only contribute its tail. This
       // does not happen at any sane buffer size, and handling it here is cheaper
       // than a caller having to know the capacity.
@@ -67,6 +95,7 @@ internal sealed class MonoRingBuffer {
       // Counts what was offered, not what was kept: this is "how much audio has
       // been captured", which is the question both callers actually ask.
       this.written += block.Length;
+      this.unbroken += block.Length;
     }
   }
 
@@ -75,15 +104,16 @@ internal sealed class MonoRingBuffer {
   /// <paramref name="destination"/> exactly.
   /// </summary>
   /// <returns>
-  /// False when fewer samples than that have ever been written, or when more were
-  /// asked for than the buffer can hold. Nothing is copied in that case: a
+  /// False when fewer samples than that have arrived without a break, when none
+  /// have arrived lately, or when more were asked for than the buffer can hold.
+  /// Nothing is copied in that case: a
   /// partially filled FFT window is a window with a step change in it, and the
   /// spectrum of a step change is a smear across every band that looks exactly
   /// like a snare.
   /// </returns>
   public bool CopyLatest(Span<float> destination) {
     lock(this.gate) {
-      if(destination.Length > this.samples.Length || this.written < destination.Length) {
+      if(destination.Length > this.samples.Length || this.unbroken < destination.Length || this.Stalled()) {
         return false;
       }
 
@@ -112,6 +142,11 @@ internal sealed class MonoRingBuffer {
       Array.Clear(this.samples);
       this.next = 0;
       this.written = 0;
+      this.unbroken = 0;
     }
+  }
+
+  private bool Stalled() {
+    return this.clock.NowMicros - this.lastWriteMicros > StalledAfterMicros;
   }
 }

@@ -66,4 +66,10 @@ internal interface IAudioSamples {
   /// been captured yet.
   /// </summary>
   bool TryReadLatest(Span<float> destination);
+
+  /// <summary>
+  /// Changes when the audio stops following on from what was there before, however fast the
+  /// buffer refills: a jump in a replay.
+  /// </summary>
+  int Epoch => 0;
 }

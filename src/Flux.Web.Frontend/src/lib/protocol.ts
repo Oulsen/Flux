@@ -101,6 +101,25 @@ export interface AudioData {
   sensitivity: number;
 }
 
+/** Where a replayed recording is. Sent only while one is loaded. */
+export interface ReplayData {
+  /** Seconds into the recording. */
+  position: number;
+  /** The recording's length in seconds. */
+  duration: number;
+  /** False while paused and at the end. */
+  playing: boolean;
+}
+
+export interface SetReplayPlayingData {
+  playing: boolean;
+}
+
+export interface SeekReplayData {
+  /** Seconds into the recording. */
+  position: number;
+}
+
 export interface SetSensitivityData {
   sensitivity: number;
 }
@@ -587,6 +606,9 @@ export type ClientMessage =
   | { type: 'setStageSettings'; data: SetStageSettingsData }
   // Answered by the audio frame that follows, sent to every page.
   | { type: 'setSensitivity'; data: SetSensitivityData }
+  // Both answered by the replay frame that follows, sent to every page.
+  | { type: 'setReplayPlaying'; data: SetReplayPlayingData }
+  | { type: 'seekReplay'; data: SeekReplayData }
   // Repeated every STROBE_RENEW_MS while the finger stays down, because the server
   // holds the strobe on a lease rather than until it hears a release.
   | { type: 'strobe'; data: StrobeData }
@@ -749,6 +771,12 @@ export function decodePhone(data: unknown): PhoneData | null {
 
 export function decodeAudio(data: unknown): AudioData | null {
   return hasFields(data, { sensitivity: 'number' }) ? (data as unknown as AudioData) : null;
+}
+
+export function decodeReplay(data: unknown): ReplayData | null {
+  return hasFields(data, { position: 'number', duration: 'number', playing: 'boolean' })
+    ? (data as unknown as ReplayData)
+    : null;
 }
 
 export function decodeStage(data: unknown): StageData | null {

@@ -9,6 +9,7 @@ import {
   decodeProtocolVersion,
   decodePhone,
   decodePong,
+  decodeReplay,
   decodeSpectrum,
   decodeStage,
   decodeState,
@@ -28,6 +29,7 @@ import {
   type LightData,
   type PreviewData,
   type RawMessage,
+  type ReplayData,
   type SourceReportData,
   type SourceState,
   type SpectrumData,
@@ -176,6 +178,9 @@ export class FluxStore {
     hueSpeed: HUE_SPEED_DEFAULT,
   });
 
+  /** Where a replayed recording is; null in every normal run. */
+  replay = $state<ReplayData | null>(null);
+
   /** The audio source's beat sensitivity; null until a server with an audio source says. */
   sensitivity = $state<number | null>(null);
 
@@ -241,6 +246,8 @@ export class FluxStore {
         return this.applyPhone(decodePhone(message.data));
       case 'audio':
         return this.applyAudio(decodeAudio(message.data));
+      case 'replay':
+        return this.applyReplay(decodeReplay(message.data));
       case 'stage':
         return this.applyStage(decodeStage(message.data));
       case 'hue':
@@ -275,6 +282,14 @@ export class FluxStore {
     // updater, and a page reconnecting to one that has none should not keep the
     // last host's answer.
     this.update = null;
+    // Likewise: only a Flux replaying a recording follows with where it is.
+    this.replay = null;
+  }
+
+  private applyReplay(replay: ReplayData | null): void {
+    if (replay !== null) {
+      this.replay = replay;
+    }
   }
 
   private applyUpdate(update: UpdateData | null): void {
@@ -438,6 +453,7 @@ export class FluxStore {
     this.light = null;
     this.reopening = false;
     this.preview = null;
+    this.replay = null;
 
     // `hue` is deliberately kept, unlike everything above it. A reconnect brings a
     // fresh frame within a second, the connection badge already marks the whole page

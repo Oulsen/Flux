@@ -1,3 +1,4 @@
+using Flux.Audio;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -73,6 +74,13 @@ public static class Frames {
 
   public static ReadOnlyMemory<byte> Audio(AudioData audio) {
     return Encode("audio", audio, ProtocolJson.Default.EnvelopeAudioData);
+  }
+
+  public static ReadOnlyMemory<byte> Replay(ReplayStatus status) {
+    ArgumentNullException.ThrowIfNull(status);
+
+    ReplayData data = new ReplayData(status.PositionSeconds, status.DurationSeconds, status.Playing);
+    return Encode("replay", data, ProtocolJson.Default.EnvelopeReplayData);
   }
 
   public static ReadOnlyMemory<byte> Stage(StageData stage) {
@@ -222,6 +230,23 @@ public static class Frames {
     areaId = Guid.Empty;
 
     return TryReadString(data, "areaId", out string text) && Guid.TryParse(text, out areaId);
+  }
+
+  /// <summary>Reads a <c>setReplayPlaying</c> payload.</summary>
+  public static bool TryReadReplayPlaying(JsonElement data, out bool playing) {
+    playing = false;
+
+    return data.ValueKind == JsonValueKind.Object && TryReadBool(data, "playing", out playing);
+  }
+
+  /// <summary>Reads a <c>seekReplay</c> payload, as far as its shape.</summary>
+  public static bool TryReadSeekReplay(JsonElement data, out double seconds) {
+    seconds = 0;
+
+    return data.ValueKind == JsonValueKind.Object
+      && data.TryGetProperty("position", out JsonElement value)
+      && value.ValueKind == JsonValueKind.Number
+      && value.TryGetDouble(out seconds);
   }
 
   /// <summary>Reads a <c>setSensitivity</c> payload, as far as its shape.</summary>
@@ -417,6 +442,7 @@ public static class Frames {
 [JsonSerializable(typeof(Envelope<StageData>))]
 [JsonSerializable(typeof(Envelope<AudioData>))]
 [JsonSerializable(typeof(Envelope<PhoneData>))]
+[JsonSerializable(typeof(Envelope<ReplayData>))]
 [JsonSerializable(typeof(Envelope<UpdateData>))]
 [JsonSerializable(typeof(Envelope<EchoData>))]
 [JsonSerializable(typeof(Envelope<ErrorData>))]

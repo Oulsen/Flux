@@ -114,6 +114,9 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
   private bool locked;
   private bool published;
 
+  /// <summary>The analyzer has stopped hearing since the last frame, so <see cref="latest"/> is no longer current.</summary>
+  private bool silenced;
+
   public AudioSyncSource(
     SpectrumAnalyzer analyzer,
     SyncSourceManager sources,
@@ -210,8 +213,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
   /// <inheritdoc/>
   public SpectrumSnapshot? Spectrum() {
     lock(this.statusGate) {
-      if(this.latest is not SpectrumSnapshot snapshot
-        || this.clock.NowMicros - this.lastFrameMicros > SpectrumStaleMillis * 1000.0) {
+      if(this.latest is not SpectrumSnapshot snapshot || this.Outdated()) {
         return null;
       }
 
@@ -231,12 +233,32 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
       // The same frame and the same staleness rule as Spectrum, and pointedly not the
       // same latch: nothing is consumed here, so the light engine reading this fifty
       // times a second cannot take a beat marker away from the visualizer.
-      if(this.latest is not SpectrumSnapshot snapshot
-        || this.clock.NowMicros - this.lastFrameMicros > SpectrumStaleMillis * 1000.0) {
+      if(this.latest is not SpectrumSnapshot snapshot) {
         return null;
       }
 
+      // An open device that has stopped delivering is silence, which the lights
+      // rest on. Null would be no opinion, and every beat at full height.
+      if(this.Outdated()) {
+        return this.analyzer.SampleRate > 0 ? new SpectrumLevels(0, 0, 0) : null;
+      }
+
       return new SpectrumLevels(snapshot.Kick, snapshot.Mids, snapshot.Highs) { HatsDb = this.latestHatsDb, SubDb = this.latestSubDb };
+    }
+  }
+
+  private bool Outdated() {
+    return this.silenced || this.clock.NowMicros - this.lastFrameMicros > SpectrumStaleMillis * 1000.0;
+  }
+
+  /// <summary>
+  /// The tempo stays on the grid, as it does through an input delivering zeros;
+  /// only what was last heard goes.
+  /// </summary>
+  private void Silence() {
+    lock(this.statusGate) {
+      this.silenced = true;
+      this.pendingStrength = BeatStrength.None;
     }
   }
 
@@ -258,6 +280,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
     // half-built object is a race nobody needs. A few frames analyzed before this
     // runs cost nothing, since the detector discards its own first twenty anyway.
     this.analyzer.Analyzed += this.Observe;
+    this.analyzer.Stopped += this.Silence;
 
     this.log.LogInformation("Audio beat detection is running as the '{Source}' sync source.", SourceName);
 
@@ -266,6 +289,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
 
   public Task StopAsync(CancellationToken cancellationToken) {
     this.analyzer.Analyzed -= this.Observe;
+    this.analyzer.Stopped -= this.Silence;
 
     return Task.CompletedTask;
   }
@@ -319,6 +343,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
       }
 
       this.lastFrameMicros = frame.TimestampMicros;
+      this.silenced = false;
       this.lastBeatMicros = decision.LastBeatMicros;
       this.bpm = decision.Bpm;
       this.confidence = decision.Confidence;
