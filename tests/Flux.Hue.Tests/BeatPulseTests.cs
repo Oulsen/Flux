@@ -153,6 +153,62 @@ public class BeatPulseTests {
   }
 
   /// <summary>
+  /// A bass that fills the gap between kicks leaves the sub band nothing to swing
+  /// against, so the kick band's own attack has to count: a sharp rise is a kick, the
+  /// same climb taken slowly is not.
+  /// </summary>
+  [Fact]
+  public void AKickAttackOverAHeldBassIsAKickAndASlowSwellIsNot() {
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
+
+    // Six decibels up over half a second and down again, under an unmoving sub band.
+    for(int frame = 0; frame < 150; frame++) {
+      double up = 1 - Math.Abs(((frame % 50) / 25.0) - 1);
+      harness.Heard.Bands = new SpectrumLevels(Kick: Math.Pow((64 + (6 * up)) / 70, 2), Mids: 0.5, Highs: 0.5) { SubDb = -30 };
+      harness.Clock.Advance(TimeSpan.FromMilliseconds(20));
+      harness.Engine.Render();
+    }
+
+    harness.BeatNow(index: 0);
+    Assert.Equal(0.15, Brightness(harness.Engine.Render()), 3);
+
+    // The same six decibels, arriving at once every quarter of a second.
+    for(int frame = 0; frame < 100; frame++) {
+      harness.Heard.Bands = new SpectrumLevels(Kick: Math.Pow((frame % 12 < 6 ? 70 : 64) / 70.0, 2), Mids: 0.5, Highs: 0.5) { SubDb = -30 };
+      harness.Clock.Advance(TimeSpan.FromMilliseconds(20));
+      harness.Engine.Render();
+    }
+
+    harness.BeatNow(index: 4);
+    Assert.Equal(1.0, Brightness(harness.Engine.Render()), 3);
+  }
+
+  /// <summary>
+  /// A rise is measured from the previous reading at least, so a slow stream or a stalled
+  /// frame, with nothing else inside the tenth of a second, still hears the kick arrive.
+  /// </summary>
+  [Theory]
+  [InlineData(100)]
+  [InlineData(250)]
+  public void AKickAttackIsStillHeardWithFramesFarApart(int frameMillis) {
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
+
+    void Hear(double kickDb, int frames) {
+      harness.Heard.Bands = new SpectrumLevels(Kick: Math.Pow(kickDb / 70, 2), Mids: 0.5, Highs: 0.5) { SubDb = -30 };
+      for(int frame = 0; frame < frames; frame++) {
+        harness.Clock.Advance(TimeSpan.FromMilliseconds(frameMillis));
+        harness.Engine.Render();
+      }
+    }
+
+    Hear(64, frames: 30);
+    Hear(70, frames: 1);
+    harness.BeatNow(index: 0);
+
+    Assert.Equal(1.0, Brightness(harness.Engine.Render()), 3);
+  }
+
+  /// <summary>
   /// The downbeat takes the whole pulse, the middle of the bar most of one and the rest
   /// about a third, so the room moves in bars rather than flashing alike on every beat.
   /// With nothing to listen to, so the accent is the only thing sizing the pulse.

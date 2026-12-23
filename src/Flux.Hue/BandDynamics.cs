@@ -127,7 +127,31 @@ internal sealed class BandDynamics {
   /// </summary>
   private const double PunchWindowSeconds = 0.6;
 
-  /// <summary>How many sub readings are kept, which at fifty frames a second covers <see cref="PunchWindowSeconds"/>.</summary>
+  /// <summary>
+  /// How far the kick band has to rise within <see cref="AttackRiseSeconds"/>, in
+  /// decibels up the band scale, to count as a kick's attack - none at the first, whole
+  /// at the second. The largest rise in the last <see cref="PunchWindowSeconds"/> stands
+  /// in for the sub band's swing where that reads lower.
+  ///
+  /// The swing alone misses kicks on masters whose bass fills the gap between them: the
+  /// low end never falls away, but each kick still hits. <b>Flux's own</b>, measured on
+  /// one recorded mix and a few shorter takes, and judged in the room on two passages of
+  /// that mix and one break that keeps its bass. From four to six leaves the recorded
+  /// held-bass breaks as dark as the swing alone does; from two to four and from three to
+  /// five let more of a break's beats through.
+  /// </summary>
+  private const double AttackNoneBelowDb = 4;
+
+  /// <inheritdoc cref="AttackNoneBelowDb"/>
+  private const double AttackFullFromDb = 6;
+
+  /// <summary>
+  /// How far back a rise is measured from: a tenth of a second, so that only a hit
+  /// counts and a bass note swelling into place does not.
+  /// </summary>
+  private const double AttackRiseSeconds = 0.1;
+
+  /// <summary>How many sub and kick readings are kept, which at fifty frames a second covers <see cref="PunchWindowSeconds"/>.</summary>
   private const int PunchHistory = 40;
 
   /// <summary>
@@ -283,6 +307,8 @@ internal sealed class BandDynamics {
   private double lastHatHitAt = double.NegativeInfinity;
 
   private readonly double[] subHistoryDb = new double[PunchHistory];
+  private readonly double[] kickHistoryDb = new double[PunchHistory];
+  private readonly double[] kickRiseDb = new double[PunchHistory];
   private readonly double[] subHistoryAt = [.. Enumerable.Repeat(double.NegativeInfinity, PunchHistory)];
   private int subHistoryNext;
 
@@ -325,7 +351,7 @@ internal sealed class BandDynamics {
     // first hat after a silence is measured against the silence.
     this.observedSeconds += elapsed;
     bool hatHit = this.HatHit(heard.HatsDb, elapsed);
-    double punch = this.Punch(heard.SubDb);
+    double punch = this.Punch(heard.SubDb, kickDb);
 
     // Started at the first frame for the reason the band means below are, and kept up
     // through silence like the peaks, so a track starting finds it where the room is.
@@ -406,14 +432,29 @@ internal sealed class BandDynamics {
   }
 
   /// <summary>
-  /// How much the sub band moves like a kick, 0 to 1, from its swing over the last
-  /// <see cref="PunchWindowSeconds"/>; see <see cref="PunchNoneBelowDb"/>.
+  /// How much the low end moves like a kick, 0 to 1, over the last
+  /// <see cref="PunchWindowSeconds"/>: the larger of the sub band's swing, see
+  /// <see cref="PunchNoneBelowDb"/>, and the kick band's sharpest rise, see
+  /// <see cref="AttackNoneBelowDb"/>.
   ///
   /// One when the band was never measured - a source with no sub band, or a recording
   /// made without it - so that the level check alone decides, rather than every beat
   /// reading as no kick.
   /// </summary>
-  private double Punch(double subDb) {
+  private double Punch(double subDb, double kickDb) {
+    // The previous reading counts however old it is: at ten frames a second, or over a
+    // stall, nothing else falls inside the tenth of a second and no kick would ever rise.
+    int previous = (this.subHistoryNext + PunchHistory - 1) % PunchHistory;
+    double before = kickDb;
+    for(int index = 0; index < PunchHistory; index++) {
+      double at = this.subHistoryAt[index];
+      if(this.observedSeconds - at <= AttackRiseSeconds || (index == previous && double.IsFinite(at))) {
+        before = Math.Min(before, this.kickHistoryDb[index]);
+      }
+    }
+
+    this.kickHistoryDb[this.subHistoryNext] = kickDb;
+    this.kickRiseDb[this.subHistoryNext] = kickDb - before;
     this.subHistoryDb[this.subHistoryNext] = subDb;
     this.subHistoryAt[this.subHistoryNext] = this.observedSeconds;
     this.subHistoryNext = (this.subHistoryNext + 1) % PunchHistory;
@@ -424,14 +465,18 @@ internal sealed class BandDynamics {
 
     double highest = double.NegativeInfinity;
     double lowest = double.PositiveInfinity;
+    double rise = 0;
     for(int index = 0; index < PunchHistory; index++) {
       if(this.observedSeconds - this.subHistoryAt[index] <= PunchWindowSeconds) {
         highest = Math.Max(highest, this.subHistoryDb[index]);
         lowest = Math.Min(lowest, this.subHistoryDb[index]);
+        rise = Math.Max(rise, this.kickRiseDb[index]);
       }
     }
 
-    return SmoothStep((highest - lowest - PunchNoneBelowDb) / (PunchFullFromDb - PunchNoneBelowDb));
+    return Math.Max(
+      SmoothStep((highest - lowest - PunchNoneBelowDb) / (PunchFullFromDb - PunchNoneBelowDb)),
+      SmoothStep((rise - AttackNoneBelowDb) / (AttackFullFromDb - AttackNoneBelowDb)));
   }
 
   /// <summary>
