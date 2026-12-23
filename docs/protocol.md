@@ -195,6 +195,9 @@ chose. The version stays 2.
 `light` as null, which is true: nothing is streaming. It offers its start button, and a
 `startStream` during the attempts is answered as accepted. The version stays 2.
 
+Replaying a recording added `replay`, `setReplayPlaying` and `seekReplay`, all new types. An
+older page ignores `replay` and never sends the other two, so the version stays 2.
+
 ## Units and conventions
 
 | Field | Unit |
@@ -797,8 +800,15 @@ What the audio analyzer is hearing, sent only to clients that asked for it with
 | `flux` | number | Spectral flux against the previous frame: the number the beat detector actually triggers on |
 | `beat` | string | `"none"`, `"beat"` or `"strong"` - the strongest verdict the detector reached since the previous frame sent to this client |
 
-The example shows eight bins for readability. There are always exactly 128, and a
-client should still check rather than index blindly.
+The example shows eight bins for readability. A client sizes its drawing from the
+length of the array rather than assuming one.
+
+**An empty `bins` array means nothing is being heard any more.** When the audio
+stops, one frame is sent with no bins, every number 0 and `beat` `"none"`, and then
+nothing until there is audio again. A client clears its picture on it, at once or by
+letting it fall, since the last frame it was sent would otherwise stay on screen. A
+client that sizes from the array draws nothing without knowing this rule, so the
+protocol version did not move.
 
 **The count changed from 64 to 128 and the protocol version did not move**, which is
 the rule this document sets for itself applied rather than bent: a version bump is for
@@ -1138,6 +1148,23 @@ show no control for it.
 
 Its own message for the reason `stage` has one: a setting that moves when somebody
 touches a slider would be twelve hundred identical copies a minute on `state`.
+
+### `replay`
+
+Where a replayed recording is (`Audio:ReplayAudioPath`). Sent only while a recording is
+loaded, which is how a page knows to show no control for it: once to every client the moment
+it connects, and to every client when it changes, at most four times a second. A paused
+replay says nothing new.
+
+```json
+{ "type": "replay", "data": { "position": 754.3, "duration": 3723.0, "playing": true } }
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `position` | number | Seconds into the recording |
+| `duration` | number | The recording's length in seconds |
+| `playing` | bool | False while paused, and once the end is reached |
 
 ### `update`
 
@@ -1488,6 +1515,7 @@ becomes null shortly after the `hue` frame carrying the new selection. Leaving i
 would keep the lights running in the room nobody has selected any more, under a page
 showing the new one and a stop button. Streaming to the new area is a fresh
 `startStream`, because the bridge grants its one session against a particular area.
+A `startStream` still on its way is ended the same way, and answered with `rejected`.
 
 ### `startStream`
 
@@ -1553,7 +1581,7 @@ leaves the world exactly as the caller wanted it.
 null. Both are the same point: a countdown left running would register the link press
 somebody was already walking towards and write the credentials straight back, and a
 session left open would hold the bridge's one entertainment slot with nothing on screen
-accounting for it.
+accounting for it. A `startStream` still on its way ends too, answered with `rejected`.
 
 **`latencyOffsetMs` and `engine` survive it**, and they are the only things that
 do. One says how long light takes to reach the room and the other says how the
@@ -1581,6 +1609,31 @@ build run from source.
 Confirmed by the `audio` frame that follows, which goes to every client. Outside 1 to 100
 is `rejected` rather than clamped, as is any value on a build with no audio source.
 Anything that is not an integer is `invalid_data`.
+
+### `setReplayPlaying`
+
+```json
+{ "type": "setReplayPlaying", "data": { "playing": true } }
+```
+
+Plays or pauses a replayed recording. Playing at the end starts from the beginning.
+Confirmed by the `replay` frame that follows. `rejected` when no recording is loaded,
+`invalid_data` when `playing` is not a boolean.
+
+### `seekReplay`
+
+```json
+{ "type": "seekReplay", "data": { "position": 754 } }
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `position` | number | Seconds into the recording, from 0 to just short of its `duration` |
+
+Jumps, playing or paused as before. The audio source starts over at the new place, as it
+does after a device change, so the tempo takes a few seconds to come back. A time outside
+the recording is `rejected` rather than clamped, as is any jump when no recording is
+loaded. Anything that is not a number is `invalid_data`.
 
 ### `setLatencyOffset`
 

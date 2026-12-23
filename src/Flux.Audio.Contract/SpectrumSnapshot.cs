@@ -149,7 +149,8 @@ public interface IAudioSpectrum {
   SpectrumSnapshot? Spectrum();
 
   /// <summary>
-  /// The newest frame's band energies, or null when nothing is being heard.
+  /// The newest frame's band energies, zero while an open device delivers nothing, or
+  /// null when there is no audio to judge by.
   ///
   /// <b>This exists because <see cref="Spectrum"/> may only ever have one caller.</b>
   /// That method consumes the latched verdict, so a second reader takes roughly half
@@ -159,9 +160,10 @@ public interface IAudioSpectrum {
   /// find from the outside, so the two readers are given two methods instead of a
   /// convention about who is allowed to call which.
   ///
-  /// Same staleness rule as <see cref="Spectrum"/>: null rather than the last frame
-  /// before the audio stopped, so a room with no music falls back to lights that behave
-  /// identically rather than to a picture frozen mid-track.
+  /// Same staleness rule as <see cref="Spectrum"/>, so never the last frame before the
+  /// audio stopped, but silence and no device are told apart here. Null is no opinion,
+  /// and the lights then pulse at full height on every beat: right with no device open,
+  /// wrong for one whose music has just stopped.
   /// </summary>
   SpectrumLevels? Levels();
 }

@@ -81,4 +81,14 @@ public sealed class AudioOptions {
   /// as the app runs.
   /// </summary>
   public string? RecordAudioPath { get; set; }
+
+  /// <summary>
+  /// A recording made with <see cref="RecordAudioPath"/> to play in place of the capture
+  /// device, or null for the normal case of listening to one.
+  ///
+  /// It goes through the same analyzer, detector and light engine as live audio, at the speed
+  /// it was played and with its sound, so a change to the lights can be judged on the same
+  /// moment before and after.
+  /// </summary>
+  public string? ReplayAudioPath { get; set; }
 }

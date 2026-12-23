@@ -9,6 +9,7 @@ import {
   decodeHue,
   decodePhone,
   decodePong,
+  decodeReplay,
   decodeProtocolVersion,
   decodeSpectrum,
   decodeStage,
@@ -49,7 +50,7 @@ test('the version still reads from a hello another protocol version shaped diffe
 test('no decoder accepts a payload that is not an object', () => {
   const decoders = [
     decodeHello, decodeUpdate, decodeState, decodeDevices, decodePhone, decodeAudio,
-    decodeStage, decodeHue, decodeSpectrum, decodeBeat, decodePong, decodeError,
+    decodeReplay, decodeStage, decodeHue, decodeSpectrum, decodeBeat, decodePong, decodeError,
   ];
   for (const decode of decoders) {
     for (const bad of [undefined, null, 'x', 4, [], [1]]) {
@@ -144,4 +145,11 @@ test('a pong needs its echoed time', () => {
 test('an error needs a code and a message', () => {
   assert.deepEqual(decodeError({ code: 'x', message: 'y' }), { code: 'x', message: 'y' });
   assert.equal(decodeError({ code: 'x' }), null);
+});
+
+test('a replay frame needs its position, its length and whether it plays', () => {
+  const frame = { position: 1.5, duration: 90, playing: false };
+
+  assert.deepEqual(decodeReplay(frame), frame);
+  assert.equal(decodeReplay({ position: 1.5, duration: 90 }), null);
 });

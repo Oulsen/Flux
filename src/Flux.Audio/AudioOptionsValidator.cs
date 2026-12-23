@@ -48,8 +48,36 @@ internal sealed class AudioOptionsValidator: IValidateOptions<AudioOptions> {
       failures.Add("Audio:RecordAudioPath must be a file path, or null to record nothing.");
     }
 
+    CheckReplay(options, failures);
+
     return failures.Count == 0
       ? ValidateOptionsResult.Success
       : ValidateOptionsResult.Fail(failures);
+  }
+
+  // Both recorders truncate the file they open, so recording onto the recording being
+  // replayed would destroy it.
+  private static void CheckReplay(AudioOptions options, List<string> failures) {
+    if(options.ReplayAudioPath is not { Length: > 0 } replay) {
+      return;
+    }
+
+    if(string.IsNullOrWhiteSpace(replay)) {
+      failures.Add("Audio:ReplayAudioPath must be a file path, or null to listen to a device.");
+      return;
+    }
+
+    if(SameFile(replay, options.RecordAudioPath)) {
+      failures.Add("Audio:RecordAudioPath must not be the file Audio:ReplayAudioPath replays: recording empties it.");
+    }
+
+    if(SameFile(replay, options.RecordFramesPath)) {
+      failures.Add("Audio:RecordFramesPath must not be the file Audio:ReplayAudioPath replays: recording empties it.");
+    }
+  }
+
+  private static bool SameFile(string replay, string? record) {
+    return !string.IsNullOrWhiteSpace(record)
+      && string.Equals(Path.GetFullPath(replay), Path.GetFullPath(record), StringComparison.OrdinalIgnoreCase);
   }
 }

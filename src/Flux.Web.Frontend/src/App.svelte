@@ -167,6 +167,16 @@
       commands.subscribe(spectrum, deviceLevels);
     }
   });
+
+  /*
+   * The frame that clears the picture goes out once, to the pages drawing it. A page whose
+   * stage was off when the audio stopped still holds music, so it starts from nothing.
+   */
+  $effect(() => {
+    if (stageOn) {
+      store.latestSpectrum = null;
+    }
+  });
 </script>
 
 <StageBackdrop {store} {stage} on={stageOn} pressed={closePanels} />

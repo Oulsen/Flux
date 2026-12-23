@@ -145,6 +145,39 @@ public sealed class AudioCaptureServiceTests {
     Assert.False(rig.Service.TrySelect("flx"));
   }
 
+  [Fact]
+  public void AReplayEntersWhereADeviceSessionDoes() {
+    using TempRecording file = new TempRecording(4_096);
+    using ReplayRig rig = new ReplayRig(file.Path);
+    FakeSettings settings = new FakeSettings(new AudioSettings(null));
+    using AudioCaptureService service = new AudioCaptureService(
+      new FakeCatalog(),
+      rig.Clock,
+      Options.Create(new AudioOptions()),
+      new NoTap(),
+      NullLogger<AudioCaptureService>.Instance,
+      settings,
+      rig.Replay);
+
+    Assert.True(rig.Replay.TryLoad(service));
+    rig.Play();
+    rig.RunFor(2_050);
+
+    float[] window = new float[2_048];
+    Assert.True(service.TryReadLatest(window));
+    Assert.Equal(2_049, window[^1]);
+    Assert.Equal(TempRecording.Rate, service.SampleRate);
+    Assert.False(service.TrySelect("replay"));
+    Assert.Null(settings.Saved);
+
+    int before = service.Epoch;
+    rig.Replay.TrySeek(1);
+    rig.Replay.Step();
+
+    Assert.Equal(before + 1, service.Epoch);
+    Assert.False(service.TryReadLatest(window));
+  }
+
   private static AudioDevice Device(string id, string name) {
     return new AudioDevice(id, name, AudioDeviceKind.Capture);
   }

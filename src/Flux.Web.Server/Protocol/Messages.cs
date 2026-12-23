@@ -43,6 +43,15 @@ public sealed record PhoneData(string? PhoneUrl);
 public sealed record AudioData(int Sensitivity);
 
 /// <summary>
+/// Where a replayed recording is, pushed on change and once to every client as it connects.
+/// Sent only while a recording is loaded.
+/// </summary>
+/// <param name="Position">Seconds into the recording.</param>
+/// <param name="Duration">The recording's length in seconds.</param>
+/// <param name="Playing">False while paused and at the end.</param>
+public sealed record ReplayData(double Position, double Duration, bool Playing);
+
+/// <summary>
 /// Where the beat is, as a snapshot rather than a delta.
 /// </summary>
 /// <param name="Bpm">Tempo in beats per minute.</param>

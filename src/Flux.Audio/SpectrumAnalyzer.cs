@@ -115,6 +115,9 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
   /// </summary>
   private int generation;
 
+  /// <summary>The <see cref="IAudioSamples.Epoch"/> the last window was read under.</summary>
+  private int epoch;
+
   public SpectrumAnalyzer(
     IAudioSamples samples,
     IMonotonicClock clock,
@@ -138,6 +141,18 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
   /// what the detector's history windows are measured in.
   /// </summary>
   public event Action<SpectrumFrame>? Analyzed;
+
+  /// <summary>
+  /// Raised on the analyzer thread when a run of audio ends, which no frame can
+  /// say: there is none to say it with. A handler must be prompt and must not throw.
+  /// </summary>
+  public event Action? Stopped;
+
+  /// <summary>
+  /// The open device's rate, or zero while no device is open: what tells a device
+  /// that has gone quiet from having no device at all.
+  /// </summary>
+  public int SampleRate => this.samples.SampleRate;
 
   /// <summary>
   /// The most recent frame, or null while nothing is being heard.
@@ -249,6 +264,13 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
   /// <returns>False when there was nothing to analyze, which is not a fault.</returns>
   private bool TryAnalyze(double nowMicros) {
     int rate = this.samples.SampleRate;
+    int currentEpoch = this.samples.Epoch;
+
+    // A jump can refill the buffer between two frames, which an empty read would miss.
+    if(currentEpoch != this.epoch) {
+      this.epoch = currentEpoch;
+      this.Forget();
+    }
 
     if(rate <= 0 || !this.samples.TryReadLatest(this.window)) {
       // A device switch empties the capture buffer deliberately, and a controller
@@ -385,6 +407,7 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
     Volatile.Write(ref this.latest, null);
     Array.Clear(this.smoothed);
     Array.Clear(this.spectrum);
+    this.Stopped?.Invoke();
   }
 
   [LoggerMessage(Level = LogLevel.Error, Message = "A spectrum handler threw.")]

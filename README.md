@@ -214,6 +214,7 @@ overrides both for one run, for example `--Hue:Enabled=false`.
 | `Audio:Sensitivity` | `50` | How eagerly audio beat detection triggers, 1 to 100. The starting value: the sensitivity slider under beat, with audio as the source, overrides it and is remembered |
 | `Audio:RecordFramesPath` | `null` | Write analysed audio frames to this file, to turn a track into a test fixture |
 | `Audio:RecordAudioPath` | `null` | Write the captured audio to this mono WAVE file; about 11 MB a minute |
+| `Audio:ReplayAudioPath` | `null` | Play such a recording instead of capturing a device, see [Replaying a recording](#replaying-a-recording) |
 | `Midi:Enabled` | `true` | Watch a MIDI controller for cue presses, read-only |
 | `Midi:PreferDeviceNamed` | `DDJ-FLX10` | Part of the MIDI input's name; empty watches nothing, since the notes were measured on one controller |
 | `Rekordbox:Enabled` | `true` | Read rekordbox for the master deck's tempo, beat and bar. With Link selected, rekordbox still sets bar 1 |
@@ -224,6 +225,24 @@ overrides both for one run, for example `--Hue:Enabled=false`.
 | `Updates:Enabled` | `true` | Look for newer releases. Only an installed copy can update; a build run from source never checks |
 | `Console:BeatLog` | `false` | One console line per beat. Needs `--console` |
 | `Console:AudioMeter` | `false` | Capture level four times a second. Needs `--console` |
+
+### Replaying a recording
+
+A recording goes through the same analyzer, beat detector and light engine as live audio, so
+a change to the lights can be judged on the same moment of the same track before and after.
+The stage shows it with its stand-in lights, so no bridge is needed.
+
+1. Record: run with `--Audio:RecordAudioPath=C:\Takes\friday.wav` while the music plays, and
+   quit Flux to end the take. Give every take a new filename: recording empties the file
+   first.
+2. Note the time of a moment worth seeing again, counted from the start of the take. The log
+   says how long the take is every 15 seconds.
+3. Replay: run with `--Audio:ReplayAudioPath=C:\Takes\friday.wav`, select the audio source on
+   the page and press play. The sound goes to Windows' default output.
+4. Jump: type a time such as `12:34` or `1:02:03` beside the play button. The beat detector
+   starts over at a jump, so go a little before the moment.
+
+No device is captured while replaying. A recording is somebody's music: never commit one.
 
 ### Saved from the page
 

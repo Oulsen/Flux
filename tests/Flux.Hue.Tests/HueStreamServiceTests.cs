@@ -509,6 +509,9 @@ public partial class HueStreamServiceTests {
 
     public int Opens { get; private set; }
 
+    /// <summary>The room of every handshake asked for, in order.</summary>
+    public List<Guid> Rooms { get; } = [];
+
     public Exception? Throws { get; set; }
 
     /// <summary>Runs when a session opens, which is when a real bridge starts calling the area busy.</summary>
@@ -521,7 +524,8 @@ public partial class HueStreamServiceTests {
     public bool Hang { get; set; }
 
     public async Task<IHueStream> OpenAsync(HueBridge bridge, HueCredentials credentials, Guid areaId, CancellationToken cancellationToken) {
-      this.Opens++;
+      int open = ++this.Opens;
+      this.Rooms.Add(areaId);
 
       if(this.Throws is not null) {
         throw this.Throws;
@@ -538,7 +542,7 @@ public partial class HueStreamServiceTests {
 
       this.Opening?.Invoke();
 
-      return this.Opens == 1 ? this.Opened : this.Reopened;
+      return open == 1 ? this.Opened : this.Reopened;
     }
   }
 

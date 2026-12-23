@@ -33,6 +33,9 @@ public sealed class SpectrumBroadcaster: IHostedService, IDisposable {
 
   private readonly WebOptions options;
 
+  /// <summary>A picture has been sent and not yet cleared. Touched only by the sampling loop.</summary>
+  private bool drawing;
+
   private CancellationTokenSource? stopping;
   private Task? sampling;
 
@@ -83,12 +86,10 @@ public sealed class SpectrumBroadcaster: IHostedService, IDisposable {
     }
 
     if(this.audio.Spectrum() is not SpectrumSnapshot snapshot) {
-      // Nothing is being heard. Deliberately sending no frame rather than a frame
-      // of zeroes: an empty spectrum drawn at 30 Hz is a picture of silence, which
-      // is indistinguishable from a picture of a bug in the analyzer.
-      return false;
+      return this.TryClear();
     }
 
+    this.drawing = true;
     this.hub.BroadcastSpectrum(Frames.Spectrum(new SpectrumData(
       snapshot.Bins,
       snapshot.Kick,
@@ -96,6 +97,22 @@ public sealed class SpectrumBroadcaster: IHostedService, IDisposable {
       snapshot.Highs,
       snapshot.Flux,
       BeatName(snapshot.Strength))));
+
+    return true;
+  }
+
+  /// <summary>
+  /// Nothing is being heard. One frame with no columns takes the last picture off
+  /// the page, which would otherwise hold it; after that nothing is sent, because
+  /// silence drawn at 30 Hz is indistinguishable from a bug in the analyzer.
+  /// </summary>
+  private bool TryClear() {
+    if(!this.drawing) {
+      return false;
+    }
+
+    this.drawing = false;
+    this.hub.BroadcastSpectrum(Frames.Spectrum(new SpectrumData([], 0, 0, 0, 0, BeatName(BeatStrength.None))));
 
     return true;
   }

@@ -3,6 +3,11 @@
 What changed in each version for the people who use Flux, newest first. A bug is named by
 what went wrong; it is fixed in the version it is listed under.
 
+## v0.8.0
+
+- (BUG) Choosing another room or forgetting the bridge while the lights start is ignored
+- (BUG) The visualizer and the lights hang on the last sound when the PC's own sound stops
+
 ## v0.7.0
 
 - (FEATURE) A deck panel that shows the track that is playing

@@ -68,6 +68,10 @@ export class FluxCommands {
     this.send({ type: 'setSensitivity', data: { sensitivity } });
   };
 
+  setReplayPlaying = (playing: boolean): void => this.send({ type: 'setReplayPlaying', data: { playing } });
+
+  seekReplay = (position: number): void => this.send({ type: 'seekReplay', data: { position } });
+
   discoverBridges = (): void => this.send({ type: 'discoverBridges', data: {} });
 
   pairBridge = (bridgeId: string): void => this.send({ type: 'pairBridge', data: { bridgeId } });

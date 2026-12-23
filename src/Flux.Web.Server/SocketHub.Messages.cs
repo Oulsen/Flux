@@ -36,6 +36,8 @@ public sealed partial class SocketHub {
       ["setLightSettings"] = this.SetLightSettings,
       ["setStageSettings"] = this.SetStageSettings,
       ["setSensitivity"] = this.SetSensitivity,
+      ["setReplayPlaying"] = this.SetReplayPlaying,
+      ["seekReplay"] = this.SeekReplay,
       ["strobe"] = this.HoldStrobe,
       ["checkUpdate"] = this.CheckUpdate,
       ["applyUpdate"] = this.ApplyUpdate,
@@ -391,6 +393,33 @@ public sealed partial class SocketHub {
       client.Enqueue(Frames.Error(
         "rejected",
         $"A sensitivity must be between {IAudioSensitivity.Min} and {IAudioSensitivity.Max}."));
+    }
+  }
+
+  /// <summary>Plays or pauses a replay. No acknowledgement: the <c>replay</c> frame that follows is the answer.</summary>
+  private void SetReplayPlaying(Client client, JsonElement data) {
+    if(!Frames.TryReadReplayPlaying(data, out bool playing)) {
+      client.Enqueue(Frames.Error("invalid_data", "Playing or pausing a replay needs a boolean 'data.playing'."));
+      return;
+    }
+
+    if(this.replay?.Status is null) {
+      client.Enqueue(Frames.Error("rejected", "No recording is being replayed."));
+      return;
+    }
+
+    this.replay.SetPlaying(playing);
+  }
+
+  /// <summary>Jumps in a replay. Refused rather than clamped outside it, as a mistyped time would be.</summary>
+  private void SeekReplay(Client client, JsonElement data) {
+    if(!Frames.TryReadSeekReplay(data, out double seconds)) {
+      client.Enqueue(Frames.Error("invalid_data", "Jumping in a replay needs a number 'data.position' in seconds."));
+      return;
+    }
+
+    if(this.replay is null || !this.replay.TrySeek(seconds)) {
+      client.Enqueue(Frames.Error("rejected", "No recording is being replayed, or it has no such time."));
     }
   }
 
