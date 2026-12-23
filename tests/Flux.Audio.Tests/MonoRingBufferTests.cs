@@ -93,14 +93,14 @@ public class MonoRingBufferTests {
     float[] read = new float[4];
     ring.Write([1, 2, 3, 4]);
 
-    clock.Advance(TimeSpan.FromMilliseconds(250));
+    clock.Advance(TimeSpan.FromMilliseconds(400));
     Assert.True(ring.CopyLatest(read));
 
     clock.Advance(TimeSpan.FromMilliseconds(1));
     Assert.False(ring.CopyLatest(read));
   }
 
-  /// <summary>Blocks 200 ms apart are jitter or a large device buffer, not silence.</summary>
+  /// <summary>Blocks 300 ms apart are a hiccup or a large device buffer, not silence.</summary>
   [Fact]
   public void KeepsAnsweringThroughLateBlocks() {
     FakeClock clock = new FakeClock();
@@ -108,7 +108,7 @@ public class MonoRingBufferTests {
     ring.Write([1, 2, 3, 4]);
 
     for(int block = 0; block < 10; block++) {
-      clock.Advance(TimeSpan.FromMilliseconds(200));
+      clock.Advance(TimeSpan.FromMilliseconds(300));
       Assert.True(ring.CopyLatest(new float[4]));
       ring.Write([0]);
     }

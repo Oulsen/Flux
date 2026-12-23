@@ -178,7 +178,15 @@ internal sealed class AudioReplay: IAudioReplay {
     }
 
     if(this.playing) {
-      this.Feed(file, target);
+      try {
+        this.Feed(file, target);
+      } catch(IOException ex) {
+        // A stick pulled out or a share gone. Paused rather than ended, so the page says
+        // it is not playing and pressing play tries again.
+        this.playing = false;
+        this.StopSound();
+        this.log.LogError(ex, "The recording could not be read any further, so the replay is paused.");
+      }
     }
 
     this.Publish();

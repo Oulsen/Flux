@@ -24,12 +24,11 @@ internal sealed class MonoRingBuffer {
   /// as audio. A loopback endpoint delivers nothing at all while no program plays,
   /// so silence is only visible as time.
   ///
-  /// Flux's own number. It is the window <see cref="AudioMeter"/> calls no data
-  /// after, several times the 100 ms buffer a device is opened with, so late blocks
-  /// do not reach it, and short enough for the picture to clear within half a
-  /// second.
+  /// Flux's own number, between two limits. Ending a run of audio costs the tempo,
+  /// so a device that only hiccups must not reach it; and the picture has to clear
+  /// within half a second, which leaves a tenth for the frame that says so.
   /// </summary>
-  private const double StalledAfterMicros = 250_000;
+  private const double StalledAfterMicros = 400_000;
 
   /// <summary>Where the next sample goes; the oldest kept sample is here too.</summary>
   private int next;

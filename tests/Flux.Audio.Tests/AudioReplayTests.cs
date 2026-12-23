@@ -129,6 +129,32 @@ public sealed class AudioReplayTests {
     Assert.False(rig.Replay.TrySeek(seconds));
   }
 
+  /// <summary>A lock on the file stands in for a drive that went away: both fail the read.</summary>
+  [Fact]
+  public void PausesWhenTheRecordingCannotBeReadAndPlaysOnOnceItCan() {
+    // Longer than the reader's own buffer, which would otherwise hold the whole file.
+    using TempRecording file = new TempRecording(100_000);
+    using ReplayRig rig = new ReplayRig(file.Path);
+    Assert.True(rig.Replay.TryLoad(rig.Sink));
+    rig.Play();
+    rig.RunFor(50);
+    Assert.True(rig.Replay.TrySeek(90));
+
+    using(FileStream holder = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+      holder.Lock(0, holder.Length);
+      rig.RunFor(50);
+
+      Assert.Equal(new ReplayStatus(90, 100, Playing: false), rig.Replay.Status);
+      holder.Unlock(0, holder.Length);
+    }
+
+    rig.Play();
+    rig.RunFor(200);
+
+    Assert.True(rig.Replay.Status!.Playing);
+    Assert.Equal(90.2, rig.Replay.Status.PositionSeconds, 3);
+  }
+
   [Fact]
   public void StopsAtTheEndAndStartsOverOnlyWhenPlayedAgain() {
     using TempRecording file = new TempRecording(105);
