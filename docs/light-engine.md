@@ -138,7 +138,7 @@ would become the new normal.
 | Part | What changes | Number | A step softer / harder |
 |---|---|---|---|
 | Breakdown | The ceiling eases down over about four seconds. The resting level stays, and the break follow and wave move under it | ceiling 55% | 70% / 45% |
-| Buildup | Ceiling comes back and a lift grows under a wave that goes from once a bar to twice and then every beat, changing speed only where a bar starts. It fades in about a second if the buildup stops | strength 0.85 | 0.6 / 1.0 |
+| Buildup | Ceiling comes back and a lift grows under a wave that goes from once a bar to twice and then every beat, changing speed only where a bar starts. That wave runs from the centre out whichever way the travelling pulse goes, so it never jumps at a colour change. It fades in about a second if the buildup stops | strength 0.85 | 0.6 / 1.0 |
 | Kick returns | The room is let go in a tenth of a second | - | - |
 | Full part | Beats after the first, a light's own band and the lights the travelling pulse does not reach move toward the downbeat. The downbeat stays the strongest | half way | a third / two thirds |
 
@@ -146,8 +146,9 @@ Nothing is flashed on a drop heard from the audio. It is known one to two second
 flash would land inside the first bar. Letting the room go on the first beats of the kick
 needs no drop.
 
-**With phrases** the parts are known ahead: "Down" is held back, an "Up" that leads into a
-"Chorus" builds so that it ends on the chorus, and that downbeat lifts the whole room. They
+**With phrases** the parts are known ahead: "Down" is held back, an "Up", or several in a
+row, leading into a "Chorus" builds so that it ends on the chorus, and that downbeat lifts the
+whole room. An "Up" after a "Down" that leads anywhere else is left to the audio. They
 win over the audio wherever a track's map has a "Down" or an "Up", which only rekordbox's
 high mood has. Verses and bridges say nothing about loudness, so a map without the two is left
 to the audio. `FollowPhrases` is about colours and does not turn this off. None of the phrase
@@ -173,6 +174,12 @@ taking the top away while some bass plays on.
 quietest in the breakdown. A riser or a roll does that, and so does a breakdown that only
 fills out, so trust it little. Where the top stays flat, a long breakdown creeps to about a
 third by time alone.
+
+**When what was learned is dropped.** Another source, or the same one restarted, and twenty
+seconds of silence start the detector over, and `BandDynamics` forgets its loudest kick at the
+same moments: against a louder track's kick a quieter one reads as having none. A breakdown
+that ends without the low end coming back, on the kick alone or after ninety seconds, takes the
+level then playing as the track's own, so later fills are not judged against the louder one.
 
 **How the numbers were judged.** A recorded DJ mix of an hour and a handful of shorter takes
 were run through the analyzer offline. Section boundaries were marked by a separate analysis

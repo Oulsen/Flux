@@ -201,6 +201,68 @@ public class SectionDetectorTests {
     Assert.Equal(TrackSection.Full, this.Section);
   }
 
+  [Fact]
+  public void AKickReturningLongAfterItWasGivenUpOnIsNotABreakdown() {
+    this.PlayFull(20);
+    this.PlayHeld(100);
+    Assert.Equal(TrackSection.Full, this.Section);
+
+    double back = this.now;
+    this.PlayFull(20);
+
+    Assert.DoesNotContain(this.readings, seen => seen.At > back && seen.Reading.Section == TrackSection.Breakdown);
+  }
+
+  [Fact]
+  public void ATrackThatReturnsQuieterSetsTheLevelItsFillsAreJudgedAgainst() {
+    this.PlayFull(20);
+    this.PlayBreakdown(8);
+    this.Play(12, 1, () => this.Bands(this.Struck(), 0.2, FullSubDb - 12, FullHatsDb));
+    Assert.Equal(TrackSection.Full, this.Section);
+
+    double fill = this.now;
+    this.PlayBreakdown(1.5);
+    this.Play(10, 1, () => this.Bands(this.Struck(), 0.2, FullSubDb - 12, FullHatsDb));
+
+    Assert.DoesNotContain(this.readings, seen => seen.At > fill && seen.Reading.Section == TrackSection.Breakdown);
+  }
+
+  [Fact]
+  public void ASubBandThatTurnsUpLateIsNotJudgedAgainstTheKickBand() {
+    this.PlayFull(20, sub: false);
+    this.Play(1, 0, null);
+    this.PlayFull(20);
+
+    Assert.DoesNotContain(this.readings, seen => seen.Reading.Section == TrackSection.Breakdown);
+  }
+
+  [Fact]
+  public void PastTheLongestBreakdownTheHatsStartFromTheNewLevelToo() {
+    this.PlayFull(20);
+    this.PlayBreakdown(100, hats: GoneHatsDb);
+    Assert.Equal(TrackSection.Full, this.Section);
+
+    double after = this.now;
+    this.Play(6, 0, () => this.Bands(0.1, 0.05, GoneSubDb - 4, GoneHatsDb));
+
+    Assert.DoesNotContain(this.readings, seen => seen.At > after && seen.Reading.Section == TrackSection.Breakdown);
+  }
+
+  [Fact]
+  public void AShortStopKeepsTheBuildItHadReached() {
+    this.PlayFull(20);
+    this.PlayBreakdown(8);
+    for(int second = 0; second < 10; second++) {
+      this.PlayBreakdown(1, highs: 0.05 + (second * 0.08), hats: GoneHatsDb + (second * 3));
+    }
+
+    double built = this.Last.Build;
+    this.Play(1.5, 0, null);
+
+    Assert.InRange(built, 0.8, 1);
+    Assert.Equal(built, this.Last.Build);
+  }
+
   /// <summary>A kick on every beat over a bass that fills the gaps.</summary>
   private void PlayFull(double seconds, bool sub = true) {
     this.Play(seconds, 1, () => this.Bands(this.Struck(), 0.2, sub ? FullSubDb : SpectrumLevels.SilentDb, FullHatsDb));

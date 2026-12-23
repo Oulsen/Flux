@@ -142,10 +142,14 @@ internal sealed class SectionLook {
 
   /// <summary>The lift a build or a hit puts under one light.</summary>
   /// <param name="look">This frame's look.</param>
-  /// <param name="travel">Where the light sits on the axis the wave sweeps.</param>
+  /// <param name="at">
+  /// Where the light sits from the centre of the room, 0, to its edge, 1. Not the travel of
+  /// the pulse, which turns round where the colour changes: the lift is not smoothed, so
+  /// the bright spot would jump from the centre to the edge.
+  /// </param>
   /// <param name="wavePosition">Where the build's wave is, or null with no grid.</param>
-  internal static double LiftOf(in Look look, double travel, double? wavePosition) {
-    double wave = wavePosition is { } spot ? BreakFollow.SpotAt(travel, spot) : 0;
+  internal static double LiftOf(in Look look, double at, double? wavePosition) {
+    double wave = wavePosition is { } spot ? BreakFollow.SpotAt(at, spot) : 0;
 
     return Math.Max(look.Hit, BuildStrength * look.Build * (BuildBase + ((1 - BuildBase) * wave)));
   }
@@ -159,7 +163,8 @@ internal sealed class SectionLook {
       return;
     }
 
-    if(phase < this.barPhase) {
+    // More than half a bar back is the next bar; less is a beat that came a moment late.
+    if(this.barPhase - phase > 0.5) {
       this.waveCycles = this.build >= WaveEveryBeatFrom ? Math.Max(quantum, 1)
         : this.build >= WaveTwiceFrom ? 2
         : 1;
@@ -189,9 +194,9 @@ internal sealed class SectionLook {
   /// The part the phrases name, or null when they say nothing about sections.
   ///
   /// Only rekordbox's high mood has the two kinds read here: "Down" is held back and an
-  /// "Up" that leads into a chorus builds. The other moods name verses and bridges, which
-  /// say nothing about how loud they are, so a track labelled that way is left to the
-  /// audio.
+  /// "Up", or several in a row, leading into a chorus builds. The other moods name verses
+  /// and bridges, which say nothing about how loud they are, so a track labelled that way
+  /// is left to the audio.
   /// </summary>
   private static Part? PartFromPhrases(PhraseMap? map, double now) {
     if(map is null || !map.Phrases.Any(mark => mark.Kind is PhraseKind.Down or PhraseKind.Up) || map.At(now) is not { } playing) {
@@ -204,29 +209,39 @@ internal sealed class SectionLook {
     }
 
     PhraseKind? before = at > 0 ? map.Phrases[at - 1].Kind : null;
-    PhraseKind? after = at + 1 < map.Phrases.Count ? map.Phrases[at + 1].Kind : null;
 
     return playing.Kind switch {
       PhraseKind.Down => new Part(1, 0, true, 0),
-      PhraseKind.Up => new Part(
-        FollowsDown(map, at) ? 1 : 0,
-        after == PhraseKind.Chorus ? (now - playing.StartMicros) / (map.Phrases[at + 1].StartMicros - playing.StartMicros) : 0,
-        true,
-        0),
+      PhraseKind.Up => PartOfUps(map, at, now),
       PhraseKind.Chorus when before is PhraseKind.Up or PhraseKind.Down => new Part(0, 0, true, HitAt(now - playing.StartMicros)),
       _ => new Part(0, 0, true, 0),
     };
   }
 
-  /// <summary>Whether the last phrase before this one that is not itself an "Up" is a "Down".</summary>
-  private static bool FollowsDown(PhraseMap map, int at) {
-    for(int index = at - 1; index >= 0; index--) {
-      if(map.Phrases[index].Kind != PhraseKind.Up) {
-        return map.Phrases[index].Kind == PhraseKind.Down;
-      }
+  /// <summary>
+  /// A run of "Up" phrases, read as one. Leading into a chorus it builds to it, held back if
+  /// a "Down" came before. After a "Down" and leading elsewhere it is left to the audio,
+  /// null: nothing says when such a run would be let go.
+  /// </summary>
+  private static Part? PartOfUps(PhraseMap map, int at, double now) {
+    int first = at;
+    while(first > 0 && map.Phrases[first - 1].Kind == PhraseKind.Up) {
+      first--;
     }
 
-    return false;
+    int next = at + 1;
+    while(next < map.Phrases.Count && map.Phrases[next].Kind == PhraseKind.Up) {
+      next++;
+    }
+
+    bool afterDown = first > 0 && map.Phrases[first - 1].Kind == PhraseKind.Down;
+    if(next == map.Phrases.Count || map.Phrases[next].Kind != PhraseKind.Chorus) {
+      return afterDown ? null : new Part(0, 0, true, 0);
+    }
+
+    double start = map.Phrases[first].StartMicros;
+
+    return new Part(afterDown ? 1 : 0, (now - start) / (map.Phrases[next].StartMicros - start), true, 0);
   }
 
   private static double HitAt(double sinceMicros) {

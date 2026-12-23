@@ -186,7 +186,7 @@ internal sealed class SectionDetector {
   private const double SilentForSeconds = 4;
 
   /// <summary>How long a silence has to last for the reference to be forgotten: the next music is another track.</summary>
-  private const double ForgetAfterSilentSeconds = 20;
+  internal const double ForgetAfterSilentSeconds = 20;
 
   /// <summary>Every band under this is silence; the value <see cref="BandDynamics"/> uses for a band not playing.</summary>
   private const double SilentBelow = 0.02;
@@ -228,6 +228,7 @@ internal sealed class SectionDetector {
   private double referenceDb;
   private double topDb;
   private double quietestTopDb;
+  private double lastBuild;
   private double heardSeconds;
   private double silentSeconds;
   private double goneSeconds;
@@ -329,16 +330,24 @@ internal sealed class SectionDetector {
 
     double climbed = (this.topDb - this.quietestTopDb - BuildFromDb) / (BuildFullDb - BuildFromDb);
     double waited = (this.sectionSeconds - BuildByTimeFromSeconds) / BuildByTimeOverSeconds;
-    double build = Math.Max(Math.Clamp(climbed, 0, 1), BuildByTimeShare * Math.Clamp(waited, 0, 1));
+    this.lastBuild = Math.Max(Math.Clamp(climbed, 0, 1), BuildByTimeShare * Math.Clamp(waited, 0, 1));
 
-    return new SectionReading(TrackSection.Breakdown, playing, kickBack, build);
+    return new SectionReading(TrackSection.Breakdown, playing, kickBack, this.lastBuild);
   }
 
   /// <summary>Brings the averages and the reference up to this reading.</summary>
   private void Listen(SpectrumLevels levels, double elapsed) {
     // Once the sub band has been measured, its silence is the low end gone. Before that -
-    // a recording made without it - the kick band stands in.
-    this.subMeasured |= levels.SubDb > SpectrumLevels.SilentDb;
+    // a recording made without it - the kick band stands in. That is another scale, so a
+    // sub band that turns up late has its level learned from the start.
+    if(!this.subMeasured && levels.SubDb > SpectrumLevels.SilentDb) {
+      if(this.heardSeconds > 0) {
+        this.Forget();
+      }
+
+      this.subMeasured = true;
+    }
+
     double power = this.subMeasured
       ? Math.Pow(10, levels.SubDb / 10)
       : Math.Pow(10, Math.Sqrt(Math.Max(levels.Kick, 0)) * SpectrumLevels.DecibelSpan / 10);
@@ -409,12 +418,19 @@ internal sealed class SectionDetector {
     bool back = under <= BackWithinDb && topUnder <= TopBackWithinDb;
     this.backSeconds = back ? this.backSeconds + elapsed : 0;
 
-    if(this.backSeconds >= (kicking ? BackForSeconds : BackUnstruckForSeconds) || alone) {
+    bool returned = this.backSeconds >= (kicking ? BackForSeconds : BackUnstruckForSeconds);
+    if(returned || alone) {
       this.LeaveBreakdown();
       this.HearKickAgain();
     } else if(this.breakdownSeconds >= LongestBreakdownSeconds) {
       this.LeaveBreakdown();
+    }
+
+    // Left without the level coming back: what plays now is the level from here on, or
+    // every later fill would be judged against the louder one.
+    if(!this.inBreakdown && !returned) {
       this.referenceDb = DecibelsOfPower(this.referencePower);
+      this.hatsReferenceDb = DecibelsOfPower(this.hatsReferencePower);
     }
 
     return (back && topUnder <= KickBackTopWithinDb) || alone;
@@ -422,16 +438,23 @@ internal sealed class SectionDetector {
 
   /// <summary>
   /// The second way into a breakdown, for one that keeps its bass. Past
-  /// <see cref="LongestBreakdownSeconds"/> the kick is not coming back.
+  /// <see cref="LongestBreakdownSeconds"/> the kick is not coming back, and nothing is
+  /// counted again until one is heard.
   /// </summary>
   private void FollowKick(double? presence, double elapsed) {
     bool away = presence < KickAwayBelow;
 
     if(!this.kickless) {
+      if(this.kickAwaySeconds >= LongestBreakdownSeconds) {
+        this.kickAwaySeconds = away ? this.kickAwaySeconds : 0;
+
+        return;
+      }
+
       this.kickAwaySeconds = away
         ? this.kickAwaySeconds + elapsed
         : Math.Max(0, this.kickAwaySeconds - (ReturnCountsTimes * elapsed));
-      this.kickless = this.kickAwaySeconds >= KickAwayForSeconds && this.kickAwaySeconds < LongestBreakdownSeconds;
+      this.kickless = this.kickAwaySeconds >= KickAwayForSeconds;
 
       return;
     }
@@ -477,7 +500,7 @@ internal sealed class SectionDetector {
     } else if(this.inBreakdown || this.kickless) {
       this.breakdownSeconds += elapsed;
 
-      return new SectionReading(TrackSection.Breakdown);
+      return new SectionReading(TrackSection.Breakdown, Build: this.lastBuild);
     } else if(this.heardSeconds >= SettleSeconds) {
       return new SectionReading(TrackSection.Full);
     }

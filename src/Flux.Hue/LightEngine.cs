@@ -292,7 +292,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     double target = Math.Max(BeatPulse.Shimmer(frame.Sound?.Transient, at), follow);
     double lift = Math.Max(this.breakFollow.Smooth(index, target, frame.ElapsedSeconds), this.sparkles.LiftOf(index, frame.Now));
     double? buildWave = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum, frame.Look.WaveCycles);
-    lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, travel, buildWave));
+    lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, at, buildWave));
 
     return HueWheel.FromHue(hue, frame.Envelope.LevelAt(share, lift));
   }

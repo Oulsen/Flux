@@ -10,7 +10,7 @@ namespace Flux.Hue.Tests;
 /// change the room, from the audio and from phrases.
 /// </summary>
 public class SectionLookTests {
-  private const double Step = 0.02;
+  private const double FrameSeconds = 0.02;
   private const double BeatSeconds = 60.0 / 128;
 
   private readonly SectionLook section = new SectionLook();
@@ -183,6 +183,92 @@ public class SectionLookTests {
     Assert.Equal(0.55, Brightness(harness.Engine.Render()), 2);
   }
 
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void AQuieterTrackAfterAnotherSourceOrALongStopIsNotHeldBack(bool restarted) {
+    this.PlayFull(20);
+    if(!restarted) {
+      this.Play(25, () => new SpectrumLevels(0, 0, 0));
+    }
+
+    // Eighteen decibels under the track before it, which is no kick against that one's.
+    double Quieter(double energy) {
+      return Math.Pow(Math.Sqrt(energy) - (18 / SpectrumLevels.DecibelSpan), 2);
+    }
+
+    this.Play(20, () => new SpectrumLevels(Quieter(this.Struck()), Quieter(0.4), Quieter(0.3)) {
+      SubDb = -23 - (this.now % BeatSeconds * 10),
+      HatsDb = -48,
+      Generation = restarted ? 1 : null,
+    });
+
+    Assert.InRange(this.Last.Ceiling, 0.99, 1);
+  }
+
+  [Theory]
+  [InlineData(PhraseKind.Outro)]
+  [InlineData(PhraseKind.Down)]
+  [InlineData(null)]
+  public void AnUpAfterADownThatLeadsToNoChorusIsLeftToTheAudio(PhraseKind? after) {
+    (PhraseKind, double)[] marks = [(PhraseKind.Down, 0), (PhraseKind.Up, 8)];
+    this.phrases = Map(after is { } kind ? [.. marks, (kind, 60)] : marks);
+
+    this.PlayFull(20);
+
+    Assert.InRange(this.Last.Ceiling, 0.99, 1);
+  }
+
+  [Fact]
+  public void SeveralUpsInARowBuildAsOneIntoTheChorus() {
+    this.phrases = Map((PhraseKind.Down, 0), (PhraseKind.Up, 8), (PhraseKind.Up, 16), (PhraseKind.Chorus, 24));
+
+    this.Play(14, () => null);
+    Assert.InRange(this.Last.Build, 0.2, 0.4);
+
+    this.Play(9.9, () => null);
+    Assert.InRange(this.Last.Build, 0.85, 1);
+  }
+
+  [Fact]
+  public void ABeatThatComesLateDoesNotPassForANewBar() {
+    this.phrases = Map((PhraseKind.Down, 0), (PhraseKind.Up, 1), (PhraseKind.Chorus, 11));
+    Look At(double seconds, double barPhase) {
+      return this.section.Step(null, null, this.phrases, seconds * 1_000_000, FrameSeconds, barPhase, 4);
+    }
+
+    At(0, 0);
+    for(int frame = 1; frame < 500; frame++) {
+      At(frame * FrameSeconds, 0.5);
+    }
+
+    Assert.Equal(1, At(10, 0.45).WaveCycles);
+    Assert.Equal(1, At(10.02, 0.9).WaveCycles);
+    Assert.Equal(4, At(10.04, 0.02).WaveCycles);
+  }
+
+  [Fact]
+  public void TheBuildsWaveStaysAtTheCentreWhenTheColourChangeTurnsThePulseRound() {
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 100, ColorChangeBars = 1, FollowPhrases = false });
+    harness.Grid.SetPhrases(new PhraseMap(
+      [new PhraseMark(PhraseKind.Up, 0, harness.Start), new PhraseMark(PhraseKind.Chorus, 0, harness.MomentOf(48))],
+      harness.MomentOf(64)));
+
+    for(int beat = 0; beat < 48; beat++) {
+      harness.BeatNow(beat);
+      for(int frame = 0; frame < 25; frame++) {
+        (_, HueColor[] lights) = RenderRoom(harness, 0, 1);
+
+        // Just past a downbeat's pulse, where the wave's spot has barely left the centre.
+        if(beat % 4 == 0 && frame == 6) {
+          Assert.True(Brightness(lights[0]) >= Brightness(lights[1]) - 1e-9, $"The edge leads at beat {beat}.");
+        }
+
+        harness.Clock.Advance(TimeSpan.FromMilliseconds(20));
+      }
+    }
+  }
+
   private static PhraseMap Map(params (PhraseKind Kind, double Seconds)[] marks) {
     return new PhraseMap([.. marks.Select(mark => new PhraseMark(mark.Kind, 0, mark.Seconds * 1_000_000))], 1_000_000_000);
   }
@@ -204,12 +290,12 @@ public class SectionLookTests {
   }
 
   private void Play(double seconds, Func<SpectrumLevels?> hearing) {
-    for(int left = (int)Math.Round(seconds / Step); left > 0; left--) {
+    for(int left = (int)Math.Round(seconds / FrameSeconds); left > 0; left--) {
       SpectrumLevels? heard = hearing();
-      RoomSound? sound = heard is { } bands ? this.dynamics.Observe(bands, Step) : null;
+      RoomSound? sound = heard is { } bands ? this.dynamics.Observe(bands, FrameSeconds) : null;
       double barPhase = this.now / (BeatSeconds * 4) % 1.0;
-      this.looks.Add(this.section.Step(heard, sound, this.phrases, this.now * 1_000_000, Step, barPhase, 4));
-      this.now += Step;
+      this.looks.Add(this.section.Step(heard, sound, this.phrases, this.now * 1_000_000, FrameSeconds, barPhase, 4));
+      this.now += FrameSeconds;
     }
   }
 }
