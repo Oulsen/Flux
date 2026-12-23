@@ -106,9 +106,14 @@ internal sealed class BreakFollow {
     }
 
     double music = Math.Clamp(levels.At(0.5 + (at / 2)), 0, 1);
-    double wave = wavePosition is { } spot ? SmoothStep01(1 - (Math.Abs(travel - spot) / WaveWidth)) : 0;
+    double wave = wavePosition is { } spot ? SpotAt(travel, spot) : 0;
 
     return ContourShare * (1 - this.kickFlow) * Math.Max(SwellBase * music, wave * (0.5 + (0.5 * music)));
+  }
+
+  /// <summary>How much of the wave's spot falls on a light at this place on the axis.</summary>
+  internal static double SpotAt(double travel, double spot) {
+    return SmoothStep01(1 - (Math.Abs(travel - spot) / WaveWidth));
   }
 
   /// <summary>Smooths one light's target lift and returns where it has got to.</summary>
@@ -129,7 +134,22 @@ internal sealed class BreakFollow {
   /// runs from the centre of the room to its edge and has no end that meets the other.
   /// Null once the grid has gone stale, on the strobe's rule.
   /// </summary>
-  internal static double? WavePosition(BeatTiming timing, double now, int quantum) {
+  /// <param name="timing">The beat grid as last heard from.</param>
+  /// <param name="now">The instant being rendered.</param>
+  /// <param name="quantum">Beats to the bar.</param>
+  /// <param name="cycles">How many times a bar the spot goes out and back.</param>
+  internal static double? WavePosition(BeatTiming timing, double now, int quantum, int cycles = 1) {
+    if(BarPhase(timing, now, quantum) is not { } bar) {
+      return null;
+    }
+
+    double cycle = (bar * cycles) % 1.0;
+
+    return 1 - Math.Abs((2 * cycle) - 1);
+  }
+
+  /// <summary>How far through the bar the grid is, 0 to 1, or null with no grid or a stale one.</summary>
+  internal static double? BarPhase(BeatTiming timing, double now, int quantum) {
     if(timing.LastBeatMicros is not { } beat || timing.PeriodMicros is not { } period || period <= 0) {
       return null;
     }
@@ -140,9 +160,8 @@ internal sealed class BreakFollow {
     }
 
     int beats = Math.Max(quantum, 1);
-    double bar = ((timing.Position - 1 + (since / period)) / beats) % 1.0;
 
-    return 1 - Math.Abs((2 * bar) - 1);
+    return ((timing.Position - 1 + (since / period)) / beats) % 1.0;
   }
 
   /// <summary>A ramp from 0 to 1 that leaves and arrives flat, for any value.</summary>

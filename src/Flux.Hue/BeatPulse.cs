@@ -162,7 +162,12 @@ internal sealed class BeatPulse {
   /// captured at the beat, so a track that stops mid-pulse does not finish it at the
   /// volume of the track that has stopped.
   /// </summary>
-  internal Envelope EnvelopeOf(double now, LightSettings settings, double loudness, double intensity) {
+  /// <param name="now">The instant being rendered.</param>
+  /// <param name="settings">The look in force.</param>
+  /// <param name="loudness">The music's claim on the range above the floor.</param>
+  /// <param name="intensity">How hard the passage is.</param>
+  /// <param name="accentDrive">How far the beat's accent closes on the downbeat's, from <see cref="SectionLook"/>.</param>
+  internal Envelope EnvelopeOf(double now, LightSettings settings, double loudness, double intensity, double accentDrive = 0) {
     double ceiling = settings.Brightness / (double)LightSettings.MaxPercent;
 
     if(settings.PulseMs <= 0 || this.startedMicros is not { } started) {
@@ -191,7 +196,8 @@ internal sealed class BeatPulse {
       ? 1
       : Math.Exp(Math.Log(PulseSpentAt) * (age - holdMicros) / (pulseMicros - holdMicros));
 
-    double size = this.accent * Math.Clamp(intensity, 0, 1);
+    double accented = this.accent + (accentDrive * (1 - this.accent));
+    double size = accented * Math.Clamp(intensity, 0, 1);
 
     return new Envelope(floor, ceiling, decay, Math.Clamp(loudness, 0, 1), this.strength, size);
   }

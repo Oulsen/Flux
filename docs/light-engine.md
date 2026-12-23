@@ -124,3 +124,65 @@ beats, so the downbeat keeps the whole pulse, the middle of the bar gets 0.6 and
 reaches the inner third of the lights, three the middle, four the outer, so over a bar the
 pulse travels from the middle to the edges and the next downbeat gathers it again. Both
 are Flux's own and reasoned rather than listened to.
+
+## Hearing sections
+
+`SectionDetector` says from the audio whether a track is in a breakdown, how far it has built
+up and when its kick is back; `SectionLook` turns that, or rekordbox's phrases, into what the
+room does. The detector is apart from `BandDynamics` because that class forgets its loudest
+all the time, which is right for sizing a pulse and wrong for judging a breakdown: a long one
+would become the new normal.
+
+**What the room does.**
+
+| Part | What changes | Number | A step softer / harder |
+|---|---|---|---|
+| Breakdown | The ceiling eases down over about four seconds. The resting level stays, and the break follow and wave move under it | ceiling 55% | 70% / 45% |
+| Buildup | Ceiling comes back and a lift grows under a wave that goes from once a bar to twice and then every beat, changing speed only where a bar starts. It fades in about a second if the buildup stops | strength 0.85 | 0.6 / 1.0 |
+| Kick returns | The room is let go in a tenth of a second | - | - |
+| Full part | Beats after the first, a light's own band and the lights the travelling pulse does not reach move toward the downbeat. The downbeat stays the strongest | half way | a third / two thirds |
+
+Nothing is flashed on a drop heard from the audio. It is known one to two seconds late, so a
+flash would land inside the first bar. Letting the room go on the first beats of the kick
+needs no drop.
+
+**With phrases** the parts are known ahead: "Down" is held back, an "Up" that leads into a
+"Chorus" builds so that it ends on the chorus, and that downbeat lifts the whole room. They
+win over the audio wherever a track's map has a "Down" or an "Up", which only rekordbox's
+high mood has. Verses and bridges say nothing about loudness, so a map without the two is left
+to the audio. `FollowPhrases` is about colours and does not turn this off. None of the phrase
+behaviour has been tried against a real rekordbox library.
+
+**Why the low end's level and not the kick's shape.** The punch measure above asks whether
+the sub band swings like a kick. On masters whose bass fills every gap between kicks it
+does not swing in full passages either. Whether the sub band is at the level it was playing
+at held across both, and as a difference in raw decibels it gave nearly the same answers
+with the same audio 10 and 20 dB softer.
+
+**The kick staying away is the second way in.** A breakdown that keeps its bass never loses
+its low end, so the kick presence above, under half for six seconds, makes a breakdown too,
+and two seconds of kick ends it.
+
+**Why the low end returning is not the kick returning.** Listening to the mix showed that a
+buildup brings bass stabs and held bass back at full level. The hat band tells them apart,
+being still thin, so the room is let go only with the top back too, or once the kick has
+played unbroken for seven seconds. The hat band also catches a breakdown that begins by
+taking the top away while some bass plays on.
+
+**What drives a build.** The top, the highs and hat bands together, climbing from its
+quietest in the breakdown. A riser or a roll does that, and so does a breakdown that only
+fills out, so trust it little. Where the top stays flat, a long breakdown creeps to about a
+third by time alone.
+
+**How the numbers were judged.** A recorded DJ mix of an hour and a handful of shorter takes
+were run through the analyzer offline. Section boundaries were marked by a separate analysis
+that sees the whole recording, checked against the band curves, and corrected where a
+listener heard otherwise. Only a handful were heard; the rest are unconfirmed. What the room
+does with them was judged with the lights on, over a breakdown and buildup in the mix, a full
+part of it and a break that keeps its bass.
+
+**What it cannot do.** It is late by construction: a breakdown is known some four seconds in,
+and the room takes a few more to come down. A kick that returns under a much thinner top than
+the passage before the breakdown is believed only after some fourteen seconds. A full part
+whose kick is flattened into its bass for six seconds reads as a breakdown, and nothing is
+judged in the first eight seconds of a source.
