@@ -471,9 +471,11 @@ once because they are two different questions.
 
 *Is a kick playing on this beat* is the kick band in decibels under the loudest this
 track's kick has been, a reference that forgets at a tenth of a decibel a second, ramped
-so that within 6 dB of it is a whole kick and 12 dB or more under is none - and only
-while a 40 to 100 Hz band swings at least 10 dB, whole from 16, inside the last 0.6 s,
-because a held bassline can be as loud as a kick but does not thump - read as the beat lands and allowed to rise - never fall - while the pulse is alive.
+so that within 6 dB of it is a whole kick and 12 dB or more under is none. It also has to
+move like a kick inside the last 0.6 s, because a held bassline can be as loud as one but
+does not thump: a 40 to 100 Hz band that swings at least 10 dB, whole from 16, or a kick
+band that rises at least 4 dB within a tenth of a second, whole from 6. It is read as the
+beat lands and allowed to rise - never fall - while the pulse is alive.
 It may rise because the light path runs deliberately ahead of the audio, so the kick a
 beat announces has usually not reached the analyzer at the moment the beat is consumed;
 it never falls, so the fade is not cut off by the gap after the kick that caused it.
@@ -483,8 +485,7 @@ this the lights fire a synchronous pulse right through a passage with no kick in
 and it is the unison rather than the brightness that gives it away. What carries a
 break instead is the per-band response above: with the pulse out of the way the lights
 follow their own bands, so hats lift the outer lights and a stab lifts the middle.
-There is no break mode; this is what the room already does once the pulse stops
-sitting on top of it. The measure is against the track's own kick and not against
+The measure is against the track's own kick and not against
 the band's last second, which is what it was until 2026-09-30: a drop's bassline fills
 the band, so its kicks barely stand out from their own second and the drop pulsed at a
 fifth, while the bass left under a break or a build of strings sits well under what
@@ -510,6 +511,15 @@ of the room in `at` order - with four to the bar, the third of the lights neares
 `at` 0, then the middle third, then the rest - and the direction turns round at every
 colour change on a downbeat. A room with fewer lights than parts takes every pulse on
 every light. A light outside the part keeps its own band's lift.
+
+**The part of the track shapes all of this.** In a breakdown the brightest the room goes
+eases down to about half within some four seconds, with the resting level left alone.
+Through a buildup it comes back while the wave goes from once a bar to twice and then to
+every beat, and when the kick returns the room is let go in a tenth of a second. In a full
+part the beats after the first come half way to the downbeat, and so do the lights the
+travelling pulse does not reach. Which part is playing is heard from the audio, a few
+seconds late, or read from rekordbox's phrases where a track has a "Down" or an "Up". No
+message says which one it is.
 
 **None of these reaches the floor itself.** All spend the range above it,
 and the floor is never zero while a stream is open - a light that goes out is

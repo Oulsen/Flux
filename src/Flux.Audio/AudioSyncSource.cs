@@ -93,6 +93,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
   /// </summary>
   private double latestHatsDb = SpectrumLevels.SilentDb;
   private double latestSubDb = SpectrumLevels.SilentDb;
+  private int latestGeneration;
 
   /// <summary>
   /// The strongest verdict since the last <see cref="Spectrum"/> read.
@@ -243,7 +244,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
         return this.analyzer.SampleRate > 0 ? new SpectrumLevels(0, 0, 0) : null;
       }
 
-      return new SpectrumLevels(snapshot.Kick, snapshot.Mids, snapshot.Highs) { HatsDb = this.latestHatsDb, SubDb = this.latestSubDb };
+      return new SpectrumLevels(snapshot.Kick, snapshot.Mids, snapshot.Highs) { HatsDb = this.latestHatsDb, SubDb = this.latestSubDb, Generation = this.latestGeneration };
     }
   }
 
@@ -337,6 +338,7 @@ internal sealed partial class AudioSyncSource: ISyncSource, IAudioSpectrum, IAud
         decision.Strength);
       this.latestHatsDb = frame.HatsDb;
       this.latestSubDb = frame.SubDb;
+      this.latestGeneration = frame.Generation;
 
       if(decision.Strength > this.pendingStrength) {
         this.pendingStrength = decision.Strength;

@@ -93,6 +93,13 @@ public readonly record struct SpectrumLevels(double Kick, double Mids, double Hi
   public double SubDb { get; init; } = SilentDb;
 
   /// <summary>
+  /// Which unbroken run of audio the levels belong to, or null when they claim none, as
+  /// silence does. A new number is another source, or the same one restarted, and a
+  /// reader that learned a track's levels has to forget them.
+  /// </summary>
+  public int? Generation { get; init; }
+
+  /// <summary>
   /// The band at a point on the frequency axis, 0 for the kick and 1 for the top.
   ///
   /// Three bands rather than the display columns, and that is a decision rather than a

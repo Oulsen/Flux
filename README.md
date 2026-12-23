@@ -142,12 +142,17 @@ Around them:
 - **Per-bulb light.** A new hue every few bars, landing on the downbeat.
   Brightness pulses on the beat and fades: the whole room on the downbeat, then
   a smaller pulse moving outward through the room over the rest of the bar, and
-  less again in a passage quieter than the rest of the track.
+  less again in a passage quieter than the rest of the track. In a full part
+  those smaller pulses hit harder and reach more of the room.
   Each bulb follows the part of the spectrum nearest its place in the room, so a
   kick punches in the middle and voices and leads lift the corners, and each
   hi-hat or cymbal hit sparkles one bulb. A beat without a kick under it does not
   pulse: through a break the room swells with the voice and instruments while a
   soft wave sweeps it once a bar.
+- **Breakdowns and drops.** In a breakdown the room comes down to about half its
+  brightness. Through a buildup it grows and the wave speeds up, and when the
+  kick is back it is let go at once. Heard from the audio, or taken from
+  rekordbox's phrases where they name the part.
 - **Tuning while it plays.** Eight palettes, one to three colours and how they
   spread, brightness, pulse length and depth, and a latency offset. All of it is
   saved for next time.

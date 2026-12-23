@@ -291,6 +291,9 @@ internal sealed class BandDynamics {
   /// <summary>The loudest the kick band has been, in decibels up the band scale, falling at <see cref="LoudestFallsDbPerSecond"/>.</summary>
   private double kickLoudestDb;
 
+  private int generation;
+  private double silentSeconds;
+
   /// <summary>The room's energy averaged over <see cref="SectionEnergySeconds"/>, or null before the first frame.</summary>
   private double? sectionEnergy;
 
@@ -345,6 +348,7 @@ internal sealed class BandDynamics {
     // enough inside a four-second break for the strings' low end to read as a whole
     // kick, which is precisely what this has to tell apart. See KickFullWithinDb.
     double kickDb = DecibelsOf(heard.Kick);
+    this.ForgetAnotherTracksKick(heard, elapsed);
     this.kickLoudestDb = Math.Max(kickDb, this.kickLoudestDb - (LoudestFallsDbPerSecond * elapsed));
 
     // Kept up whether or not the room is playing, like the references above, so the
@@ -424,6 +428,21 @@ internal sealed class BandDynamics {
       intensity,
       hatHit,
       swell);
+  }
+
+  /// <summary>
+  /// Drops the loudest kick when what plays is another source, or follows a silence long
+  /// enough to be another track: a quieter one would otherwise read as having no kick.
+  /// </summary>
+  private void ForgetAnotherTracksKick(SpectrumLevels heard, double elapsed) {
+    this.silentSeconds = heard.Peak < SilentBelow ? this.silentSeconds + elapsed : 0;
+
+    bool anotherSource = heard.Generation is { } run && run != this.generation;
+    this.generation = heard.Generation ?? this.generation;
+
+    if(anotherSource || this.silentSeconds >= SectionDetector.ForgetAfterSilentSeconds) {
+      this.kickLoudestDb = 0;
+    }
   }
 
   /// <summary>A band's level as how close it is to its own recent loudest, 0 to 1, in decibels - see <see cref="SwellRangeDb"/>.</summary>

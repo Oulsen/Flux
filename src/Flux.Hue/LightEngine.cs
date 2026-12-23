@@ -15,8 +15,9 @@ namespace Flux.Hue;
 ///
 /// This type owns the frame: the beat queue, the order things are decided in and the two
 /// locks. The looks are parts it calls - <see cref="HuePicker"/>, <see cref="BeatPulse"/>,
-/// <see cref="Sparkles"/>, <see cref="BreakFollow"/> and <see cref="StrobeFlash"/> - each
-/// declaring its own tuned numbers and whether they are the scene's or Flux's own.
+/// <see cref="Sparkles"/>, <see cref="BreakFollow"/>, <see cref="SectionLook"/> and
+/// <see cref="StrobeFlash"/> - each declaring its own tuned numbers and whether they are the
+/// scene's or Flux's own.
 ///
 /// <b>The latency offset is applied here and nowhere else.</b> It has to shift both the
 /// pulse and the colour change, and applying it at the one point where both are decided
@@ -72,6 +73,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private readonly BeatPulse pulse = new();
   private readonly Sparkles sparkles = new();
   private readonly BreakFollow breakFollow = new();
+  private readonly SectionLook section = new();
 
   /// <summary>
   /// The timestamp of a downbeat just set by an alignment, handed over by
@@ -217,13 +219,19 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     double elapsedSeconds = lastFrame is { } previous ? Math.Max(0, now - previous) / LightClock.MicrosPerSecond : 0;
     this.renderedAtMicros = now;
 
-    RoomSound? sound = this.Hear(elapsedSeconds);
+    SpectrumLevels? heard = this.spectrum?.Levels();
+    RoomSound? sound = this.Hear(heard, elapsedSeconds);
 
     this.Consume(now, settings, sound?.KickPresence);
     this.hues.Split(wanted, settings.Palette);
     this.hues.Slide(elapsedSeconds, lastFrame is null, wanted);
 
-    Envelope envelope = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1);
+    // The phrases whatever FollowPhrases says, which is about the colours.
+    Look look = this.section.Step(
+      heard, sound, this.scheduler.Phrases, now, elapsedSeconds, BreakFollow.BarPhase(this.timing, now, this.scheduler.Quantum), this.scheduler.Quantum);
+    Envelope envelope = SectionLook.Shape(
+      this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, SectionLook.AccentDrive(look)),
+      look);
 
     // After everything above rather than instead of it, so the hue keeps sliding and
     // the bands keep being heard through a flash: the room between flashes is the
@@ -238,7 +246,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       return shared;
     }
 
-    Frame frame = new(now, elapsedSeconds, wanted, settings, envelope, sound, this.scheduler.Quantum);
+    Frame frame = new(now, elapsedSeconds, wanted, settings, envelope, sound, look, this.scheduler.Quantum);
     this.Paint(lights, colors, in frame);
 
     return shared;
@@ -254,9 +262,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   /// find them where the music has been - and before the beats are applied, because a
   /// beat's pulse is sized from what the kick is doing at the moment it lands.
   /// </summary>
-  private RoomSound? Hear(double elapsedSeconds) {
-    SpectrumLevels? heard = this.spectrum?.Levels();
-
+  private RoomSound? Hear(SpectrumLevels? heard, double elapsedSeconds) {
     return heard is { } bands ? this.dynamics.Observe(bands, elapsedSeconds) : null;
   }
 
@@ -277,13 +283,16 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private HueColor ColorOf(int index, int lights, double at, double? wavePosition, in Frame frame) {
     double hue = this.hues.HueOf(HuePicker.GroupOf(at, lights, frame.Colors, this.hues.ColorRoll, frame.Settings.ColorLayout));
     double travel = this.travelInward ? 1 - at : at;
-    double share = BeatPulse.TakesPulse(travel, lights, this.timing.Position, frame.Quantum)
-      ? BeatPulse.Share(frame.Sound?.Drive, at)
-      : 0;
+    double share = SectionLook.ShareOf(
+      BeatPulse.TakesPulse(travel, lights, this.timing.Position, frame.Quantum),
+      BeatPulse.Share(frame.Sound?.Drive, at),
+      frame.Look);
 
     double follow = this.breakFollow.FollowOf(frame.Sound?.Swell, at, travel, wavePosition);
     double target = Math.Max(BeatPulse.Shimmer(frame.Sound?.Transient, at), follow);
     double lift = Math.Max(this.breakFollow.Smooth(index, target, frame.ElapsedSeconds), this.sparkles.LiftOf(index, frame.Now));
+    double? buildWave = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum, frame.Look.WaveCycles);
+    lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, at, buildWave));
 
     return HueWheel.FromHue(hue, frame.Envelope.LevelAt(share, lift));
   }
@@ -432,5 +441,6 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     LightSettings Settings,
     Envelope Envelope,
     RoomSound? Sound,
+    Look Look,
     int Quantum);
 }
