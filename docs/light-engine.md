@@ -97,6 +97,19 @@ build sits twenty-five under and gets no pulse: that passage is carried by the s
 The numbers are Flux's own, reasoned from those two recordings, and the first pair to
 move if a break still pulses or a drop's kick reads short.
 
+**Level is only half of it.** A held bass as loud as the kick passes the level test, so the
+low end also has to move like a kick. The first measure is how far the sub band, 40 to
+100 Hz, swings within six tenths of a second: none under 10 decibels, whole from 16. On
+masters whose bass fills every gap between kicks the sub band hardly swings while the kick
+plays on, and about a third of the beats in the full parts of a recorded mix pulsed under
+half. So the kick band's own attack counts too: the largest rise within a tenth of a
+second over the same six tenths, none under 4 decibels up the band scale and whole from 6.
+The larger of the two is taken. In the full parts of that mix the weak beats went from
+about a third to one in seven, the recorded breaks that keep their bass pulsed as before,
+and the live takes hardly changed. Flux's own, measured on one mix and a few takes, and
+judged in the room on two passages of that mix and one break that keeps its bass. A break
+whose bass is plucked or slapped has attacks of its own and would pulse.
+
 ## The beat's accents
 
 Every beat taking the room from its resting level to the top, twice a second for the

@@ -7,6 +7,7 @@ what went wrong; it is fixed in the version it is listed under.
 
 - (BUG) Choosing another room or forgetting the bridge while the lights start is ignored
 - (BUG) The visualizer and the lights hang on the last sound when the PC's own sound stops
+- (BUG) The lights miss the kick in tracks whose bass never stops
 
 ## v0.7.0
 

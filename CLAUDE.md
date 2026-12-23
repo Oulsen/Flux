@@ -37,7 +37,7 @@ matters more than the numbers do.** The scene drove colour sections by index and
 never compared one frequency band against another, so everything in
 `src/Flux.Hue/BandDynamics.cs` is Flux's own and has no ancestor to be faithful
 to - the per-band and per-room reference windows, the transient ratio, the kick
-presence ramp and the sub-band punch that size the pulse, the section energy that
+presence ramp, the sub-band punch and the kick's attack that size the pulse, the section energy that
 scales it, the hi-hat hit detector, the swell a break follows - as are `ShimmerShare`, `MinimumLitFraction`,
 `StrobeStaleBeats` (in `StrobeFlash.cs`), the two beat accents (`BeatPulse.cs`),
 the sparkle (`Sparkles.cs`), the break follow and wave (`ContourShare`,
