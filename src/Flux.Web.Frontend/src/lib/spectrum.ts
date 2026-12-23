@@ -127,8 +127,15 @@ export function decayFactor(perFrame: number, elapsedMs: number): number {
  * grid-beat path. It is set here and nowhere else, because a frame held across
  * several redraws would otherwise re-trigger its own flash on each of them and
  * the thing would never decay at all.
+ *
+ * A frame with no bins says the audio has stopped. The columns stay and fall at their own
+ * release, because a picture that vanishes reads as a fault rather than as an ending.
  */
 export function receiveFrame(visual: SpectrumVisual, frame: SpectrumData): SpectrumVisual {
+  if (frame.bins.length === 0) {
+    return { ...visual, targets: visual.levels.map(() => 0) };
+  }
+
   const targets = frame.bins.map(normalizeBin);
 
   return {

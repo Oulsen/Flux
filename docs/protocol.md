@@ -805,9 +805,10 @@ length of the array rather than assuming one.
 
 **An empty `bins` array means nothing is being heard any more.** When the audio
 stops, one frame is sent with no bins, every number 0 and `beat` `"none"`, and then
-nothing until there is audio again. A client clears its picture on it, since the
-last frame it was sent would otherwise stay on screen. A client that sizes from the
-array draws nothing without knowing this rule, so the protocol version did not move.
+nothing until there is audio again. A client clears its picture on it, at once or by
+letting it fall, since the last frame it was sent would otherwise stay on screen. A
+client that sizes from the array draws nothing without knowing this rule, so the
+protocol version did not move.
 
 **The count changed from 64 to 128 and the protocol version did not move**, which is
 the rule this document sets for itself applied rather than bent: a version bump is for

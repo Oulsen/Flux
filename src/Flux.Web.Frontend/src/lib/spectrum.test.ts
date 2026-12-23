@@ -138,3 +138,12 @@ test('the flash decays and is gone within a second', () => {
   visual = advanceVisual(visual, 1000);
   assert.ok(visual.flash < 0.001, `a second later the flash was still ${visual.flash}`);
 });
+
+test('a frame with no bins lets the picture fall instead of taking it away', () => {
+  const playing = advanceVisual(receiveFrame(emptyVisual(2), frame([255, 51])), FRAME_MS);
+  const stopped = advanceVisual(receiveFrame(playing, frame([])), FRAME_MS);
+
+  assert.equal(stopped.levels.length, 2);
+  assertClose(stopped.levels[0] ?? 0, LEVEL_DECAY_PER_FRAME, 'the first step down');
+  assert.ok(advanceVisual(stopped, 2000).levels.every((level) => level < 0.01), 'nothing is left two seconds on');
+});
