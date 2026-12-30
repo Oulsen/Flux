@@ -1,4 +1,4 @@
-﻿import type { HueAreaData, HueColorLayout, HueData, HuePalette, HueState } from './protocol.ts';
+﻿import type { HueAreaData, HueColorLayout, HueData, HueMovement, HuePalette, HueState } from './protocol.ts';
 
 /**
  * The largest latency offset the server accepts, either way.
@@ -53,6 +53,14 @@ export const COLOR_COUNTS: readonly number[] = [1, 2, 3];
  * settled. Mirrored from `LightColorLayout`.
  */
 export const COLOR_LAYOUTS: readonly HueColorLayout[] = ['radial', 'alternating', 'random'];
+
+/**
+ * What can be added on top of the beat. Mirrored from `LightMovement`.
+ *
+ * Not from least busy to most: `calm` also thins out the hi-hat sparkles, which `off` leaves
+ * alone.
+ */
+export const MOVEMENTS: readonly HueMovement[] = ['off', 'calm', 'lively'];
 
 /**
  * The slowest pulse the server accepts.

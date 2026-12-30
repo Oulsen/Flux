@@ -165,7 +165,7 @@ internal sealed class BreakFollow {
   }
 
   /// <summary>A ramp from 0 to 1 that leaves and arrives flat, for any value.</summary>
-  private static double SmoothStep01(double value) {
+  internal static double SmoothStep01(double value) {
     double x = Math.Clamp(value, 0, 1);
 
     return x * x * (3 - (2 * x));

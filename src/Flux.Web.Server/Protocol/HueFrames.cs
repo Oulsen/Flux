@@ -74,6 +74,19 @@ internal static class HueFrames {
     return false;
   }
 
+  /// <summary>Reads how busy the room is off the wire, on the same terms as a palette.</summary>
+  internal static bool TryParseMovement(string name, out LightMovement movement) {
+    foreach(LightMovement candidate in Enum.GetValues<LightMovement>()) {
+      if(string.Equals(MovementName(candidate), name, StringComparison.OrdinalIgnoreCase)) {
+        movement = candidate;
+        return true;
+      }
+    }
+
+    movement = LightMovement.Calm;
+    return false;
+  }
+
   private static HueEngineData Describe(LightSettings light) {
     return new HueEngineData(
       PaletteName(light.Palette),
@@ -85,7 +98,8 @@ internal static class HueFrames {
       LayoutName(light.ColorLayout),
       light.Strobe,
       light.StrobeCycle,
-      light.FollowPhrases);
+      light.FollowPhrases,
+      MovementName(light.Movement));
   }
 
   /// <summary>A switch with no default arm, for the reason <see cref="PaletteName"/> is one.</summary>
@@ -95,6 +109,16 @@ internal static class HueFrames {
       LightColorLayout.Alternating => "alternating",
       LightColorLayout.Random => "random",
       _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, "No protocol name for this layout."),
+    };
+  }
+
+  /// <summary>A switch with no default arm, for the reason <see cref="PaletteName"/> is one.</summary>
+  private static string MovementName(LightMovement movement) {
+    return movement switch {
+      LightMovement.Off => "off",
+      LightMovement.Calm => "calm",
+      LightMovement.Lively => "lively",
+      _ => throw new ArgumentOutOfRangeException(nameof(movement), movement, "No protocol name for this movement."),
     };
   }
 

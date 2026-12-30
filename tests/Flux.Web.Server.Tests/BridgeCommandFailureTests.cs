@@ -43,7 +43,7 @@ public sealed class BridgeCommandFailureTests {
 
   [Theory]
   [InlineData("""{"type":"setLatencyOffset","data":{"offsetMs":90}}""")]
-  [InlineData("""{"type":"setLightSettings","data":{"palette":"neon","colorChangeBars":8,"pulseMs":300,"brightness":60,"pulseDepth":40,"colorCount":2,"colorLayout":"alternating","strobe":true,"strobeCycle":25,"followPhrases":false}}""")]
+  [InlineData("""{"type":"setLightSettings","data":{"palette":"neon","colorChangeBars":8,"pulseMs":300,"brightness":60,"pulseDepth":40,"colorCount":2,"colorLayout":"alternating","strobe":true,"strobeCycle":25,"followPhrases":false,"movement":"calm"}}""")]
   public async Task ASettingThatCannotBeSavedIsAnsweredAsRejectedLoggedAndKeepsTheConnection(string message) {
     RecordingLogger<SocketHub> log = new RecordingLogger<SocketHub>();
     ThrowingSettingsStore settings = new ThrowingSettingsStore();

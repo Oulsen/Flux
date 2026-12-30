@@ -120,6 +120,9 @@ namespace Flux.Hue;
 /// Off, or with nothing offering phrases - Link or audio alone, a track whose phrases do
 /// not fit its grid - the colours change on the bar interval alone.
 /// </param>
+/// <param name="Movement">
+/// How busy the room is on top of the beat, see <see cref="LightMovement"/>. Flux's own.
+/// </param>
 public sealed record LightSettings(
   LightPalette Palette,
   int ColorChangeBars,
@@ -130,7 +133,8 @@ public sealed record LightSettings(
   LightColorLayout ColorLayout = LightColorLayout.Radial,
   bool Strobe = false,
   int StrobeCycle = 50,
-  bool FollowPhrases = true) {
+  bool FollowPhrases = true,
+  LightMovement Movement = LightMovement.Calm) {
   /// <summary>
   /// The most colours the room can be in at once.
   ///
@@ -210,6 +214,7 @@ public sealed record LightSettings(
       && ColorCount >= 1
       && ColorCount <= MaxColorCount
       && Enum.IsDefined(ColorLayout)
+      && Enum.IsDefined(Movement)
       && StrobeCycle >= MinStrobeCycle
       && StrobeCycle <= MaxStrobeCycle;
   }

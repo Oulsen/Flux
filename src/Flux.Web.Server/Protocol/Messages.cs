@@ -298,7 +298,8 @@ public sealed record HueData(
 /// <param name="Strobe">Whether the room strobes white on the beat grid until switched off. Off by default. Holding the strobe button is a separate message and never shows here.</param>
 /// <param name="StrobeCycle">How long one strobe cycle is, 10 to 100 per cent of a beat, white for the first quarter of each. Applies to a held strobe as well as a switched-on one.</param>
 /// <param name="FollowPhrases">Whether a phrase starting changes the colour and restarts the bar count, when the track playing has phrases. On by default.</param>
-public sealed record HueEngineData(string Palette, int ColorChangeBars, int PulseMs, int Brightness, int PulseDepth, int ColorCount, string ColorLayout, bool Strobe, int StrobeCycle, bool FollowPhrases);
+/// <param name="Movement">How busy the room is on top of the beat: "off", "calm" or "lively".</param>
+public sealed record HueEngineData(string Palette, int ColorChangeBars, int PulseMs, int Brightness, int PulseDepth, int ColorCount, string ColorLayout, bool Strobe, int StrobeCycle, bool FollowPhrases, string Movement);
 
 /// <summary>
 /// One analyzer frame, for the visualiser.

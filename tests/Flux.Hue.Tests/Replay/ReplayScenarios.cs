@@ -19,7 +19,7 @@ internal static class ReplayScenarios {
   /// have stopped.
   /// </summary>
   internal static IReadOnlyList<string> Track() {
-    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240);
+    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240, Movement: LightMovement.Off);
     ReplayRig rig = new ReplayRig(new ReplaySetup(look));
     rig.Room(5);
     object finger = new object();
@@ -60,7 +60,7 @@ internal static class ReplayScenarios {
   /// following the phrases and ignoring them.
   /// </summary>
   internal static IReadOnlyList<string> PhrasesAndAnchors() {
-    LightSettings look = new LightSettings(LightPalette.Ocean, ColorChangeBars: 3, PulseMs: 400, ColorCount: 3, ColorLayout: LightColorLayout.Alternating);
+    LightSettings look = new LightSettings(LightPalette.Ocean, ColorChangeBars: 3, PulseMs: 400, ColorCount: 3, ColorLayout: LightColorLayout.Alternating, Movement: LightMovement.Off);
     ReplayRig rig = new ReplayRig(new ReplaySetup(look, OffsetMs: 120, Seed: 7));
     rig.Room(3);
     object finger = new object();
@@ -107,7 +107,7 @@ internal static class ReplayScenarios {
   /// twice, so the lifts the engine keeps are rebuilt.
   /// </summary>
   internal static IReadOnlyList<string> SixToTheBar() {
-    LightSettings look = new LightSettings(LightPalette.Party, ColorChangeBars: 2, PulseMs: 180, PulseDepth: 60, ColorCount: 2, ColorLayout: LightColorLayout.Random);
+    LightSettings look = new LightSettings(LightPalette.Party, ColorChangeBars: 2, PulseMs: 180, PulseDepth: 60, ColorCount: 2, ColorLayout: LightColorLayout.Random, Movement: LightMovement.Off);
     ReplayRig rig = new ReplayRig(new ReplaySetup(look, Seed: 99, Quantum: 6));
     rig.Room(7);
 
@@ -136,7 +136,7 @@ internal static class ReplayScenarios {
   /// seconds.
   /// </summary>
   internal static IReadOnlyList<string> LinkWithoutAudio() {
-    LightSettings look = new LightSettings(LightPalette.Warm, ColorChangeBars: 1, PulseMs: 100);
+    LightSettings look = new LightSettings(LightPalette.Warm, ColorChangeBars: 1, PulseMs: 100, Movement: LightMovement.Off);
     ReplayRig rig = new ReplayRig(new ReplaySetup(look, Seed: 5, Quantum: 1, WithAudio: false));
 
     List<ReplayStep> score = ReplayScores.Track(
@@ -166,7 +166,7 @@ internal static class ReplayScenarios {
   /// in two parts.
   /// </summary>
   internal static IReadOnlyList<string> Waltz() {
-    LightSettings look = new LightSettings(LightPalette.Forest, ColorChangeBars: 1, PulseMs: 300, ColorCount: 2);
+    LightSettings look = new LightSettings(LightPalette.Forest, ColorChangeBars: 1, PulseMs: 300, ColorCount: 2, Movement: LightMovement.Off);
     ReplayRig rig = new ReplayRig(new ReplaySetup(look, Seed: 11, Quantum: 3));
     rig.Room(3);
 
@@ -183,7 +183,7 @@ internal static class ReplayScenarios {
   /// a tempo lost in the middle of the groove, and one that comes back faster.
   /// </summary>
   internal static IReadOnlyList<string> BeforeTheTempo() {
-    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240);
+    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240, Movement: LightMovement.Off);
     ReplayRig rig = new ReplayRig(new ReplaySetup(look, OffsetMs: 60, Seed: 13));
     rig.Room(5);
 
@@ -196,6 +196,27 @@ internal static class ReplayScenarios {
         new Section(Passage.Groove, 3),
         new Section(Passage.Groove, 3, Beats: false),
         new Section(Passage.Groove, 3, Bpm: 140),
+      ]);
+
+    return rig.Play(score);
+  }
+
+  /// <summary>
+  /// A full part long enough to be heard as one, in a room whose lights stand apart, so
+  /// the movements across it play and change, then a break and the groove coming back.
+  /// </summary>
+  internal static IReadOnlyList<string> AcrossTheRoom(LightMovement busy) {
+    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 4, PulseMs: 240, Movement: busy);
+    ReplayRig rig = new ReplayRig(new ReplaySetup(look, Seed: 17));
+    rig.StandingRoom(5);
+
+    List<ReplayStep> score = ReplayScores.Track(
+      seed: 7,
+      quantum: 4,
+      sections: [
+        new Section(Passage.Drop, 26),
+        new Section(Passage.Break, 6),
+        new Section(Passage.Drop, 8),
       ]);
 
     return rig.Play(score);

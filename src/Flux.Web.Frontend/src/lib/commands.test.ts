@@ -16,6 +16,7 @@ const engine = {
   strobe: false,
   strobeCycle: 50,
   followPhrases: true,
+  movement: 'calm',
 } as const;
 
 function setup(hue: boolean) {

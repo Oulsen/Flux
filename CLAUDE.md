@@ -43,7 +43,9 @@ kick's size and when the grid counts as gone (`HeardKicks.cs`), `ShimmerShare`, 
 `StrobeStaleBeats` (in `StrobeFlash.cs`), the two beat accents and the return to full in silence (`BeatPulse.cs`),
 the sparkle (`Sparkles.cs`), every number of the section detector and of what a
 breakdown, buildup, full part and phrase hit do (`SectionDetector.cs`,
-`SectionLook.cs`), the break follow and wave (`ContourShare`,
+`SectionLook.cs`), every number of the movements across the room
+(`RoomMovement.cs`) and what each `LightMovement` changes of them, the break follow
+and wave (`ContourShare`,
 `SwellBase`, `WaveWidth`) and the lift smoothing in `BreakFollow.cs`, the hat and sub bands
 (`HatLowHz`, `HatHighHz`, `SubLowHz`, `SubHighHz`) in `AudioConstants.cs`, which
 the beat detector never reads, and the six

@@ -29,7 +29,8 @@ public sealed record LightPreviewFrame(HueColor Color, IReadOnlyList<LightChanne
 /// <b>The room is the selected area as the bridge laid it out</b>, so where each light
 /// listens - and which colour group it falls in - is what the stream would work out. With
 /// no area to read, the preview lights <see cref="StandInLights"/> stand-ins spread
-/// evenly across the spectrum: a colour split needs lights to split.
+/// evenly across the spectrum and in a row across the room: a colour split needs lights to
+/// split, and a movement needs places to move between.
 /// </summary>
 public sealed class LightPreview: BackgroundService {
   /// <summary>
@@ -42,7 +43,10 @@ public sealed class LightPreview: BackgroundService {
   internal const int StandInLights = 6;
 
   private static readonly LightPlacement[] StandIns = [.. Enumerable.Range(0, StandInLights)
-    .Select(index => new LightPlacement(index, index / (double)(StandInLights - 1)))];
+    .Select(index => new LightPlacement(
+      index,
+      index / (double)(StandInLights - 1),
+      new LightPosition((2 * index / (double)(StandInLights - 1)) - 1, 0, 0)))];
 
   private readonly ILightSource lights;
   private readonly IStreamActivity stream;

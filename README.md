@@ -144,9 +144,10 @@ Around them:
   Brightness pulses on the beat and fades: the whole room on the downbeat, then
   a smaller pulse moving outward through the room over the rest of the bar, and
   less again in a passage quieter than the rest of the track. In a full part
-  those smaller pulses hit harder and reach more of the room.
+  those smaller pulses hit harder and move across the room by where the bulbs
+  stand, in a movement that keeps changing.
   Each bulb follows the part of the spectrum nearest its place in the room, so a
-  kick punches in the middle and voices and leads lift the corners, and each
+  kick punches in the middle and voices and leads lift the corners, and a
   hi-hat or cymbal hit sparkles one bulb. A beat without a kick under it does not
   pulse: through a break the room swells with the voice and instruments while a
   soft wave sweeps it once a bar.
@@ -158,8 +159,8 @@ Around them:
   kick is back it is let go at once. Heard from the audio, or taken from
   rekordbox's phrases where they name the part.
 - **Tuning while it plays.** Eight palettes, one to three colours and how they
-  spread, brightness, pulse length and depth, and a latency offset. All of it is
-  saved for next time.
+  spread, brightness, pulse length and depth, how much moves on top of the beat
+  (off, calm or lively), and a latency offset. All of it is saved for next time.
 - **Strobe.** White, on the beat grid, off by default. Switch it on to run hands
   free, or hold the button on the stage. A hold ends by itself if the page goes
   away, so a phone falling asleep cannot leave the room strobing.

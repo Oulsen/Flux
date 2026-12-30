@@ -455,7 +455,7 @@ public sealed partial class SocketHub {
     if(!Frames.TryReadLightSettings(data, out HueEngineData engine)) {
       client.Enqueue(Frames.Error(
         "invalid_data",
-        "Setting the light engine needs strings 'data.palette' and 'data.colorLayout', booleans 'data.strobe' and 'data.followPhrases' and integers 'data.colorChangeBars', 'data.pulseMs', 'data.brightness', 'data.pulseDepth', 'data.colorCount' and 'data.strobeCycle'."));
+        "Setting the light engine needs strings 'data.palette', 'data.colorLayout' and 'data.movement', booleans 'data.strobe' and 'data.followPhrases' and integers 'data.colorChangeBars', 'data.pulseMs', 'data.brightness', 'data.pulseDepth', 'data.colorCount' and 'data.strobeCycle'."));
       return;
     }
 
@@ -469,6 +469,11 @@ public sealed partial class SocketHub {
       return;
     }
 
+    if(!HueFrames.TryParseMovement(engine.Movement, out LightMovement movement)) {
+      client.Enqueue(Frames.Error("rejected", $"No movement named '{Frames.Quote(engine.Movement)}'."));
+      return;
+    }
+
     LightSettings settings = new LightSettings(
       palette,
       engine.ColorChangeBars,
@@ -479,7 +484,8 @@ public sealed partial class SocketHub {
       layout,
       engine.Strobe,
       engine.StrobeCycle,
-      engine.FollowPhrases);
+      engine.FollowPhrases,
+      movement);
 
     this.ApplyHueSetting(
       client,

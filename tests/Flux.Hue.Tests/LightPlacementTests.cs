@@ -23,6 +23,16 @@ public class LightPlacementTests {
     Assert.Equal([0, 0.5, 1], spread.Select(placement => placement.At));
   }
 
+  [Fact]
+  public void EveryPlacementKeepsWhereItsLightStands() {
+    IReadOnlyList<LightPlacement> spread = LightPlacements.Spread([
+      new HueChannel(0, new LightPosition(1, 0, 0)),
+      new HueChannel(1, new LightPosition(-0.2, 0.3, 0)),
+    ]);
+
+    Assert.Equal([new LightPosition(-0.2, 0.3, 0), new LightPosition(1, 0, 0)], spread.Select(placement => placement.Position));
+  }
+
   /// <summary>
   /// The regression the ranking exists for, measured off this rig's Woonkamer area on
   /// 2026-09-10: four of its seven lights sit within 0.07 of each other. Scaling raw

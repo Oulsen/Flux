@@ -160,7 +160,8 @@ between a degradation and a misreading.
 The light engine was then given rekordbox's phrases: `setLightSettings` gained
 `followPhrases` as a **required** field, the way `strobe` arrived, and `diagnostics`
 gained `phrase`. The required field is loud for the reason given above, and `phrase`
-is one more rekordbox row that an older page does not draw.
+is one more rekordbox row that an older page does not draw. `setLightSettings` gained
+`movement` later as one more **required** field, on the same terms.
 
 The lesson about `devices` from that first growth is worth repeating rather than
 filing, because this document is once again describing messages before anything
@@ -465,6 +466,7 @@ beat grid, brighter as the music swells, up to six tenths in all. As the kick co
 back the beat takes over. **A
 hi-hat or cymbal hit sparkles one light** for about 160 ms, up to three quarters,
 from a band at 6 to 14 kHz that is measured for the lights only and never sent.
+With `movement` at `calm` only some of them do, at most two a second.
 
 **The pulse answers the music and not only the grid**, and it does so in two ways at
 once because they are two different questions.
@@ -940,7 +942,7 @@ immediately after `hello`, and then **only when something changes**.
   "selectedAreaId": "6f3a1c58-0c1e-4f1a-9b7d-2f8e5a0d4c11",
   "pairingSecondsRemaining": null,
   "latencyOffsetMs": 90,
-  "engine": { "palette": "random", "colorChangeBars": 4, "pulseMs": 240, "brightness": 100, "pulseDepth": 85, "colorCount": 1, "colorLayout": "radial", "strobe": false, "strobeCycle": 50, "followPhrases": true },
+  "engine": { "palette": "random", "colorChangeBars": 4, "pulseMs": 240, "brightness": 100, "pulseDepth": 85, "colorCount": 1, "colorLayout": "radial", "strobe": false, "strobeCycle": 50, "followPhrases": true, "movement": "calm" },
   "message": null
 }}
 ```
@@ -1013,6 +1015,7 @@ documents the ranges and what each value does; this is what is in force now.
 | `strobe` | bool | Whether the strobe is switched on. **A held strobe button never shows here** |
 | `strobeCycle` | int | How long one strobe cycle is, 10 to 100 per cent of a beat |
 | `followPhrases` | bool | Whether a phrase starting changes the colour and restarts the bar count, when the track has phrases |
+| `movement` | string | How busy the room is on top of the beat: `off`, `calm` or `lively` |
 
 **Named `engine` and not `light`, because `state.light` already exists and means
 something else** - what the stream is achieving, as a measurement. These are
@@ -1695,7 +1698,8 @@ is `invalid_data`.
   "colorLayout": "radial",
   "strobe": false,
   "strobeCycle": 50,
-  "followPhrases": true
+  "followPhrases": true,
+  "movement": "calm"
 }}
 ```
 
@@ -1711,6 +1715,7 @@ is `invalid_data`.
 | `strobe` | bool | Whether the room strobes white on the beat grid until this is switched off. **Off by default** |
 | `strobeCycle` | int | How long one strobe cycle is, 10 to 100 per cent of a beat. **Smaller is faster**: 50 flashes twice a beat, 100 once |
 | `followPhrases` | bool | Whether a phrase starting changes the colour and restarts the `colorChangeBars` count, when the track playing has phrases. **On by default** |
+| `movement` | string | How busy the room is on top of the beat: `off`, `calm` or `lively`. **`calm` by default** |
 
 Sets how beats become colour. **Every field is required**: this is one complete
 statement of how the lights should look, not a patch, for the reason `subscribe`
@@ -1776,6 +1781,14 @@ entirely. `random` draws each light's group from its own place on the axis mixed
 a number re-drawn at each colour change, so the shape holds between changes rather
 than flickering. All three are a no-op at one colour, and all three are functions of
 where a light sits and never of its channel id or its position in the array.
+
+**`movement` sets what is added to the beat and leaves the beat alone.** In a full part of
+the track, `lively` sends chases and sweeps across the room by where the lights stand, and
+every hi-hat sparkles a light. `calm` keeps only the sweeps, softer and slower in fast music,
+and sparkles on fewer hats. `off` has no movement by where the lights stand: the beats after
+the downbeat travel from the centre outward, as in a room whose lights are all in one place,
+and every hi-hat sparkles. The kick, the downbeat, breakdowns and drops are the same in all
+three; `pulseDepth` is what softens those.
 
 **Both zeroes read backwards and both are deliberate.** `colorChangeBars` of 0
 does not stop the colours changing, it removes the interval, so they change as

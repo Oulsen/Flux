@@ -43,6 +43,16 @@ public class LightEngineGoldenTests {
     GoldenFrames.Check("before-the-tempo", Columns, ReplayScenarios.BeforeTheTempo());
   }
 
+  [Fact]
+  public void MovementAcrossAStandingRoomAnswersWithTheRecordedFrames() {
+    GoldenFrames.Check("across-the-room", Columns, ReplayScenarios.AcrossTheRoom(LightMovement.Lively));
+  }
+
+  [Fact]
+  public void CalmMovementAcrossAStandingRoomAnswersWithTheRecordedFrames() {
+    GoldenFrames.Check("across-the-room-calm", Columns, ReplayScenarios.AcrossTheRoom(LightMovement.Calm));
+  }
+
   /// <summary>
   /// What makes a golden file worth anything: that replaying a scenario twice gives the
   /// same frames. A leak of real time or of an unseeded random draw would show here
@@ -70,7 +80,7 @@ public class LightEngineGoldenTests {
 
   [Fact]
   public void EveryScenarioAnswersWithColoursInsideTheRange() {
-    foreach(IReadOnlyList<string> frames in new[] { ReplayScenarios.Track(), ReplayScenarios.PhrasesAndAnchors(), ReplayScenarios.SixToTheBar(), ReplayScenarios.LinkWithoutAudio(), ReplayScenarios.Waltz(), ReplayScenarios.BeforeTheTempo() }) {
+    foreach(IReadOnlyList<string> frames in new[] { ReplayScenarios.Track(), ReplayScenarios.PhrasesAndAnchors(), ReplayScenarios.SixToTheBar(), ReplayScenarios.LinkWithoutAudio(), ReplayScenarios.Waltz(), ReplayScenarios.BeforeTheTempo(), ReplayScenarios.AcrossTheRoom(LightMovement.Lively), ReplayScenarios.AcrossTheRoom(LightMovement.Calm) }) {
       foreach(string frame in frames) {
         foreach(string colour in frame.Split(" | ")[1..]) {
           double[] channels = [.. colour.Split(' ').Select(channel => double.Parse(channel, System.Globalization.CultureInfo.InvariantCulture))];

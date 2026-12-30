@@ -16,6 +16,7 @@ The looks are parts it calls, each declaring its own constants:
 | `HuePicker` | The palette draw, the slide toward a new hue, the colour groups. The scene's numbers: separation, attempts, transition rate. |
 | `BeatPulse` and `Envelope` | The pulse's height and shape, its gates, which lights it reaches, the shimmer between beats. |
 | `HeardKicks` | The pulse of a kick heard while no beat grid is running. |
+| `RoomMovement` | The chases and sweeps across the room in a full part. |
 | `StrobeFlash` | When the strobe is white, and what white is. |
 | `Sparkles` | What a hi-hat looks like in the room. |
 | `BreakFollow` | What the room does once the kick has gone: the follow, the wave, the lift smoothing. |
@@ -125,6 +126,74 @@ beats, so the downbeat keeps the whole pulse, the middle of the bar gets 0.6 and
 reaches the inner third of the lights, three the middle, four the outer, so over a bar the
 pulse travels from the middle to the edges and the next downbeat gathers it again. Both
 are Flux's own and reasoned rather than listened to.
+
+## Movement across the room
+
+The pulse's travel over the bar and the break wave both go by a light's distance from the
+centre and repeat every bar, so after a minute the eye stops seeing them. `RoomMovement` adds
+chases and sweeps that go by where the lights stand, and changes between them.
+
+**What moves.** The downbeat still reaches every light. On the beats after it, the lights the
+movement is on keep their cut of the pulse and the others keep part of theirs, with a faint
+glow where the movement is, so the place can be followed after the pulse has faded. The
+pulse's timing, height and fade are untouched, and so are the colours. No light goes under the
+resting level.
+
+- **Chase:** the beats after the downbeat jump from one group of lights to the next. With
+  four to the bar that is three groups; with fewer places than that, the chase goes through
+  them again.
+- **Sweep:** a soft spot glides from one side to the other, at the first place on beat two and
+  at the last on the last beat.
+
+Either goes in either direction along a line through the room: left to right, back to front,
+floor to ceiling, or one of the two diagonals of the floor plan. A light's place on a line is
+its order along it, with lights within 0.15 of each other sharing one, on a room about 2 wide.
+The order rather than the coordinate, because the coordinates are where somebody dragged a
+bulb in the Hue app, and by order every step has a light to land on. A line the room reaches
+less than 0.3 along is left out, as is one that orders the lights as another does. A room with
+no line left, a single lamp among them, has no movement and pulses as it would without this.
+
+**How busy it is** is the `Movement` setting, and calm is the default: seen in a room for the
+first time, in a mix at 175 BPM, the changing was right and everything together was too busy.
+The kick, the downbeat, breakdowns and drops are the same in all three.
+
+| | Off | Calm | Lively |
+|---|---|---|---|
+| Movements | none, the pulse travels from the centre | sweep | chase and sweep |
+| What the other lights keep of their cut | - | 0.6 | 0.2 |
+| Glow, of a full pulse | - | 0.15 | 0.25 |
+| Bars to cross the room from 140 BPM | - | 2 | chase 2, sweep 1 |
+| Hi-hat sparkles | every hat | at most two a second | every hat |
+
+Under 140 BPM every movement crosses the room in one bar. At 175 a beat lasts a third of a
+second, and a chase that jumps on each of them is too fast to follow.
+
+Off is not the calmest of the three, because it sparkles on every hat. Measured offline on
+five lights, in a full part of the mix at 175 BPM and in a track at 122, one light flicking up
+by itself, in times a second:
+
+| | Off | Calm | Lively |
+|---|---|---|---|
+| Mix at 175 BPM | 4.3 | 1.7 | 4.2 |
+| Track at 122 BPM | 3.3 | 1.9 | 3.4 |
+
+**When it changes.** On a downbeat, to another one than is playing: with the colour change, on
+coming back into a full part, and after eight bars at the latest, but never within two bars of
+the last change. The pick follows the engine's seed, like the sparkle's.
+
+**Where it plays.** In a full part, as strongly as the track is in one, taking over from the
+pulse's travel over the bar. Breakdowns, buildups, heard kicks without a grid and the strobe
+are as they are without it. With no audio every beat pulses whole, so it plays
+throughout, unless rekordbox's phrases say "Down" or "Up". With two beats or fewer to the bar
+there is nothing to move through.
+
+**The stage** draws the engine's own frames, so it shows the brightness each light is given.
+It lays the lights out by their distance from the centre and not by where they stand, so with
+a real room a movement's direction cannot be read from it. The stand-in lights stand in a row
+in the order the stage draws them, so there it can.
+
+Every number here is Flux's own and reasoned. In the room, chases and sweeps at one bar in fast
+music with every sparkle were too busy, and calm and lively as they are now were found fine.
 
 ## Without a beat grid
 

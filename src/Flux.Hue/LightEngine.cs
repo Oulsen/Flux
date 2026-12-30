@@ -15,9 +15,9 @@ namespace Flux.Hue;
 ///
 /// This type owns the frame: the beat queue, the order things are decided in and the two
 /// locks. The looks are parts it calls - <see cref="HuePicker"/>, <see cref="BeatPulse"/>,
-/// <see cref="HeardKicks"/>, <see cref="Sparkles"/>, <see cref="BreakFollow"/>, <see cref="SectionLook"/> and
-/// <see cref="StrobeFlash"/> - each declaring its own tuned numbers and whether they are the
-/// scene's or Flux's own.
+/// <see cref="HeardKicks"/>, <see cref="Sparkles"/>, <see cref="BreakFollow"/>, <see cref="SectionLook"/>,
+/// <see cref="RoomMovement"/> and <see cref="StrobeFlash"/> - each declaring its own tuned numbers
+/// and whether they are the scene's or Flux's own.
 ///
 /// <b>The latency offset is applied here and nowhere else.</b> It has to shift both the
 /// pulse and the colour change, and applying it at the one point where both are decided
@@ -75,6 +75,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private readonly Sparkles sparkles = new();
   private readonly BreakFollow breakFollow = new();
   private readonly SectionLook section = new();
+  private readonly RoomMovement movement = new();
 
   /// <summary>
   /// The timestamp of a downbeat just set by an alignment, handed over by
@@ -252,7 +253,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       return shared;
     }
 
-    Frame frame = new(now, elapsedSeconds, wanted, settings, envelope, sound, look, this.scheduler.Quantum);
+    Frame frame = new(now, elapsedSeconds, wanted, settings, envelope, heard is not null, sound, look, this.scheduler.Quantum);
     this.Paint(lights, colors, in frame);
 
     return shared;
@@ -274,12 +275,15 @@ internal sealed class LightEngine: ILightSource, IHostedService {
 
   private void Paint(ReadOnlySpan<LightPlacement> lights, Span<HueColor> colors, in Frame frame) {
     if(frame.Sound is { HatHit: true }) {
-      this.sparkles.Start(frame.Now, lights.Length, this.hues.ColorRoll);
+      this.sparkles.Start(frame.Now, lights.Length, this.hues.ColorRoll, frame.Settings.Movement);
     }
 
     this.breakFollow.Resize(lights.Length);
     this.breakFollow.Track(frame.Sound?.KickPresence ?? 1, frame.ElapsedSeconds);
     double? wavePosition = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum);
+    this.movement.Resize(lights);
+    this.movement.Step(
+      frame.Look, frame.Listening, this.timing.Position, BreakFollow.BarPhase(this.timing, frame.Now, frame.Quantum), frame.Quantum);
 
     for(int index = 0; index < lights.Length; index++) {
       colors[index] = this.ColorOf(index, lights.Length, lights[index].At, wavePosition, in frame);
@@ -295,12 +299,14 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       bandShare,
       frame.Look);
     double heardShare = SectionLook.ShareOf(takesPulse: true, bandShare, frame.Look);
+    share = this.movement.ShareOf(index, share, heardShare);
 
     double follow = this.breakFollow.FollowOf(frame.Sound?.Swell, at, travel, wavePosition);
     double target = Math.Max(BeatPulse.Shimmer(frame.Sound?.Transient, at), follow);
     double lift = Math.Max(this.breakFollow.Smooth(index, target, frame.ElapsedSeconds), this.sparkles.LiftOf(index, frame.Now));
     double? buildWave = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum, frame.Look.WaveCycles);
     lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, at, buildWave));
+    lift = Math.Max(lift, this.movement.GlowOf(index));
 
     return HueWheel.FromHue(hue, frame.Envelope.LevelAt(share, lift, heardShare));
   }
@@ -430,7 +436,8 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       this.colorRestartMicros = null;
     }
 
-    if(anchored || ColorChanges.ShouldChange(beat, settings.ColorChangeBars, phrases, this.timing.PeriodMicros, quantum)) {
+    bool changed = anchored || ColorChanges.ShouldChange(beat, settings.ColorChangeBars, phrases, this.timing.PeriodMicros, quantum);
+    if(changed) {
       this.hues.Pick(settings.Palette, colorCount);
 
       // Only on a downbeat: a change on every beat would turn the travel round inside
@@ -439,6 +446,8 @@ internal sealed class LightEngine: ILightSource, IHostedService {
         this.travelInward = !this.travelInward;
       }
     }
+
+    this.movement.Land(beat.PositionInBar == 1, changed, this.hues.ColorRoll, beat.Bpm, settings.Movement);
   }
 
   /// <summary>What one frame decided before any light is painted, handed to each light.</summary>
@@ -448,6 +457,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     int Colors,
     LightSettings Settings,
     Envelope Envelope,
+    bool Listening,
     RoomSound? Sound,
     Look Look,
     int Quantum);

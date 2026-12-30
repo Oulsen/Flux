@@ -34,7 +34,8 @@ public readonly record struct HueChannel(int Id, LightPosition Position);
 /// something a browser recomputes from array order. The mapping is tuned in one place
 /// or it disagrees with itself.
 /// </param>
-public readonly record struct LightPlacement(int ChannelId, double At);
+/// <param name="Position">Where the light stands, which the movements across the room go by.</param>
+public readonly record struct LightPlacement(int ChannelId, double At, LightPosition Position = default);
 
 /// <summary>
 /// Turns a room's geometry into a frequency for each light.
@@ -73,7 +74,7 @@ internal static class LightPlacements {
       // The kick rather than the middle of the spectrum. One lamp in a room is the
       // whole show, and the one band a person standing in front of it wants to see is
       // the one they can feel.
-      return [new LightPlacement(channels[0].Id, 0)];
+      return [new LightPlacement(channels[0].Id, 0, channels[0].Position)];
     }
 
     // Ordered by distance and then by id, so a room whose channels arrive in a
@@ -103,7 +104,7 @@ internal static class LightPlacements {
       double at = (index + last) / 2.0 / (ordered.Count - 1);
 
       for(int member = index; member <= last; member++) {
-        placements[member] = new LightPlacement(ordered[member].Id, at);
+        placements[member] = new LightPlacement(ordered[member].Id, at, ordered[member].Position);
       }
 
       index = last + 1;

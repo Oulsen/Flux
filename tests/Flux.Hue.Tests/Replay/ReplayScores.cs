@@ -9,6 +9,9 @@ internal enum Passage {
   /// <summary>A kick on every beat, hats between them and a steady top.</summary>
   Groove,
 
+  /// <summary>A groove whose kick and mids never fall far, so it reads as the track's loudest passage.</summary>
+  Drop,
+
   /// <summary>No kick, the mids swelling and falling, the grid still publishing beats.</summary>
   Break,
 
@@ -179,6 +182,7 @@ internal static class ReplayScores {
       if(at < end || ReferenceEquals(section, sections[^1])) {
         return section.Kind switch {
           Passage.Groove => Groove(at, section, beats, noise),
+          Passage.Drop => Drop(at, section, beats, noise),
           Passage.Break => Break(at, start, section, noise),
           Passage.Quiet => new SpectrumLevels(0.01, 0.01, 0.01),
           Passage.Dead => new SpectrumLevels(0, 0, 0),
@@ -208,6 +212,12 @@ internal static class ReplayScores {
       HatsDb = hat ? -28 : -58 + (4 * noise[2]),
       SubDb = -48 + (28 * Math.Exp(-sinceBeat / 0.15)),
     };
+  }
+
+  private static SpectrumLevels Drop(double at, Section section, List<(double At, long Index, double Bpm, Section Section, double SectionStart)> beats, double[] noise) {
+    SpectrumLevels groove = Groove(at, section, beats, noise);
+
+    return groove with { Kick = 0.8 + (0.2 * groove.Kick), Mids = 0.8 + (0.2 * groove.Mids) };
   }
 
   private static SpectrumLevels Break(double at, double start, Section section, double[] noise) {

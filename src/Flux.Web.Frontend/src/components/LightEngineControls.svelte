@@ -5,6 +5,7 @@
     COLOR_COUNTS,
     COLOR_LAYOUTS,
     MIN_RENDERABLE_PULSE_MS,
+    MOVEMENTS,
     PERCENT_LIMIT,
     pulseDepthLabel,
     pulseLabel,
@@ -14,7 +15,7 @@
     STROBE_CYCLE_MAX,
     STROBE_CYCLE_MIN,
   } from '../lib/hue.ts';
-  import type { HueColorLayout, HueEngineData } from '../lib/protocol.ts';
+  import type { HueColorLayout, HueEngineData, HueMovement } from '../lib/protocol.ts';
   import LookChoices from './LookChoices.svelte';
   import RangeSetting from './RangeSetting.svelte';
 
@@ -71,6 +72,10 @@
 
   function setDepth(pulseDepth: number): void {
     setEngine({ pulseDepth });
+  }
+
+  function chooseMovement(movement: HueMovement): void {
+    setEngine({ movement });
   }
 
   function chooseStrobe(strobe: boolean): void {
@@ -212,6 +217,25 @@
     detail="Shallow keeps the room bright and lets a short pulse read as a flash rather than as darkness."
     commit={setDepth}
   />
+
+  <!-- Beside the depth because both answer "too restless": the depth softens the beat with
+       everything else, this leaves the beat alone. -->
+  <div class="choice">
+    <span class="name">movement</span>
+    <div class="options">
+      {#each MOVEMENTS as movement (movement)}
+        <button
+          type="button"
+          class="chip"
+          class:chosen={movement === engine.movement}
+          aria-pressed={movement === engine.movement}
+          onclick={() => chooseMovement(movement)}
+        >
+          {movement}
+        </button>
+      {/each}
+    </div>
+  </div>
 
   <h3 class="group">strobe</h3>
 
