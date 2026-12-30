@@ -2,8 +2,9 @@ using Xunit;
 
 namespace Flux.Hue.Tests;
 
-// Another room chosen, or the bridge forgotten, while the stream is still opening. The bridge
-// is slow on purpose: its answer to the pre-flight, or its handshake, waits for the test.
+// Another room chosen or the bridge forgotten while the stream is still opening, and a start
+// pressed while an earlier stream or attempt is on its way out. The bridge is slow on purpose:
+// its answer to the pre-flight, its handshake, or the pump's send waits for the test.
 public partial class HueStreamServiceTests {
   [Fact]
   public async Task ChoosingAnotherRoomDuringTheHandshakeEndsTheStart() {
@@ -158,7 +159,135 @@ public partial class HueStreamServiceTests {
     harness.Service.Stop();
   }
 
+  [Fact]
+  public async Task AStartRightAfterAStopDuringThePreFlightOpensTheLights() {
+    Harness harness = await Harness.ReadyAsync();
+    TaskCompletionSource<IReadOnlyList<HueArea>> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    harness.Client.AreasAnswer = () => answer.Task;
+    Task<bool> first = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+
+    harness.Service.Stop();
+    Task<bool> second = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+    answer.SetResult([Booth]);
+
+    Assert.True(await second.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    Assert.False(await first.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    Assert.True(harness.Service.Status().Running);
+    Assert.Equal(1, harness.Factory.Opens);
+
+    harness.Service.Stop();
+  }
+
+  /// <summary>
+  /// The handshake goes on after the stop, and the bridge would leave a second one beside it
+  /// unanswered.
+  /// </summary>
+  [Fact]
+  public async Task AStartRightAfterAStopDuringTheHandshakeWaitsForThatHandshake() {
+    Harness harness = await Harness.ReadyAsync();
+    TaskCompletionSource handshake = HoldHandshake(harness);
+    Task<bool> first = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+    await WaitUntilAsync(() => harness.Factory.Opens == 1);
+
+    Task stopping = harness.Service.StopAsync();
+    Assert.False(await first.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    harness.Factory.Handshake = null;
+    bool oldOneClosedFirst = false;
+    harness.Factory.Opening = () => oldOneClosedFirst = harness.Stream.Disposed;
+    Task<bool> second = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+
+    Assert.False(second.IsCompleted);
+    Assert.Equal(1, harness.Factory.Opens);
+    handshake.SetResult();
+
+    Assert.True(await second.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    await stopping.WaitAsync(Patience, TestContext.Current.CancellationToken);
+    Assert.True(oldOneClosedFirst, "two sessions were open at once");
+    Assert.True(harness.Service.Status().Running);
+    Assert.Equal(2, harness.Factory.Opens);
+
+    harness.Service.Stop();
+  }
+
+  /// <summary>The pump is held in a send, so the old room's stream is still open when start is pressed.</summary>
+  [Fact]
+  public async Task AStartRightAfterAnotherRoomIsChosenWithTheLightsOnOpensThatRoom() {
+    Harness harness = await StreamingWithThePumpHeldAsync();
+    bool oldOneClosedFirst = false;
+    harness.Factory.Opening = () => oldOneClosedFirst = harness.Stream.Disposed;
+
+    Assert.True(await harness.Bridge.SelectAreaAsync(Lounge.Id, TestContext.Current.CancellationToken));
+    Task<bool> second = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+
+    // No answer yet: the bridge has one session, and the old one still holds it.
+    Assert.False(second.IsCompleted);
+    Assert.Equal(1, harness.Factory.Opens);
+    harness.Stream.ReleaseSends();
+
+    Assert.True(await second.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    Assert.Equal([Booth.Id, Lounge.Id], harness.Factory.Rooms);
+    Assert.True(oldOneClosedFirst, "two streams were open at once");
+    Assert.True(harness.Service.Status().Running);
+
+    harness.Service.Stop();
+  }
+
+  [Fact]
+  public async Task AStartWhileAnOpenStreamIsStillClosingOpensANewOne() {
+    Harness harness = await StreamingWithThePumpHeldAsync();
+    Task stopping = harness.Service.StopAsync();
+    await WaitUntilAsync(() => !harness.Service.Status().Running);
+    Assert.False(stopping.IsCompleted);
+
+    Task<bool> second = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+    harness.Stream.ReleaseSends();
+
+    Assert.True(await second.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    await stopping.WaitAsync(Patience, TestContext.Current.CancellationToken);
+    Assert.True(harness.Service.Status().Running);
+    Assert.Equal(2, harness.Factory.Opens);
+
+    harness.Service.Stop();
+  }
+
+  [Fact]
+  public async Task AStopEndsAStartThatWaitsForTheOldStreamToClose() {
+    Harness harness = await StreamingWithThePumpHeldAsync();
+    Assert.True(await harness.Bridge.SelectAreaAsync(Lounge.Id, TestContext.Current.CancellationToken));
+    Task<bool> second = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+
+    Task stopping = harness.Service.StopAsync();
+
+    Assert.False(await second.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    harness.Stream.ReleaseSends();
+    await stopping.WaitAsync(Patience, TestContext.Current.CancellationToken);
+    Assert.False(harness.Service.Status().Running);
+    Assert.Equal(1, harness.Factory.Opens);
+  }
+
+  /// <summary>Flux closing right after a room change must not leave the bridge's session held.</summary>
+  [Fact]
+  public async Task DisposingRightAfterAnotherRoomIsChosenWaitsForTheStreamToClose() {
+    Harness harness = await StreamingWithThePumpHeldAsync();
+    Assert.True(await harness.Bridge.SelectAreaAsync(Lounge.Id, TestContext.Current.CancellationToken));
+
+    Task disposing = Task.Run(harness.Service.Dispose, TestContext.Current.CancellationToken);
+    harness.Stream.ReleaseSends();
+    await disposing.WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+    Assert.True(harness.Stream.Disposed);
+  }
+
   private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+  private static async Task<Harness> StreamingWithThePumpHeldAsync() {
+    Harness harness = await TwoRoomsAsync();
+    harness.Stream.HoldSends();
+    Assert.True(await harness.Service.StartAsync(TestContext.Current.CancellationToken));
+    await WaitUntilAsync(() => harness.Stream.Sends > 0);
+
+    return harness;
+  }
 
   private static TaskCompletionSource HoldHandshake(Harness harness) {
     return harness.Factory.Handshake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

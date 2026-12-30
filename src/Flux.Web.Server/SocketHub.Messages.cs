@@ -278,7 +278,7 @@ public sealed partial class SocketHub {
   /// are already off.
   ///
   /// Off the receive loop like every other bridge command, and for the reason this
-  /// class exists to enforce. Closing the session joins the pump thread, which is
+  /// class exists to enforce. Closing the session waits for the pump thread, which is
   /// bounded but not instant - a stop whose pump is wedged would hold this connection's
   /// inbound processing still for two seconds, and every tap, tempo and ping queued
   /// behind it would arrive that much late.
