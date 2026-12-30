@@ -174,6 +174,7 @@ public partial class HueStreamServiceTests {
     harness.Service.Stop();
 
     Assert.True(harness.Stream.Disposed);
+    Assert.InRange(harness.Stream.EndedWithin ?? TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1.5));
   }
 
   /// <summary>
@@ -242,6 +243,7 @@ public partial class HueStreamServiceTests {
 
     Assert.True(harness.Service.Status().Running, "the abandoned pump reported the live stream as stopped");
     Assert.False(harness.Factory.Reopened.Disposed, "the abandoned pump closed the session that replaced it");
+    Assert.Null(harness.Stream.EndedWithin);
 
     harness.Service.Stop();
   }
@@ -573,6 +575,9 @@ public partial class HueStreamServiceTests {
 
     public bool Disposed { get; private set; }
 
+    /// <summary>How long telling the bridge was given, or null when it was not to be told.</summary>
+    public TimeSpan? EndedWithin { get; private set; }
+
     /// <summary>The real one did exactly this, from inside the thread's finally.</summary>
     public bool ThrowOnDispose { get; set; }
 
@@ -598,6 +603,10 @@ public partial class HueStreamServiceTests {
       }
 
       this.sending.Wait();
+    }
+
+    public void End(TimeSpan within) {
+      this.EndedWithin = within;
     }
 
     public void Dispose() {

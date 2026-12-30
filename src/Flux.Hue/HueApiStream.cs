@@ -62,7 +62,7 @@ internal sealed class HueApiStreamFactory: IHueStreamFactory {
       cancellationToken.ThrowIfCancellationRequested();
       await client.ConnectAsync(areaId).ConfigureAwait(false);
 
-      return new HueApiStream(client, group, layer, new HueSession(client.LocalHueApi, areaId, this.logger));
+      return new HueApiStream(client, group, layer, new HueSession(bridge.Address, credentials, areaId, this.logger));
     } catch(Exception e) when(e is HueException or HueEntertainmentException or HttpRequestException or SocketException
       or IOException or JsonException or UnauthorizedAccessException) {
       // IOException is what a failed DTLS handshake arrives as.
@@ -157,6 +157,10 @@ internal sealed class HueApiStream: IHueStream {
     this.client.ManualUpdate(this.group, onlySendDirtyStates: false);
   }
 
+  public void End(TimeSpan within) {
+    this.session.End(within);
+  }
+
   public void Dispose() {
     if(this.disposed) {
       return;
@@ -164,8 +168,7 @@ internal sealed class HueApiStream: IHueStream {
 
     this.disposed = true;
 
-    // Before the socket goes, because the library may close what the command is sent over.
-    this.session.End();
+    this.session.Dispose();
 
     // Dispose only, never Close first. The library's Close already disposes the UDP
     // transport, so calling both shuts down a socket that has already gone and throws
