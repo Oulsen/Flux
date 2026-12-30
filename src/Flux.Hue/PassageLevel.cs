@@ -20,10 +20,10 @@ namespace Flux.Hue;
 /// </summary>
 internal sealed class PassageLevel {
   /// <summary>How far under the track's loudest, in decibels, a passage still gets the whole room.</summary>
-  private const double WholeWithinDb = 3;
+  private const double WholeWithinDb = 1;
 
   /// <summary>How far under it a passage is as quiet as the room goes.</summary>
-  private const double QuietFromDb = 12;
+  private const double QuietFromDb = 9;
 
   /// <summary>How much of its brightness the room keeps in the quietest passage.</summary>
   private const double QuietBrightness = 0.65;
@@ -49,14 +49,17 @@ internal sealed class PassageLevel {
   /// <summary>How near its target a level counts as there, so a loud passage gets exactly the whole room.</summary>
   private const double Arrived = 0.001;
 
-  /// <summary>How fast the level rises, as a time constant: inside the first beat.</summary>
-  private const double RiseSeconds = 0.1;
+  /// <summary>
+  /// How fast the room and its lights open, as a time constant: most of the way before the
+  /// peak of the first beat is over, see <see cref="BeatPulse"/>'s hold.
+  /// </summary>
+  private const double RiseSeconds = 0.05;
 
   /// <summary>
   /// How fast it falls, in decibels a second: about three seconds to a quiet passage. A fixed
   /// rate and not a time constant, since a bare kick has gaps of thirty decibels and more, and
-  /// the room must not sag further in one for its being deep. At 60 BPM a gap is worth
-  /// <see cref="WholeWithinDb"/>, so a steady kick at any tempo keeps the whole room.
+  /// the room must not sag further in one for its being deep. A gap at 120 BPM is worth a
+  /// decibel and a half.
   /// </summary>
   private const double FallDbPerSecond = 3;
 
@@ -70,66 +73,118 @@ internal sealed class PassageLevel {
   /// </summary>
   private const double LoudestFallsDbPerSecond = 0.1;
 
-  /// <summary>How fast a light joins, and how fast it leaves, when others take their turn.</summary>
-  private const double JoinSeconds = 0.1;
+  /// <summary>
+  /// How long a passage has to stay louder than the track was before it is what the track is
+  /// measured against. A bang or a voice over the music is over by then, and would otherwise
+  /// make everything after it quiet for a minute. The level it is judged by has fallen most of
+  /// the way back in that time, at <see cref="FallDbPerSecond"/>.
+  /// </summary>
+  private const double LouderForSeconds = 4;
 
-  /// <inheritdoc cref="JoinSeconds"/>
+  /// <summary>How fast a light leaves the passage to others.</summary>
   private const double LeaveSeconds = 1;
+
+  /// <summary>The fewest bars the same lights play a quiet passage, however often the colour changes: it is the calm part.</summary>
+  private const int TurnBars = 4;
 
   private readonly LightRow row = new();
 
   /// <summary>How far each light plays along, 0 to 1.</summary>
   private double[] parts = [];
 
-  /// <summary>How far apart in the row two lights are that join one after the other, so the ones that play are spread.</summary>
-  private int stride = 1;
+  /// <summary>By a light's place in the row, how many play before it does.</summary>
+  private int[] order = [];
 
+  private int fewest;
   private int turn;
+  private int bars;
   private int? generation;
   private double? nowDb;
-  private double loudestDb;
+
+  /// <summary>What the passage is measured against, or minus infinity until a level has held long enough, which leaves the room whole.</summary>
+  private double loudestDb = double.NegativeInfinity;
+
   private double silentSeconds;
+
+  /// <summary>How long it has been louder than the loudest, and the least it was in that time.</summary>
+  private double louderSeconds;
+  private double louderDb;
+
+  /// <summary>The level the lights open to, which the room's own eases to.</summary>
+  private double target = 1;
 
   /// <summary>How loud the passage is, 0 for the quietest the room answers to and 1 for the track's own loudest.</summary>
   internal double Level { get; private set; } = 1;
 
   /// <summary>Takes this frame's sound. With none, or once the music has stopped, the room goes back to whole.</summary>
-  internal void Listen(SpectrumLevels? heard, double elapsedSeconds) {
+  /// <param name="heard">The band levels, or null with no audio.</param>
+  /// <param name="known">Whether this is a moment known to be a loud one, which does not wait to be heard.</param>
+  /// <param name="elapsedSeconds">The time since the previous frame.</param>
+  internal void Listen(SpectrumLevels? heard, bool known, double elapsedSeconds) {
     double wanted = heard is { } levels ? this.LevelOf(levels, elapsedSeconds) : this.Forget();
 
-    this.Level = this.nowDb is null
-      ? Math.Min(1, this.Level + (elapsedSeconds / OverSeconds))
-      : Approach(this.Level, wanted, elapsedSeconds, RiseSeconds, RiseSeconds);
+    if(known) {
+      this.Level = this.target = 1;
+      Array.Fill(this.parts, 1);
+    } else if(this.nowDb is null) {
+      this.Level = this.target = Math.Min(1, this.Level + (elapsedSeconds / OverSeconds));
+    } else {
+      this.target = wanted;
+      this.Level = Approach(this.Level, wanted, elapsedSeconds, RiseSeconds);
+    }
   }
 
   internal void Resize(ReadOnlySpan<LightPlacement> lights) {
     if(this.row.Resize(lights)) {
       this.parts = [.. Enumerable.Repeat(1.0, lights.Length)];
-      this.stride = StrideOf(lights.Length);
+      this.fewest = Math.Min(lights.Length, Math.Max(FewestLights, (int)Math.Round(lights.Length * QuietLights)));
+      this.order = OrderOf(lights.Length, this.fewest);
     }
   }
 
-  /// <summary>Lets every light play as far as the passage asks for.</summary>
+  /// <summary>
+  /// Lets every light play as far as the passage asks for. From where the level is going and
+  /// not from where it is: easing one after the other would open the last lights when the beat
+  /// they open for is spent.
+  /// </summary>
   internal void Step(double elapsedSeconds) {
     int lights = this.row.Count;
-    double fewest = Math.Min(lights, Math.Max(FewestLights, lights * QuietLights));
-    double playing = fewest + ((lights - fewest) * this.Level);
+    double playing = this.fewest + ((lights - this.fewest) * this.target);
 
     for(int light = 0; light < lights; light++) {
-      int order = ((this.row.PlaceOf(light) * this.stride) + this.turn) % lights;
-      this.parts[light] = Approach(this.parts[light], Math.Clamp(playing - order, 0, 1), elapsedSeconds, JoinSeconds, LeaveSeconds);
+      double part = Math.Clamp(playing - this.order[(this.row.PlaceOf(light) + this.turn) % lights], 0, 1);
+      this.parts[light] = Approach(this.parts[light], part, elapsedSeconds, part > this.parts[light] ? RiseSeconds : LeaveSeconds);
     }
   }
 
-  /// <summary>Gives a quiet passage to other lights, so the same few do not carry all of it.</summary>
-  internal void TakeTurns() {
-    this.turn = (this.turn + FewestLights) % Math.Max(this.row.Count, 1);
+  /// <summary>Takes a beat. A new colour on a downbeat gives a quiet passage to other lights, so the same few do not carry all of it.</summary>
+  internal void Land(bool downbeat, bool colorChanged) {
+    if(!downbeat) {
+      return;
+    }
+
+    this.bars++;
+
+    if(colorChanged && this.bars >= TurnBars && this.row.Count > 0) {
+      this.bars = 0;
+      this.turn = (this.turn + 1) % this.row.Count;
+    }
   }
 
-  /// <summary>The room's envelope at this level, both ends of it, and never under the dimmest a light may sit.</summary>
-  internal Envelope Shape(Envelope envelope, double fullCeiling) {
+  /// <summary>
+  /// The room's envelope at this level, both ends of it, and never under the dimmest a light
+  /// may sit. One with nothing between its ends is a steady colour, which somebody asked for
+  /// by switching the pulse off, and stays one.
+  /// </summary>
+  /// <param name="envelope">The envelope as the section shaped it.</param>
+  /// <param name="whole">The same before the section did.</param>
+  internal Envelope Shape(Envelope envelope, Envelope whole) {
+    if(whole.Floor >= whole.Ceiling) {
+      return envelope;
+    }
+
     double brightness = QuietBrightness + ((1 - QuietBrightness) * this.Level);
-    double lowest = Math.Min(envelope.Floor, fullCeiling * BeatPulse.MinimumLitFraction);
+    double lowest = Math.Min(envelope.Floor, whole.Ceiling * BeatPulse.MinimumLitFraction);
 
     return envelope with { Floor = Math.Max(envelope.Floor * brightness, lowest), Ceiling = Math.Max(envelope.Ceiling * brightness, lowest) };
   }
@@ -161,37 +216,65 @@ internal sealed class PassageLevel {
 
     this.silentSeconds = 0;
     double db = BandDynamics.DecibelsOf(heard.Peak);
+    this.loudestDb -= LoudestFallsDbPerSecond * elapsedSeconds;
     double held = Math.Max(db, (this.nowDb ?? db) - (FallDbPerSecond * elapsedSeconds));
     this.nowDb = held;
-    this.loudestDb = Math.Max(held, this.loudestDb - (LoudestFallsDbPerSecond * elapsedSeconds));
+    this.LearnLoudest(held, elapsedSeconds);
 
     return BreakFollow.SmoothStep01((QuietFromDb - (this.loudestDb - held)) / (QuietFromDb - WholeWithinDb));
+  }
+
+  private void LearnLoudest(double held, double elapsedSeconds) {
+    if(held <= this.loudestDb) {
+      this.louderSeconds = 0;
+      return;
+    }
+
+    this.louderDb = this.louderSeconds > 0 ? Math.Min(this.louderDb, held) : held;
+    this.louderSeconds += elapsedSeconds;
+
+    if(this.louderSeconds >= LouderForSeconds) {
+      this.loudestDb = this.louderDb;
+      this.louderSeconds = 0;
+    }
   }
 
   /// <summary>Forgets the track, and answers the level of a room that has none to go by.</summary>
   private double Forget() {
     this.nowDb = null;
-    this.loudestDb = 0;
+    this.loudestDb = double.NegativeInfinity;
+    this.louderSeconds = 0;
 
     return 1;
   }
 
-  /// <summary>About six tenths of the row, with no divisor in common with it, so every light has a place of its own.</summary>
-  private static int StrideOf(int lights) {
-    int stride = Math.Max(1, (int)Math.Round(lights * 0.618));
-    while(Divisor(stride, lights) > 1) {
-      stride--;
+  /// <summary>
+  /// The order lights join in, by place: the fewest evenly over the row, then each next one as
+  /// far as it can be from those that play. Measured round the row, so it holds wherever the
+  /// turn starts.
+  /// </summary>
+  private static int[] OrderOf(int lights, int fewest) {
+    List<int> joined = [.. Enumerable.Range(0, fewest).Select(index => index * lights / fewest)];
+    while(joined.Count < lights) {
+      joined.Add(Enumerable.Range(0, lights).Except(joined).MaxBy(place => joined.Min(other => Apart(place, other, lights))));
     }
 
-    return stride;
+    int[] order = new int[lights];
+    for(int index = 0; index < lights; index++) {
+      order[joined[index]] = index;
+    }
+
+    return order;
   }
 
-  private static int Divisor(int one, int other) {
-    return other == 0 ? one : Divisor(other, one % other);
+  private static int Apart(int one, int other, int lights) {
+    int apart = Math.Abs(one - other);
+
+    return Math.Min(apart, lights - apart);
   }
 
-  private static double Approach(double from, double to, double elapsedSeconds, double upSeconds, double downSeconds) {
-    double next = from + ((to - from) * (1 - Math.Exp(-elapsedSeconds / (to > from ? upSeconds : downSeconds))));
+  private static double Approach(double from, double to, double elapsedSeconds, double seconds) {
+    double next = from + ((to - from) * (1 - Math.Exp(-elapsedSeconds / seconds)));
 
     return Math.Abs(to - next) < Arrived ? to : next;
   }

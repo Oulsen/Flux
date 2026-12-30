@@ -21,7 +21,7 @@ public class PassageLevelTests {
     this.Play(Loud, seconds: 5);
     this.Play(Under(2), seconds: 10);
 
-    Assert.Equal(Whole, this.passage.Shape(Whole, 1));
+    Assert.Equal(Whole, this.passage.Shape(Whole, Whole));
     Assert.Equal(Lights, this.Playing());
   }
 
@@ -30,7 +30,7 @@ public class PassageLevelTests {
     this.Play(Loud, seconds: 5);
     this.Play(Under(16), seconds: 15);
 
-    Envelope quiet = this.passage.Shape(Whole, 1);
+    Envelope quiet = this.passage.Shape(Whole, Whole);
 
     Assert.Equal(0.65, quiet.Ceiling, 2);
     Assert.Equal(0.13, quiet.Floor, 2);
@@ -52,15 +52,60 @@ public class PassageLevelTests {
     Assert.True(playing.Distinct().Count() >= 4, string.Join(", ", playing));
   }
 
-  /// <summary>The lights that carry a quiet passage are apart, so the room is still a room.</summary>
+  /// <summary>The lights that carry a quiet passage are spread over the row, whoever's turn it is.</summary>
+  [Theory]
+  [InlineData(4, 2, 1)]
+  [InlineData(5, 2, 1)]
+  [InlineData(6, 2, 2)]
+  [InlineData(7, 2, 2)]
+  [InlineData(9, 3, 2)]
+  [InlineData(10, 3, 2)]
+  [InlineData(20, 7, 1)]
+  public void TheFewThatPlayAreSpreadOverTheRoom(int lights, int playing, int between) {
+    this.passage.Resize(Row(lights));
+    this.Play(Loud, seconds: 5);
+
+    for(int turn = 0; turn < lights; turn++) {
+      this.Play(Under(25), seconds: 8 - Math.Min(turn, 5));
+      int[] now = [.. Enumerable.Range(0, lights).Where(light => this.passage.ShareOf(light, 1) > 0.5)];
+
+      Assert.Equal(playing, now.Length);
+      Assert.All(now.Zip(now.Skip(1)), pair => Assert.True(pair.Second - pair.First > between, string.Join(", ", now)));
+      this.NextTurn();
+    }
+  }
+
+  /// <summary>The default pulse holds its peak for 80 ms, which is what the first beat back has to be seen in.</summary>
   [Fact]
-  public void TheFewThatPlayAreSpreadOverTheRoom() {
+  public void TheFirstBeatBackReachesEveryLight() {
     this.Play(Loud, seconds: 5);
     this.Play(Under(16), seconds: 15);
 
-    int[] playing = [.. Enumerable.Range(0, Lights).Where(light => this.passage.ShareOf(light, 1) > 0.5)];
+    this.Play(Loud, seconds: 0.08);
 
-    Assert.All(playing.Zip(playing.Skip(1)), pair => Assert.True(pair.Second - pair.First > 1, string.Join(", ", playing)));
+    Assert.All(Enumerable.Range(0, Lights), light => Assert.True(this.passage.ShareOf(light, 1) > 0.75, $"Light {light}: {this.passage.ShareOf(light, 1):F2}"));
+    Assert.True(this.passage.Level > 0.75, $"{this.passage.Level:F2}");
+  }
+
+  [Fact]
+  public void AMomentKnownToBeLoudIsNotWaitedFor() {
+    this.Play(Loud, seconds: 5);
+    this.Play(Under(16), seconds: 15);
+
+    this.passage.Listen(new SpectrumLevels(Under(16), 0, 0) { Generation = 1 }, known: true, 0.02);
+
+    Assert.Equal(1, this.passage.Level);
+    Assert.Equal(Lights, this.Playing());
+  }
+
+  [Fact]
+  public void OneBangDoesNotMakeTheRestOfTheTrackQuiet() {
+    this.Play(Under(13), seconds: 10);
+
+    this.Play(Loud, seconds: 0.2);
+    this.Play(Under(13), seconds: 10);
+
+    Assert.Equal(1, this.passage.Level, 2);
   }
 
   [Fact]
@@ -91,6 +136,19 @@ public class PassageLevelTests {
     Assert.True(lowest > 0.99, $"{lowest:F2}");
   }
 
+  /// <summary>The first thing heard is as often a hit as not, and is no more the track's level than a bang is.</summary>
+  [Fact]
+  public void ASlowBareKickHasTheWholeRoomFromTheStart() {
+    double lowest = 1;
+    for(int beat = 0; beat < 8; beat++) {
+      this.Play(Loud, seconds: 0.04);
+      this.Play(Under(35), seconds: 0.62);
+      lowest = Math.Min(lowest, this.passage.Level);
+    }
+
+    Assert.True(lowest > 0.97, $"{lowest:F2}");
+  }
+
   [Fact]
   public void ATrackMasteredQuietlyGetsAFullShow() {
     this.Play(Under(16), seconds: 10);
@@ -115,11 +173,32 @@ public class PassageLevelTests {
     this.Play(Loud, seconds: 5);
     this.Play(Under(16), seconds: 15);
 
-    Envelope quiet = this.passage.Shape(Whole with { Floor = 0.05 }, 1);
+    Envelope deep = Whole with { Floor = 0.05 };
+    Envelope quiet = this.passage.Shape(deep, deep);
 
     Assert.Equal(0.05, quiet.Floor, 3);
     Assert.All(Enumerable.Range(0, Lights), light => Assert.True(quiet.LevelAt(0, this.passage.LiftOf(light, 0), 0) >= 0.05));
-    Assert.Equal(new Envelope(0, 0, 1, 1, 1, 1), this.passage.Shape(new Envelope(0, 0, 1, 1, 1, 1), 0));
+  }
+
+  /// <summary>With the pulse off, or a depth of nothing, somebody asked for a colour that never dips.</summary>
+  [Fact]
+  public void ASteadyColourStaysAsItIs() {
+    this.Play(Loud, seconds: 5);
+    this.Play(Under(16), seconds: 15);
+    Envelope steady = Whole with { Floor = 1 };
+
+    Assert.Equal(steady, this.passage.Shape(steady, steady));
+  }
+
+  /// <summary>A pulse too shallow for a held-back room has no range left in it, and is still not a steady colour.</summary>
+  [Fact]
+  public void AShallowPulseInABreakdownStillGetsDimmer() {
+    this.Play(Loud, seconds: 5);
+    this.Play(Under(16), seconds: 15);
+
+    Envelope quiet = this.passage.Shape(Whole with { Floor = 0.55, Ceiling = 0.55 }, Whole with { Floor = 0.7 });
+
+    Assert.Equal(0.55 * 0.65, quiet.Ceiling, 2);
   }
 
   [Theory]
@@ -162,12 +241,26 @@ public class PassageLevelTests {
 
     for(int turn = 0; turn < Lights; turn++) {
       seen.UnionWith(Enumerable.Range(0, Lights).Where(light => this.passage.ShareOf(light, 1) > 0.9));
-      this.passage.TakeTurns();
+      this.NextTurn();
       this.Play(Under(20), seconds: 4);
       Assert.Equal(3, this.Playing());
     }
 
     Assert.Equal(Lights, seen.Count);
+  }
+
+  /// <summary>With a new colour on every beat the lights of a calm passage would otherwise run round the room.</summary>
+  [Fact]
+  public void AColourOnEveryBeatDoesNotMoveThePassageOnEveryBeat() {
+    this.Play(Loud, seconds: 5);
+    this.Play(Under(20), seconds: 10);
+    int[] before = this.PlayingNow();
+
+    for(int beat = 1; beat < 12; beat++) {
+      this.passage.Land(downbeat: beat % 4 == 0, colorChanged: true);
+      this.Play(Under(20), seconds: 0.5);
+      Assert.Equal(before, this.PlayingNow());
+    }
   }
 
   /// <summary>The energy that reads this many decibels under <see cref="Loud"/> on the analyzer's own scale.</summary>
@@ -187,9 +280,20 @@ public class PassageLevelTests {
 
   private static void Play(PassageLevel passage, double energy, double seconds, int generation = 1) {
     for(int frame = 0; frame < seconds * 50; frame++) {
-      passage.Listen(new SpectrumLevels(energy, energy / 2, energy / 4) { Generation = generation }, 0.02);
+      passage.Listen(new SpectrumLevels(energy, energy / 2, energy / 4) { Generation = generation }, known: false, 0.02);
       passage.Step(0.02);
     }
+  }
+
+  /// <summary>Four bars, the last with a new colour.</summary>
+  private void NextTurn() {
+    for(int bar = 0; bar < 4; bar++) {
+      this.passage.Land(downbeat: true, colorChanged: bar == 3);
+    }
+  }
+
+  private int[] PlayingNow() {
+    return [.. Enumerable.Range(0, Lights).Where(light => this.passage.ShareOf(light, 1) > 0.5)];
   }
 
   private int Playing() {

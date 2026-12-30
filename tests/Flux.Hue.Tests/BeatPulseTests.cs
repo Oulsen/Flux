@@ -83,10 +83,10 @@ public class BeatPulseTests {
   public void AKickThatNeverArrivesLeavesThePulseGatedShut() {
     EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
 
-    harness.Heard.Bands = new SpectrumLevels(Kick: 1, Mids: 0.3, Highs: 0.3);
+    harness.Heard.Bands = new SpectrumLevels(Kick: 1, Mids: 1, Highs: 0.3);
     harness.Engine.Render();
     harness.Clock.Advance(TimeSpan.FromSeconds(1));
-    harness.Heard.Bands = new SpectrumLevels(Kick: 0.3, Mids: 0.3, Highs: 0.3);
+    harness.Heard.Bands = new SpectrumLevels(Kick: 0.3, Mids: 1, Highs: 0.3);
     harness.BeatNow(index: 0);
     harness.Engine.Render();
 
@@ -268,10 +268,11 @@ public class BeatPulseTests {
       harness.Engine.Render();
     }
 
+    double resting = Brightness(harness.Engine.Render());
     harness.BeatNow(index: 4);
     double quieter = Brightness(harness.Engine.Render());
     Assert.True(quieter < 0.75, $"A passage nine decibels under the drop still pulsed to {quieter:F3}.");
-    Assert.True(quieter > 0.3, $"A passage nine decibels under the drop, kick and all, barely pulsed ({quieter:F3}).");
+    Assert.True(quieter > 2 * resting, $"A passage nine decibels under the drop, kick and all, barely pulsed ({quieter:F3} from {resting:F3}).");
   }
 
   /// <summary>

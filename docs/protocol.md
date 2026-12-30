@@ -531,13 +531,15 @@ travelling pulse does not reach. Which part is playing is heard from the audio, 
 seconds late, or read from rekordbox's phrases where a track has a "Down" or an "Up". No
 message says which one it is.
 
-**A passage quieter than the track is dimmer, and fewer lights play it.** Within 3 dB of the
-loudest the track has been, a reference that forgets at a tenth of a decibel a second, the
-room is whole. From 12 dB under it the room keeps 65% of its brightness, resting level
+**A passage quieter than the track is dimmer, and fewer lights play it.** Within 1 dB of the
+loudest the track has been for four seconds on end, a reference that forgets at a tenth of a
+decibel a second, the room is whole. From 9 dB under it the room keeps 65% of its brightness, resting level
 included, and a third of the lights, two at least and spread over the room, take the beat and
 the lift; the others hold a glow of about an eighth of the range that follows the music a
 little. Louder is answered within a beat and quieter over some three seconds, other lights
-take over at every colour change, and four seconds without music give the whole room back.
+take over with a new colour on a downbeat, every four bars at most, and four seconds without
+music give the whole room back. With the pulse off or its depth at 0 the brightness stays as
+it is, since that is a steady colour.
 
 **Nothing else reaches the floor itself.** All the rest spend the range above it,
 and the floor is never zero while a stream is open - a light that goes out is

@@ -312,38 +312,47 @@ of 80, a passage 6 to 12 decibels under the track's loudest, with no kick, was a
 average against 0.42 for one that was as loud as the track, and every light took part in both.
 
 `PassageLevel` measures the loudest of the three bands in decibels under the loudest the track
-has been, and does two things with it, whole within 3 decibels and as far as they go from 12:
+has been, and does two things with it, whole within 1 decibel and as far as they go from 9:
 
 - **Brightness.** The room is scaled to 0.65 at the quietest, both ends of its range. Lowering
-  only the ceiling would leave a shallow pulse nothing to show itself in.
+  only the ceiling would leave a shallow pulse nothing to show itself in. With the pulse off or
+  its depth at 0 this is left out, since somebody asked for a steady colour.
 - **How many lights play.** From all of them down to a third, two at least. The others hold a glow
   of 0.12 of a full pulse, or 0.35 of what they would follow where that is more, so the wave
-  through a break still passes the whole room. The ones that play are spread over the room, and
-  others take over at every colour change.
+  through a break still passes the whole room. The ones that play are spread evenly over the
+  row from left to right, and others take over with a new colour on a downbeat, every four bars
+  at most: with a colour on every beat they would otherwise run round the room.
 
 | Decibels under the loudest, no kick, mix at 175 BPM | Average before | Average now |
 |---|---|---|
 | 0 to 2 | 0.43 | 0.42 |
-| 4 to 6 | 0.40 | 0.35 |
-| 6 to 9 | 0.39 | 0.31 |
-| 9 to 12 | 0.38 | 0.25 |
-| 12 and more | 0.30 | 0.19 |
+| 4 to 6 | 0.40 | 0.38 |
+| 6 to 9 | 0.39 | 0.35 |
+| 9 to 12 | 0.38 | 0.27 |
+| 12 and more | 0.30 | 0.21 |
 
 Five house takes moved the same way. Full parts are as they were, 0.51 and 0.50 on average, and
 a kick is hardly ever in a passage more than 4 decibels under.
 
-**Up at once, down slowly.** The level takes a louder moment immediately and the lights ease to it
-in a tenth of a second. Down it goes 3 decibels a second. A time constant was tried first and
-sagged between the kicks of a track that has little else, because it falls faster the deeper the
-gap is.
+**Up at once, down slowly.** The level takes a louder moment immediately, and the room and every
+light ease to it together with a time constant of a twentieth of a second, so the first beat back
+is seen in all of them before its peak is over. A hit on one of rekordbox's phrases is known
+ahead and opens the room at that moment. Down it goes 3 decibels a second. A time constant was
+tried first and sagged between the kicks of a track that has little else, because it falls
+faster the deeper the gap is.
 
-**It goes by the track.** The reference falls a tenth of a decibel a second, as the kick's does, so
-a break stays quiet for its length and a quieter track after a loud one has the whole room back
-within about a minute. The cost is at the start: with nothing louder heard yet, a quiet intro
-gets the whole room. A stop inside a track holds the level, and after four seconds without
-music, or with another source, the track is forgotten.
+**It goes by the track.** The reference takes over a louder level once it has held for four
+seconds, and then the least it was in that time; until the first one has, the room is whole.
+Taking the loudest moment there was let one bang make everything after it quiet for over a
+minute. It falls a tenth of a decibel a second, as the kick's does, so a break stays quiet for
+its length and a quieter track after a loud one has the whole room back within about a minute.
+The cost is at the start: with nothing louder heard yet, a quiet intro gets the whole room. A
+stop inside a track holds the level, and after four seconds without music, or with another
+source, the track is forgotten.
 
-All of it is Flux's own, reasoned from those recordings, and was seen in a room once and found good.
+All of it is Flux's own, reasoned from those recordings, and was seen in a room once and found good,
+at limits of 3 and 12 decibels under the loudest moment. The ones here give the same brightness
+to within 0.04.
 
 ## Hearing sections
 

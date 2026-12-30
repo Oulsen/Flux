@@ -230,7 +230,6 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     RoomSound? sound = this.Hear(heard, elapsedSeconds);
 
     this.snareBeats.Listen(clockMicros, heard);
-    this.passage.Listen(heard, elapsedSeconds);
     this.Consume(now, settings, sound?.KickPresence);
     this.pulse.Settle(sound is { Playing: true }, elapsedSeconds);
     this.heardKicks.Listen(now, clockMicros, sound, this.timing, settings.PulseMs);
@@ -241,11 +240,12 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     Look look = this.section.Step(
       heard, sound, this.scheduler.Phrases, now, elapsedSeconds, BreakFollow.BarPhase(this.timing, now, this.scheduler.Quantum), this.scheduler.Quantum);
     this.sectionColors.Listen(this.section.Heard, elapsedSeconds);
+    this.passage.Listen(heard, known: look.Hit > 0, elapsedSeconds);
     double accentDrive = SectionLook.AccentDrive(look);
     Envelope beat = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, accentDrive);
     Envelope envelope = this.passage.Shape(
       SectionLook.Shape(beat with { Heard = this.heardKicks.DriveOf(now, settings.PulseMs, sound, accentDrive) }, look),
-      beat.Ceiling);
+      beat);
 
     // After everything above rather than instead of it, so the hue keeps sliding and
     // the bands keep being heard through a flash: the room between flashes is the
@@ -463,7 +463,6 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     this.sectionColors.Land(downbeat || anchored, changed);
     if(changed) {
       this.hues.Pick(settings.Palette, colorCount);
-      this.passage.TakeTurns();
 
       // Only on a downbeat: a change on every beat would turn the travel round inside
       // the bar it is travelling through, which is no direction at all.
@@ -472,6 +471,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       }
     }
 
+    this.passage.Land(downbeat, changed);
     this.movement.Land(downbeat, changed, this.hues.ColorRoll, beat.Bpm, settings.Movement);
     this.snareBeats.Land(beat);
     this.snareAccents.Land(beat.ScheduledMicros, downbeat, this.snareBeats.Steady, this.snareBeats.OnSnare);
