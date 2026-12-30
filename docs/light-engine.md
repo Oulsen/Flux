@@ -58,7 +58,7 @@ twice in a row.
 | Heard | Colour |
 |---|---|
 | A breakdown starts | A new one on the next downbeat, unless the last is less than two bars old. Then it holds, for sixteen bars at most |
-| The kick is back after at least four seconds | A new one on the next beat |
+| The kick is back after at least four seconds | A new one on the next beat, unless the last is less than four beats old |
 | Anything else | Every n bars, counted from the last change |
 
 The return does not wait for the downbeat, on purpose. It is heard up to a second or two
@@ -68,10 +68,13 @@ either, unless it was tapped in. A breakdown is known some seconds late in any c
 there the bar is worth waiting for.
 
 The four seconds keep the detector's second thoughts out: around a real return it often goes
-back and forth for a few seconds, and a fill reads as a breakdown of a second or two. Over
+back and forth for a few seconds, and a fill reads as a breakdown of a second or two. A kick
+that was back before in the same breakdown needs one second, for a roll and a short stop
+ahead of the drop. The four beats are for the beat detector, which moves the bar to a drop it
+hears: that takes a colour as any anchor does, a moment before the kick counts as back. Over
 eight recordings the new colour came 0.2 seconds on average after the kick was heard to be
-back, and within half a second at all 38 returns; the bar count alone had one there by
-coincidence at 2. The number of changes went down slightly, from 10.9 to 10.1 a minute in a mix at 175 BPM.
+back, and within half a second of it at all 38 returns; the bar count alone had one there by
+coincidence at 2. The number of changes went down slightly, from 10.9 to 10.0 a minute in a mix at 175 BPM.
 
 A new part without a breakdown before it is not heard, and is left to the bar count.
 `FollowPhrases` switches this off along with the phrases: both are the colour following the

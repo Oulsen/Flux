@@ -404,8 +404,10 @@ internal sealed class LightEngine: ILightSource, IHostedService {
 
     if(last > owed + sameBeat) {
       this.colorRestartMicros = null;
+      this.sectionColors.Restart();
     } else if(last >= owed - sameBeat) {
       this.colorRestartMicros = null;
+      this.sectionColors.Restart();
       this.hues.Pick(settings.Palette, colorCount);
     }
   }
@@ -444,7 +446,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       ? this.sectionColors.ShouldChange(downbeat, settings.ColorChangeBars)
       : null;
     bool changed = anchored || (heardChange ?? ColorChanges.ShouldChange(beat, settings.ColorChangeBars, phrases, this.timing.PeriodMicros, quantum));
-    this.sectionColors.Land(downbeat, changed);
+    this.sectionColors.Land(downbeat || anchored, changed);
     if(changed) {
       this.hues.Pick(settings.Palette, colorCount);
 

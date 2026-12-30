@@ -33,18 +33,35 @@ internal sealed class SectionColors {
   private const double AwayForSeconds = 4;
 
   /// <summary>
+  /// The same for a kick that was back in this breakdown before: a roll and a short stop ahead
+  /// of the drop. Longer than the detector's second thoughts, which ran to 0.7 seconds.
+  /// </summary>
+  private const double AwayAgainForSeconds = 1;
+
+  /// <summary>
+  /// A return takes no colour when the last is newer than this, in beats. The beat detector
+  /// moves the bar to a drop it hears, which takes a colour a moment before the kick counts as
+  /// back here.
+  /// </summary>
+  private const int FreshBeats = 4;
+
+  /// <summary>
   /// A breakdown keeps the colour the room already has when that is newer than this, in bars,
   /// so the count and the breakdown do not change it twice in a row.
   /// </summary>
   private const int FreshBars = 2;
 
   private bool inBreakdown;
-  private bool away;
+
+  /// <summary>How long the kick has been away, kept until it plays again.</summary>
   private double awaySeconds;
+
   private bool breakdownOwed;
   private bool returnOwed;
+  private bool returned;
   private bool following;
   private int barsSinceChange;
+  private int beatsSinceChange;
 
   /// <summary>Takes what was heard on this frame.</summary>
   internal void Listen(in SectionReading heard, double elapsedSeconds) {
@@ -57,14 +74,20 @@ internal sealed class SectionColors {
     if(breakdown != this.inBreakdown) {
       this.inBreakdown = breakdown;
       this.breakdownOwed = breakdown;
+      this.returned &= !breakdown;
       this.following = true;
     }
 
-    this.away = breakdown && !heard.KickBack;
-    if(this.away) {
+    if(breakdown && !heard.KickBack) {
       this.awaySeconds += elapsedSeconds;
-    } else {
-      this.returnOwed |= this.awaySeconds >= AwayForSeconds;
+    } else if(heard.KickPlaying) {
+      // A breakdown also ends on a held bass, or on having lasted too long, and then the
+      // kick is still to come.
+      if(this.awaySeconds >= (this.returned ? AwayAgainForSeconds : AwayForSeconds)) {
+        this.returnOwed = true;
+        this.returned = true;
+      }
+
       this.awaySeconds = 0;
     }
   }
@@ -79,7 +102,7 @@ internal sealed class SectionColors {
       return null;
     }
 
-    if(this.returnOwed) {
+    if(this.returnOwed && this.beatsSinceChange + 1 >= FreshBeats) {
       return true;
     }
 
@@ -89,30 +112,43 @@ internal sealed class SectionColors {
 
     int barsIn = this.barsSinceChange + 1;
     if(this.breakdownOwed) {
-      this.breakdownOwed = false;
-
       return barsIn >= FreshBars;
     }
 
-    return barsIn >= (this.away ? LongestHoldBars : bars);
+    return barsIn >= (this.awaySeconds > 0 ? LongestHoldBars : bars);
   }
 
   /// <summary>Counts a beat the engine has rendered, whatever decided its colour.</summary>
   internal void Land(bool downbeat, bool changed) {
+    // Owed to this beat or this downbeat only: under a phrase nobody asks, and what was heard
+    // there must not turn up when the phrases end.
+    this.returnOwed = false;
+    this.breakdownOwed &= !downbeat;
+
     if(changed) {
-      this.barsSinceChange = 0;
-      this.returnOwed = false;
-    } else if(downbeat) {
+      // What is left of a bar the colour changed in is not a bar.
+      this.barsSinceChange = downbeat ? 0 : -1;
+      this.beatsSinceChange = 0;
+      return;
+    }
+
+    this.beatsSinceChange++;
+    if(downbeat) {
       this.barsSinceChange++;
     }
   }
 
+  /// <summary>Counts from here: the last beat rendered turned out to be bar one.</summary>
+  internal void Restart() {
+    this.Land(downbeat: true, changed: true);
+  }
+
   private void Forget() {
     this.inBreakdown = false;
-    this.away = false;
     this.awaySeconds = 0;
     this.breakdownOwed = false;
     this.returnOwed = false;
+    this.returned = false;
     this.following = false;
   }
 }

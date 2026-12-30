@@ -1764,8 +1764,8 @@ offers none, and neither do Link, audio or a typed tempo on their own. The
 **Where no phrase is playing, `followPhrases` goes by what is heard.** A breakdown takes a
 new colour on the next downbeat, or keeps one that is less than two bars old, and holds it
 for at most sixteen bars. The kick coming back after at least four seconds takes a new
-colour on the next beat, together with the room opening up, and from there the colour
-changes every `colorChangeBars` bars again. With `colorChangeBars` at 0, with the setting
+colour on the next beat, together with the room opening up, unless the last is less than four
+beats old, and from there the colour changes every `colorChangeBars` bars again. With `colorChangeBars` at 0, with the setting
 off, or until a breakdown has been heard, the count runs from the anchor exactly as above.
 
 **`colorCount` splits the room along the frequency axis**, which is the same axis

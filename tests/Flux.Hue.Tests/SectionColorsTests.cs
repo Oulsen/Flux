@@ -47,8 +47,8 @@ public class SectionColorsTests {
     this.Play(KickBack, 4);
     this.Play(Full, 30);
 
-    // Back at beat 30, in the middle of a bar, and then the fourth downbeat after it.
-    Assert.Equal([12, 30, 44, 60], this.changes);
+    // Back at beat 30, in the middle of a bar, and then four whole bars after that one.
+    Assert.Equal([12, 30, 48], this.changes);
   }
 
   /// <summary>The detector goes back and forth around a real return.</summary>
@@ -63,6 +63,73 @@ public class SectionColorsTests {
     this.Play(Full, 8);
 
     Assert.Equal([12, 30], this.changes);
+  }
+
+  /// <summary>A breakdown that ends on a held bass, or on having lasted too long, has no kick yet.</summary>
+  [Fact]
+  public void ABreakdownThatEndsWithoutAKickLeavesTheColourToTheKick() {
+    this.Play(Full, 10);
+    this.Play(Breakdown, 20);
+    this.Play(new SectionReading(TrackSection.Full), 5);
+    this.Play(Full, 4);
+
+    Assert.Equal([12, 35], this.changes);
+  }
+
+  [Fact]
+  public void ARollAndAShortStopBeforeTheDropDoNotCostTheDropItsColour() {
+    this.Play(Full, 10);
+    this.Play(Breakdown, 20);
+    this.Play(KickBack, 1);
+    this.Play(Breakdown, 4);
+    this.Play(Full, 8);
+
+    Assert.Equal([12, 30, 35], this.changes);
+  }
+
+  [Fact]
+  public void AReturnLateInTheBarKeepsItsColourForAWholeBarAtOneBarAColour() {
+    this.Play(Full, 10, bars: 1);
+    this.Play(Breakdown, 21, bars: 1);
+    this.Play(Full, 8, bars: 1);
+
+    Assert.Equal(31, this.changes.First(at => at > 12));
+    Assert.Equal(36, this.changes.First(at => at > 31));
+  }
+
+  /// <summary>The beat detector moves the bar to a drop, and that takes a colour of its own.</summary>
+  [Fact]
+  public void AReturnTakesNoSecondColourRightAfterOne() {
+    this.Play(Full, 10);
+    this.Play(Breakdown, 20);
+    this.colors.Restart();
+    this.Play(KickBack, 2);
+    this.Play(Full, 8);
+
+    Assert.Equal([12], this.changes);
+  }
+
+  /// <summary>While a phrase plays the beats land without this being asked.</summary>
+  [Fact]
+  public void AReturnHeardDuringAPhraseIsNotPaidAfterIt() {
+    this.Play(Breakdown, 20);
+    this.colors.Listen(Full, BeatSeconds);
+    for(int left = 6; left > 0; left--) {
+      this.colors.Land(downbeat: false, changed: false);
+    }
+
+    Assert.False(this.colors.ShouldChange(downbeat: false, bars: 4));
+  }
+
+  [Fact]
+  public void APressForBarOneRestartsTheCount() {
+    this.Play(Breakdown, 20);
+    this.Play(Full, 13);
+    this.changes.Clear();
+    this.colors.Restart();
+    this.Play(Full, 20);
+
+    Assert.Equal([48], this.changes);
   }
 
   [Fact]
@@ -146,12 +213,12 @@ public class SectionColorsTests {
     Assert.InRange(changed.First(at => at >= 73), 73, 77);
   }
 
-  private void Play(SectionReading heard, int beats) {
+  private void Play(SectionReading heard, int beats, int bars = 4) {
     for(int left = beats; left > 0; left--) {
       this.colors.Listen(heard, BeatSeconds);
 
       bool downbeat = this.beat % 4 == 0;
-      bool changed = this.colors.ShouldChange(downbeat, bars: 4) ?? false;
+      bool changed = this.colors.ShouldChange(downbeat, bars) ?? false;
       this.colors.Land(downbeat, changed);
       if(changed) {
         this.changes.Add(this.beat);
