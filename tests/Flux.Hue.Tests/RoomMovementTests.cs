@@ -233,21 +233,17 @@ public class RoomMovementTests {
   }
 
   [Fact]
-  public void ABreakdownIsTheSameWhereverTheLightsStand() {
-    IReadOnlyList<string> placed = Play(placed: true);
-    IReadOnlyList<string> unplaced = Play(placed: false);
+  public void ABreakdownIsTheSameWithTheMovementOnAndOff() {
+    IReadOnlyList<string> moving = Play(LightMovement.Lively);
+    IReadOnlyList<string> still = Play(LightMovement.Off);
 
     // The break starts sixteen seconds in; three more for the full part to have let go.
-    Assert.Equal(Between(unplaced, 19_000, 22_000), Between(placed, 19_000, 22_000));
-    Assert.NotEqual(Between(unplaced, 12_000, 16_000), Between(placed, 12_000, 16_000));
+    Assert.Equal(Between(still, 19_000, 22_000), Between(moving, 19_000, 22_000));
+    Assert.NotEqual(Between(still, 12_000, 16_000), Between(moving, 12_000, 16_000));
 
-    static IReadOnlyList<string> Play(bool placed) {
-      ReplayRig rig = new ReplayRig(new ReplaySetup(new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240, Movement: LightMovement.Lively)));
-      if(placed) {
-        rig.StandingRoom(5);
-      } else {
-        rig.Room(5);
-      }
+    static IReadOnlyList<string> Play(LightMovement busy) {
+      ReplayRig rig = new ReplayRig(new ReplaySetup(new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240, Movement: busy)));
+      rig.StandingRoom(5);
 
       return rig.Play(ReplayScores.Track(seed: 1, quantum: 4, sections: [new Section(Passage.Drop, 16), new Section(Passage.Break, 6)]));
     }

@@ -29,7 +29,7 @@ internal sealed class BeatPulse {
   /// down turns this down with it. <b>A brightness of zero is still black</b>: that is a
   /// blackout, somebody asking for no light rather than for a little.
   /// </summary>
-  private const double MinimumLitFraction = 0.05;
+  internal const double MinimumLitFraction = 0.05;
 
   /// <summary>
   /// Where a pulse is considered spent, as a fraction of its height.

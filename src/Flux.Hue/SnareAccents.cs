@@ -34,11 +34,8 @@ internal sealed class SnareAccents {
   /// <summary>How long the accents take to come and go, in seconds, as a full part does.</summary>
   private const double EaseSeconds = 1;
 
-  /// <summary>Where each light stands across the room, left to right, which the ranks were worked out from.</summary>
-  private double[] across = [];
-
-  /// <summary>Each light's place in the row, so the lights that have a turn together are spread over the room.</summary>
-  private int[] rank = [];
+  /// <summary>The lights left to right, so the ones that have a turn together are spread over the room.</summary>
+  private readonly LightRow row = new();
 
   private double strength;
   private bool calm;
@@ -56,27 +53,8 @@ internal sealed class SnareAccents {
   /// <summary>Whether the snare has lights of its own now, for whatever makes room for it.</summary>
   internal bool Playing => this.strength > 0.5;
 
-  /// <summary>Works out the row again when the lights are not where they were.</summary>
   internal void Resize(ReadOnlySpan<LightPlacement> lights) {
-    bool same = lights.Length == this.across.Length;
-    for(int index = 0; same && index < lights.Length; index++) {
-      same = lights[index].Position.X.Equals(this.across[index]);
-    }
-
-    if(same) {
-      return;
-    }
-
-    this.across = new double[lights.Length];
-    this.rank = new int[lights.Length];
-    for(int index = 0; index < lights.Length; index++) {
-      this.across[index] = lights[index].Position.X;
-    }
-
-    int place = 0;
-    foreach(int light in Enumerable.Range(0, lights.Length).OrderBy(index => this.across[index])) {
-      this.rank[light] = place++;
-    }
+    this.row.Resize(lights);
   }
 
   /// <summary>Takes a beat, and on a downbeat passes the turn on when it is time.</summary>
@@ -95,7 +73,7 @@ internal sealed class SnareAccents {
 
   /// <summary>Takes this frame's part of the track.</summary>
   internal void Step(in Look look, bool steady, LightMovement busy, double elapsedSeconds) {
-    double wanted = steady && busy != LightMovement.Off && this.rank.Length >= OneIn ? look.Full : 0;
+    double wanted = steady && busy != LightMovement.Off && this.row.Count >= OneIn ? look.Full : 0;
 
     this.calm = busy == LightMovement.Calm;
     this.strength += (wanted - this.strength) * (1 - Math.Exp(-elapsedSeconds / EaseSeconds));
@@ -120,6 +98,6 @@ internal sealed class SnareAccents {
   }
 
   private bool HasTurn(int light) {
-    return this.rank[light] % OneIn == this.turn;
+    return this.row.PlaceOf(light) % OneIn == this.turn;
   }
 }

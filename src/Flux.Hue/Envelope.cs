@@ -16,8 +16,9 @@ namespace Flux.Hue;
 /// How much of the range above the floor the music is currently entitled to.
 ///
 /// Applied to everything above the floor and never to the floor itself, for the same
-/// reason as the spatial share: quiet has to mean a smaller pulse rather than a lower
-/// resting level.
+/// reason as the spatial share: it says whether anything is playing, and a stop has to mean
+/// no pulse rather than a lower resting level. How loud a passage is does lower both ends,
+/// before this is applied, see <see cref="PassageLevel"/>.
 /// </param>
 /// <param name="Strength">
 /// How present the kick was on the beat this pulse belongs to, against this track's own
