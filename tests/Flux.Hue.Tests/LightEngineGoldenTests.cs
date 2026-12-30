@@ -38,6 +38,11 @@ public class LightEngineGoldenTests {
     GoldenFrames.Check("waltz", Columns, ReplayScenarios.Waltz());
   }
 
+  [Fact]
+  public void MusicWithNoTempoAndATempoLostHalfwayAnswerWithTheRecordedFrames() {
+    GoldenFrames.Check("before-the-tempo", Columns, ReplayScenarios.BeforeTheTempo());
+  }
+
   /// <summary>
   /// What makes a golden file worth anything: that replaying a scenario twice gives the
   /// same frames. A leak of real time or of an unseeded random draw would show here
@@ -65,7 +70,7 @@ public class LightEngineGoldenTests {
 
   [Fact]
   public void EveryScenarioAnswersWithColoursInsideTheRange() {
-    foreach(IReadOnlyList<string> frames in new[] { ReplayScenarios.Track(), ReplayScenarios.PhrasesAndAnchors(), ReplayScenarios.SixToTheBar(), ReplayScenarios.LinkWithoutAudio(), ReplayScenarios.Waltz() }) {
+    foreach(IReadOnlyList<string> frames in new[] { ReplayScenarios.Track(), ReplayScenarios.PhrasesAndAnchors(), ReplayScenarios.SixToTheBar(), ReplayScenarios.LinkWithoutAudio(), ReplayScenarios.Waltz(), ReplayScenarios.BeforeTheTempo() }) {
       foreach(string frame in frames) {
         foreach(string colour in frame.Split(" | ")[1..]) {
           double[] channels = [.. colour.Split(' ').Select(channel => double.Parse(channel, System.Globalization.CultureInfo.InvariantCulture))];

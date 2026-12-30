@@ -149,6 +149,9 @@ Around them:
   hi-hat or cymbal hit sparkles one bulb. A beat without a kick under it does not
   pulse: through a break the room swells with the voice and instruments while a
   soft wave sweeps it once a bar.
+- **Before there is a tempo.** With music playing and no beat to follow yet, or
+  when the tempo is lost, the whole room pulses on the kicks Flux hears until
+  the beat takes over.
 - **Breakdowns and drops.** In a breakdown the room comes down to about half its
   brightness. Through a buildup it grows and the wave speeds up, and when the
   kick is back it is let go at once. Heard from the audio, or taken from

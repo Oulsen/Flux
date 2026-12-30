@@ -32,7 +32,11 @@ namespace Flux.Hue;
 /// gate beside them - see <see cref="PulseGate"/>. It reaches the pulse and not the
 /// shimmer, which carries a passage between the strong beats.
 /// </param>
-internal readonly record struct Envelope(double Floor, double Ceiling, double Decay, double Loudness, double Strength, double Size) {
+/// <param name="Heard">
+/// What is left of a kick heard while no grid was running, 0 to 1, from
+/// <see cref="HeardKicks"/>: already gated and sized, and 0 in ordinary playing.
+/// </param>
+internal readonly record struct Envelope(double Floor, double Ceiling, double Decay, double Loudness, double Strength, double Size, double Heard = 0) {
   /// <summary>
   /// <b>Two gates compose by taking the smaller, not by multiplying.</b>
   ///
@@ -50,7 +54,7 @@ internal readonly record struct Envelope(double Floor, double Ceiling, double De
   private double Pulse => this.Decay * this.PulseGate * this.Size;
 
   /// <summary>The level the room as a whole is at, which is what a page is shown.</summary>
-  internal double Level => this.Above(this.Pulse);
+  internal double Level => this.Above(Math.Max(this.Pulse, this.Heard));
 
   /// <summary>
   /// The level for one light, given its cut of the beat and its own band's shimmer.
@@ -60,8 +64,11 @@ internal readonly record struct Envelope(double Floor, double Ceiling, double De
   /// that away would flatten exactly the moments worth seeing. The shimmer is gated by
   /// loudness alone, since it is what a passage with no kick in it has left.
   /// </summary>
-  internal double LevelAt(double share, double shimmer) {
-    return this.Above(Math.Max(this.Pulse * share, shimmer * this.Loudness));
+  /// <param name="share">The light's cut of the beat, 0 where the travelling pulse does not reach it.</param>
+  /// <param name="shimmer">The light's own band between beats.</param>
+  /// <param name="heardShare">The light's cut of a heard kick, which reaches every light.</param>
+  internal double LevelAt(double share, double shimmer, double heardShare) {
+    return this.Above(Math.Max(Math.Max(this.Pulse * share, this.Heard * heardShare), shimmer * this.Loudness));
   }
 
   /// <summary>

@@ -179,6 +179,29 @@ internal static class ReplayScenarios {
   }
 
   /// <summary>
+  /// Music from the first frame with no tempo to go with it, the grid that then takes over,
+  /// a tempo lost in the middle of the groove, and one that comes back faster.
+  /// </summary>
+  internal static IReadOnlyList<string> BeforeTheTempo() {
+    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 2, PulseMs: 240);
+    ReplayRig rig = new ReplayRig(new ReplaySetup(look, OffsetMs: 60, Seed: 13));
+    rig.Room(5);
+
+    List<ReplayStep> score = ReplayScores.Track(
+      seed: 6,
+      quantum: 4,
+      sections: [
+        new Section(Passage.Quiet, 0.5, Beats: false),
+        new Section(Passage.Groove, 4, Beats: false),
+        new Section(Passage.Groove, 3),
+        new Section(Passage.Groove, 3, Beats: false),
+        new Section(Passage.Groove, 3, Bpm: 140),
+      ]);
+
+    return rig.Play(score);
+  }
+
+  /// <summary>
   /// A stall of the render loop, after which the scheduler's backlog arrives at once:
   /// more beats than the engine keeps, every one of them already due.
   /// </summary>

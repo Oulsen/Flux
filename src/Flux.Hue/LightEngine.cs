@@ -15,7 +15,7 @@ namespace Flux.Hue;
 ///
 /// This type owns the frame: the beat queue, the order things are decided in and the two
 /// locks. The looks are parts it calls - <see cref="HuePicker"/>, <see cref="BeatPulse"/>,
-/// <see cref="Sparkles"/>, <see cref="BreakFollow"/>, <see cref="SectionLook"/> and
+/// <see cref="HeardKicks"/>, <see cref="Sparkles"/>, <see cref="BreakFollow"/>, <see cref="SectionLook"/> and
 /// <see cref="StrobeFlash"/> - each declaring its own tuned numbers and whether they are the
 /// scene's or Flux's own.
 ///
@@ -71,6 +71,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private readonly HuePicker hues;
   private readonly BeatTiming timing = new();
   private readonly BeatPulse pulse = new();
+  private readonly HeardKicks heardKicks = new();
   private readonly Sparkles sparkles = new();
   private readonly BreakFollow breakFollow = new();
   private readonly SectionLook section = new();
@@ -210,7 +211,8 @@ internal sealed class LightEngine: ILightSource, IHostedService {
 
     // Positive is early, which is the documented direction: the light path runs behind
     // the music, so the engine is asked to live slightly in the future.
-    double now = this.clock.NowMicros + (connection.LatencyOffsetMs * LightClock.MicrosPerMilli);
+    double clockMicros = this.clock.NowMicros;
+    double now = clockMicros + (connection.LatencyOffsetMs * LightClock.MicrosPerMilli);
 
     // The frame's own length, taken once. The hue transition and the band references are
     // both integrating over it, and two readings of one interval is how a frame ends up
@@ -223,14 +225,18 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     RoomSound? sound = this.Hear(heard, elapsedSeconds);
 
     this.Consume(now, settings, sound?.KickPresence);
+    this.pulse.Settle(sound is { Playing: true }, elapsedSeconds);
+    this.heardKicks.Listen(now, clockMicros, sound, this.timing, settings.PulseMs);
     this.hues.Split(wanted, settings.Palette);
     this.hues.Slide(elapsedSeconds, lastFrame is null, wanted);
 
     // The phrases whatever FollowPhrases says, which is about the colours.
     Look look = this.section.Step(
       heard, sound, this.scheduler.Phrases, now, elapsedSeconds, BreakFollow.BarPhase(this.timing, now, this.scheduler.Quantum), this.scheduler.Quantum);
+    double accentDrive = SectionLook.AccentDrive(look);
+    Envelope beat = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, accentDrive);
     Envelope envelope = SectionLook.Shape(
-      this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, SectionLook.AccentDrive(look)),
+      beat with { Heard = this.heardKicks.DriveOf(now, settings.PulseMs, sound, accentDrive) },
       look);
 
     // After everything above rather than instead of it, so the hue keeps sliding and
@@ -283,10 +289,12 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private HueColor ColorOf(int index, int lights, double at, double? wavePosition, in Frame frame) {
     double hue = this.hues.HueOf(HuePicker.GroupOf(at, lights, frame.Colors, this.hues.ColorRoll, frame.Settings.ColorLayout));
     double travel = this.travelInward ? 1 - at : at;
+    double bandShare = BeatPulse.Share(frame.Sound?.Drive, at);
     double share = SectionLook.ShareOf(
       BeatPulse.TakesPulse(travel, lights, this.timing.Position, frame.Quantum),
-      BeatPulse.Share(frame.Sound?.Drive, at),
+      bandShare,
       frame.Look);
+    double heardShare = SectionLook.ShareOf(takesPulse: true, bandShare, frame.Look);
 
     double follow = this.breakFollow.FollowOf(frame.Sound?.Swell, at, travel, wavePosition);
     double target = Math.Max(BeatPulse.Shimmer(frame.Sound?.Transient, at), follow);
@@ -294,7 +302,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     double? buildWave = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum, frame.Look.WaveCycles);
     lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, at, buildWave));
 
-    return HueWheel.FromHue(hue, frame.Envelope.LevelAt(share, lift));
+    return HueWheel.FromHue(hue, frame.Envelope.LevelAt(share, lift, heardShare));
   }
 
   /// <summary>
