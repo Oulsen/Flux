@@ -10,7 +10,8 @@ reason its numbers are worth copying exactly: they are not derived from theory,
 they are what turned out to work. The
 code is not copied - its structure is a visualizer's main loop with a detector
 woven through it - but the constants are, and they live in
-`src/Flux.Audio/AudioConstants.cs`.
+`src/Flux.Audio/AudioConstants.cs`. What counts as a beat is the scene's. How a tempo and
+the place of the beat follow from those beats is Flux's own, see [The tempo](#the-tempo).
 
 This document is the audit trail for that transcription. It exists because the
 constants are meaningless without their scale: every threshold below is a number
@@ -112,7 +113,8 @@ So the old ceiling sat about 13 dB below the signal's peaks, and it clamped
 **22.6% of every kick-band bin in the run**.
 
 Candidate ceilings, span held at 70 dB, each one replayed through the real
-detector against a true 122 BPM:
+detector against a true 122 BPM. That detector still took the median gap for the
+tempo, so the last two columns compare the ceilings and not today's tempo:
 
 | Ceiling | Clamped bins | Kick energy p50 | Median locked BPM | Frames locked |
 |---|---|---|---|---|
@@ -265,16 +267,8 @@ symbol in `AudioConstants.cs`.
 | `strongBeatFluxThreshold` | `threshold x 1.8` | `StrongBeatFluxMultiplier` | Strong beat flux | As above |
 | `minStrongBeatInterval` | 350 ms | `MinStrongBeatIntervalMillis` | Minimum gap between strong beats | Above the ordinary interval, so a fill cannot re-anchor the grid twice in a beat |
 | `historyLength` | `max(20, 0.5 s of frames)` | `HistoryMinFrames`, `HistorySeconds` | Flux and energy history | The scene's frame rate was whatever the browser gave it. At Flux's fixed 60 fps the half second always wins and the floor only applies at startup |
-| `beatTimes` limit | 20 | `MaxBeatTimes` | Beats kept for tempo estimation | About five bars: enough for a stable median, short enough to follow a tempo change |
-| `lastBeatDelta` guard | 250 ms | `MinBeatSpacingForBpmMillis` | Beats admitted to the estimate | Unreachable as coded, since nothing closer than 280 ms gets that far. Transcribed anyway: it says what the estimator is protecting itself from |
-| `beatTimes.length >= 6` | 6 | `MinBeatsForBpm` | Beats before a tempo exists | Five intervals to take a median of |
-| `intervals.length >= 4` | 4 | `MinIntervalsForBpm` | Usable intervals needed | After the 300 to 1000 ms filter has thrown some away |
-| interval filter | 300 to 1000 ms | `BpmIntervalMinMillis`, `BpmIntervalMaxMillis` | Intervals admitted | 60 to 200 BPM. Dropping outliers rather than averaging them is what stops one missed kick from halving the answer |
-| BPM smoothing | `0.8 old + 0.2 new` | `BpmSmoothingHeld`, `BpmSmoothingFresh` | Unlocked tempo | A tempo that moves as fast as one bad measurement is a tempo nothing can be anchored to |
-| lock threshold | 12 beats | `LockAfterBeats` | Beats before the tempo can lock | |
-| lock consistency | stdev/mean < 0.2 | `LockMaxRelativeStdDev` | Interval consistency to lock | Loose enough for a human-played track, tight enough that a passage of half-time drums does not qualify |
-| unlock difference | 25 BPM | `UnlockBpmDifference` | Disagreement needed to unlock | |
-| unlock delay | 15 s | `UnlockAfterLockMillis` | How long a lock is protected | Deliberately asymmetric with locking. A mix runs two tracks at once for far longer than a bar, and a detector that unlocked on the incoming track's first kick would throw away the tempo the floor is still dancing to |
+| `beatTimes.length >= 6` | 6 | `MinBeatsForBpm` | Beats before a tempo exists | Fifteen pairs of them, enough for one tempo to stand out |
+| lock threshold | 12 beats | `LockAfterBeats` | Beats before the tempo can lock | Seven estimates, one a beat from the sixth on |
 | `quietThreshold` | 0.02 | `QuietEnergyThreshold` | Energy counting as quiet | |
 | `minQuietForDrop` | 800 ms | `MinQuietForDropMillis` | Silence before a drop can happen | A passing gap between phrases is not a breakdown |
 | drop energy ratio | 5 | `DropEnergyRatio` | Loudness of the return | |
@@ -296,6 +290,9 @@ symbol in `AudioConstants.cs`.
   detector publishes a `BeatTimeline` and `BeatGrid` does the counting. That is
   what makes an audio tempo interchangeable with a Link tempo instead of a second
   opinion running beside it.
+- **The tempo estimate** (`beatTimes`, the interval filter, the median, the smoothing, the
+  lock's consistency and the unlock). The scene took the median gap between neighbouring
+  beats, which needs a kick on every beat. See [The tempo](#the-tempo).
 - **Everything visual**: palettes, flash decay, strobe, gradients.
 
 ### Added by Flux
@@ -307,9 +304,8 @@ between the two programs rather than a disagreement about music.
 |---|---|---|
 | `WarmUpFrames` | 20 frames | The scene's host handed it a spectrum that was already running. Ours starts at silence and climbs to the signal over several frames as the smoothing fills, and that climb is a rising flux with no music behind it. A third of a second is enough for the carry-over to fall under a twentieth, and far cheaper than one phantom onset inside the tempo estimate |
 | `DisplayBins`, `DisplayLowHz`, `DisplayHighHz` | 128 columns, 30 Hz to 16 kHz | The log-spaced columns the protocol sends. The scene's visible width is a user setting defaulting to its first 2.5 kHz; a visualizer being read as a test instrument wants the whole picture. 64 until the visualizer became the whole page - see the derivation below |
-| `ConfidenceLockedFloor`, `ConfidenceLockedSpan` | 0.6 + up to 0.4 | The scene never reported confidence; Flux has a source selector that needs one. These define the protocol's `confidence` field for a locked tempo. The floor sits above the unlocked ceiling so the bands cannot overlap: a lock is a qualitative claim about twelve consistent beats, and no amount of unlocked consistency should outrank it. The span is the remainder of the scale, filled in by interval consistency |
+| `ConfidenceLockedFloor`, `ConfidenceLockedSpan` | 0.6 + up to 0.4 | The scene never reported confidence; Flux has a source selector that needs one. These define the protocol's `confidence` field for a locked tempo. The floor sits above the unlocked ceiling so the bands cannot overlap: a lock is a qualitative claim about twelve beats, and no amount of unlocked agreement should outrank it. The span is the remainder of the scale, filled in by how many of the last estimates agree |
 | `ConfidenceUnlockedCeiling` | 0.5 | The most an unlocked tempo can claim, a tenth below the locked floor so the two bands stay visibly apart rather than merely disjoint |
-| `ConfidenceSpreadRange` | 2 | Interval spread is mapped to a 0 to 1 consistency by dividing by this multiple of `LockMaxRelativeStdDev`. Two puts the lock bar itself at the middle of the scale: intervals exactly at the bar read 0.5, and only a spread twice as loose as anything lockable reads zero |
 
 `FrameRateHz` is 60, which is the scene's rate because it ran on
 `requestAnimationFrame`. It is not free to change: the history windows above are
@@ -345,73 +341,85 @@ None of this touches detection. The detector reads `BandEnergy` over the full
 transform, never the display columns, which is why this is a change to one number
 and a doc table rather than a re-calibration.
 
-### Changed from the scene
+## The tempo
 
-Three rules deviate from the scene rather than transcribing it. Each replaces a
-behaviour that is defensible on a desktop visualizer and wrong on a DJ master
-bus, and none of them changes a transcribed number.
+Flux's own, in `TempoEstimator` and `BeatPhase`, and the largest departure from the scene.
 
-**Missed kicks fold into the estimate rather than fighting it.** The interval
-band's own rationale ("what stops one missed kick from halving the answer")
-only holds below 120 BPM: above it, a doubled interval still fits inside
-1000 ms. A track with sparse kicks at 125 BPM therefore feeds the estimator a
-permanent mixture of 480 ms true intervals and 958 ms doubles, its spread never
-drops under the lock bar, and the reported tempo sits at the mixture's
-compromise indefinitely - around 116 BPM for a 125 BPM track. The rule added:
-once a tempo hypothesis exists, an interval sitting within `FoldTolerance` of an
-exact integer multiple of the current beat interval is read as that many beats
-and divided down before it enters the estimate. A missed kick is not a tempo
-claim.
+**What was wrong.** The scene reads the tempo from the gap between one beat and the next. In
+two-step drum and bass the kicks are not one beat apart: the gaps alternate between two and a
+half beats and one and a half, and their median is no tempo at all. A 175 BPM mix read as
+anything from 88 to 116 BPM, and since every strong kick also moved the grid onto itself, the
+grid swung half a beat back and forth.
 
-Both bounds on the tolerance are derived rather than chosen. The floor is frame
-quantization: onsets land on the 16.7 ms frame grid, so a doubled interval is
-within two frames of exact, under 6% of a beat across the whole 60 to 200 BPM
-band. The ceiling is the off-grid contamination the unlock rule below guards
-against: an interval of one and a half beats folded by two misses the beat by
-25%, and folding it would launder inconsistent evidence into consistent-looking
-evidence. A tenth of a beat sits between the two with at least a factor of two
-to spare each way, which is why the fold cannot defeat the unlock. Pinned by
-`LocksDespiteMissedKicks`.
+**The tempo.** Whatever the pattern, the bar repeats, so many pairs of onsets lie a whole
+number of beats apart. Every tempo in the range is scored by the pairs it explains, over all
+pairs in the window. The best is sharpened from those pairs together, total time over total
+beats, and the answer is the median of the last seven of these.
 
-**A locked tempo keeps refining instead of staying as minted.** The scene froze
-`estimatedBPM` at the moment of locking, which makes the reported tempo a mean
-over at most nineteen intervals from the track's intro - and since onset times
-carry both frame quantization and detection jitter, that snapshot has a
-sampling error worth most of a BPM in either direction, which then stands for
-the rest of the track. The rule added: while locked, the longest
-grid-consistent run of intervals ending at the newest onset (every interval
-within `FoldTolerance` of a whole number of beats, at most four so the rounding
-stays unambiguous) re-derives the tempo from its endpoints - total time over
-total beats - and feeds it through the existing
-`BpmSmoothingHeld`/`BpmSmoothingFresh` pair.
+**The beat.** The rises of the kick and the mids are folded onto one beat, and the beat is
+where most of them pile up. The mids count here because the snare is on the beat when the kick
+is not. A strong kick is still the moment the grid is put right, but it moves onto the beat
+nearest to that kick rather than onto the kick. A drop starts this over, since where the beat
+fell before a break says nothing about where it falls after.
 
-Three details carry the design. The endpoint form divides the onset jitter by
-the whole span instead of by one interval, which is the entire point: the error
-falls as the run grows. It is a suffix rather than the whole window because a
-mix contains an off-grid onset more often than once per window, so a gate
-demanding a fully clean window would never open. And the run must be worth at
-least `LockAfterBeats` beats, holding a refinement to the same evidence bar as
-the lock it adjusts, which is what stops contamination steering a lock the
-unlock rule would have protected. A side effect worth naming: a locked tempo
-now follows a small pitch ride, which a frozen one never could. Pinned by
-`RefinesALockMintedFromAJitteredIntro`.
+**With a kick on every beat the kick is the beat.** Then the grid moves onto the kick itself, as
+in the scene, and nothing else is asked. Two things go wrong otherwise, both on made-up tracks.
+After a change from 125 to 130 BPM the grid slid half a beat off for ten seconds, because the
+kicks of the last 16 seconds are folded at a tempo that is still catching up. And a chord
+between the kicks that is louder than they are took the grid with it for good.
 
-**The unlock demands a lockable challenger.** The scene gives up a locked tempo
-when a single median disagrees by more than 25 BPM after the 15 second
-protection, and adopts that median wholesale. That single median is not enough
-evidence: a passage where offbeat bass notes slip past the kick gate feeds the
-estimator a mixture of true and half-shifted intervals - each accepted offbeat
-lands inside the 280 ms refractory window of the kick behind it, so the mixture
-runs at one and a half beats as often as at one - and one median over that
-mixture clears the threshold. Surrendering to it turns one bad window into
-minutes of wrong tempo, since the adopted value is then defended by the same
-protection the correct one had. Flux therefore adds a third unlock condition:
-the disagreeing intervals must themselves be consistent enough to lock
-(`LockMaxRelativeStdDev`, the same bar locking applies). A real track change
-produces intervals that agree with each other; a contaminated stretch does not.
-The rule reuses the lock's own consistency bar, so no constant is added, and
-both halves are pinned in `AudioBeatDetectorTests`: contamination holds the
-lock, a genuine tempo change still releases it.
+Measured offline, with the analyzer and the detector as they run, on seven recordings. The
+reference is a tempo and beat position worked out per recording from all its onsets, not from
+the detector. "On the beat" is within an eighth of a beat, where the reference itself is clear.
+One recording was never used to choose anything.
+
+| Recording | Tempo right, before | after | On the beat, before | after | Grid jumps a minute, before | after |
+|---|---|---|---|---|---|---|
+| Mix, 175 BPM, an hour | 15 % | 96 % | 7 % | 91 % | 24.7 | 0.9 |
+| Drum and bass, 174 BPM | 18 % | 87 % | 17 % | 100 % | 9.5 | 1.1 |
+| 122 BPM | 77 % | 83 % | 65 % | 96 % | 8.0 | 0.3 |
+| 125 BPM, three takes | 86 to 95 % | 86 to 95 % | 86 to 100 % | 100 % | 0 to 0.9 | 0 |
+| 124 BPM, not used to choose | 52 % | 84 % | 25 % | 40 % | 3.7 | 1.8 |
+
+What is missing from a hundred is mostly the time before there is a first tempo. From a start
+anywhere in the mix the tempo is right after 4 seconds (median), where nine starts in ten did
+not get there within a minute.
+
+A change of tempo is followed after 10 to 13 seconds. With a kick on every beat the grid stays
+on the kicks meanwhile. In a broken beat it does not: from 174 to 170 BPM it is off for eight
+of those seconds.
+
+Still open is the half beat. In the 124 BPM take the grid sits half a beat off for 43 % of the
+moments where the reference is clear, and in the mix for 4 %.
+
+| Flux | Value | Why this number |
+|---|---|---|
+| `TempoWindowMillis` | 16 s | Eleven bars at 175 BPM and six at 90. The recordings score about the same from 12 to 24 s; longer follows a change of tempo later (16 s instead of 10 from 125 to 122 BPM) |
+| `TempoLowBpm`, `TempoHighBpm` | 90 to 178 BPM | Just under one doubling, see below |
+| `TempoStepBpm` | 0.5 | Half a step is 8 ms over sixteen beats at 175 BPM and 30 ms at 90, which the tolerance just covers, so no tempo falls between two steps |
+| `TempoPairToleranceMillis` | 30 ms | Both onsets sit on the 16.7 ms frame grid, so an exact pair can read almost two frames off. 20 to 40 ms score about the same |
+| `TempoPairBeats` | 1, 2, 4, 8, 12, 16 | Distances that repeat in any pattern of whole bars. Counting 3, 5, 6 and 7 as well cost a quarter of one drum and bass take, and stopping at 8 cost 3 % of the mix |
+| `TempoAgreement` | 2 % | 1.8 BPM at 90 and 3.5 at 175. Reasoned: several steps of the search, and less than a change of track usually is |
+| `TempoHoldMargin` | 1.3 | From 1.2 a stretch where a stray bass note lands between the kicks no longer takes the tempo with it; at 1.5 one start in ten takes about 50 s to the right tempo on two takes, instead of 23 and 32 s |
+| `TempoEstimatesKept`, `TempoEstimatesToLock` | 7, 5 | Seven are what there are at the twelfth beat, where the scene locks. Four to lock scores the same |
+| `SteadyGaps`, `SteadyGapsNeeded` | 11, 7 | What counts as a kick on every beat. All but four, because one stray bass note spoils two gaps. 5 of 7 took one passage of the 122 BPM take for steady and put 11 % of it half a beat off; 6 of 7 let one stray note in eight beats undo it |
+| `SteadyTolerance` | 0.12 beat | Holds from 128 to 140 BPM, where a new beat is 0.09 short of an old one, plus a frame. 0.08 to 0.16 score the same |
+| `PhaseWindowMillis` | 16 s | 8 to 30 s score about the same, with more jumps at 8 |
+| `PhaseMinFrames` | 120 | Two seconds, a bar at 120 BPM. Until then a broken beat leaves the grid where it is |
+| `PhaseBins`, `PhaseFollowBins` | 32, 2 | A part is 11 ms at 175 BPM and 21 ms at 90, about one frame. Two of them follow a grid that drifts, far from the half beat that is a move |
+| `PhaseHoldMargin` | 1.3 | Two places half a beat apart often weigh nearly the same in two-step. 1.1 jumps more often, and 1.6 keeps a wrong half for a third of one take |
+
+**The range decides between a tempo and its double.** A pattern that fits a tempo fits half of
+it and twice it nearly as well, so an answer has to come from one doubling. This one holds
+house, techno, trance and drum and bass. Its price is that **music under 90 BPM reads double**:
+80 BPM is followed as 160. It stops at 178 and not 180, because at 180 a track of exactly
+90 BPM fits both ends. **Music above 178 BPM reads at half its tempo**: 190 is followed as 95,
+and between 178 and 180 it can be either. Inside the range the
+answer was never more than 0.4 BPM off, on made-up patterns whose onsets were moved up to 12 ms.
+
+Tried and dropped: finding the tempo from how the loudness of the onsets repeats
+(autocorrelation) instead of from pairs. It hears 156 in the 125 BPM takes, whose bass moves in
+groups of three sixteenths.
 
 ## What none of this proves
 

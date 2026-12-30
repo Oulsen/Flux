@@ -3,12 +3,13 @@ namespace Flux.Audio;
 /// <summary>
 /// The numbers audio beat detection is made of.
 ///
-/// Almost all of them are transcribed from the SignalRGB scene this detector
-/// reimplements, and transcribed <em>as coded</em> rather than as commented. That
+/// Those that say what a beat and a drop are come from the SignalRGB scene this
+/// detector reimplements, transcribed <em>as coded</em> rather than as commented. That
 /// distinction is doing real work: the scene's own comments disagree with its
 /// arithmetic in places, and the version that was tuned against music over many
 /// nights is the one that ran. Where the two differ,
-/// <c>docs/audio-constants.md</c> records both and says which was taken.
+/// <c>docs/audio-constants.md</c> records both and says which was taken. The numbers
+/// behind the tempo and the place of the beat are Flux's own, and say so.
 ///
 /// They are constants and not settings on purpose. Every one of them was arrived
 /// at against real music, they interact (the strong-beat thresholds are multiples
@@ -283,87 +284,79 @@ internal static class AudioConstants {
   /// </summary>
   public const int WarmUpFrames = 20;
 
-  /// <summary>Beat timestamps kept for the tempo estimate.</summary>
-  public const int MaxBeatTimes = 20;
-
-  /// <summary>
-  /// A beat closer than this to the previous one is not recorded for tempo
-  /// estimation, though it still counts as a beat.
-  ///
-  /// Tighter than <see cref="MinBeatIntervalMillis"/> and therefore dead code as
-  /// coded, since nothing closer than 280 ms gets this far. Transcribed anyway:
-  /// it says what the estimator is protecting itself from, and a later change to
-  /// the minimum interval would wake it up.
-  /// </summary>
-  public const double MinBeatSpacingForBpmMillis = 250;
-
   /// <summary>Beats needed before a tempo is estimated at all.</summary>
   public const int MinBeatsForBpm = 6;
-
-  /// <summary>Usable intervals needed among them.</summary>
-  public const int MinIntervalsForBpm = 4;
-
-  /// <summary>
-  /// The interval band an estimate is drawn from: 60 to 200 BPM. Intervals outside
-  /// it are dropped rather than averaged in, which is what stops one missed kick
-  /// from halving the answer.
-  /// </summary>
-  public const double BpmIntervalMinMillis = 300;
-
-  /// <inheritdoc cref="BpmIntervalMinMillis"/>
-  public const double BpmIntervalMaxMillis = 1000;
-
-  /// <summary>
-  /// How close an interval must sit to an exact multiple of the current beat
-  /// interval to be read as missed kicks and divided down, as a fraction of the
-  /// beat interval.
-  ///
-  /// Not the scene's; the derivation is in <c>docs/audio-constants.md</c>. The
-  /// floor is frame quantization: a doubled interval lands within two frames of
-  /// exact, which is under 6% of a beat across the whole tempo band. The ceiling
-  /// is the off-grid contamination the unlock guards against: an interval of one
-  /// and a half beats folded by two misses the beat by 25%, and folding it would
-  /// launder inconsistent evidence into consistent-looking evidence. A tenth sits
-  /// between the two with at least a factor of two to spare each way.
-  /// </summary>
-  public const double FoldTolerance = 0.10;
-
-  /// <summary>
-  /// How much of the previous estimate survives a new one while the tempo is
-  /// unlocked. Heavily weighted towards history: a tempo that moves as fast as one
-  /// bad measurement is a tempo nothing can be anchored to.
-  /// </summary>
-  public const double BpmSmoothingHeld = 0.8;
-
-  /// <inheritdoc cref="BpmSmoothingHeld"/>
-  public const double BpmSmoothingFresh = 0.2;
 
   /// <summary>Beats needed before the tempo can lock.</summary>
   public const int LockAfterBeats = 12;
 
   /// <summary>
-  /// How consistent the intervals have to be to lock, as standard deviation over
-  /// mean. Under a fifth is loose enough for a human-played track and tight enough
-  /// that a passage of half-time drums does not qualify.
+  /// How far back the onsets go that a tempo is estimated from, see
+  /// <see cref="TempoEstimator"/>. Flux's own, like everything to
+  /// <see cref="PhaseHoldMargin"/>, and derived in <c>docs/audio-constants.md</c>.
   /// </summary>
-  public const double LockMaxRelativeStdDev = 0.2;
+  public const double TempoWindowMillis = 16_000;
 
   /// <summary>
-  /// How far a fresh estimate has to be from the locked tempo before the lock is
-  /// questioned, in BPM.
+  /// The tempos that are tried. Just under one doubling, since a pattern that fits a tempo
+  /// fits its half and its double nearly as well, and the range is what chooses between them.
+  /// The price is that music under it reads double and music above it half.
   /// </summary>
-  public const double UnlockBpmDifference = 25;
+  public const double TempoLowBpm = 90;
+
+  /// <inheritdoc cref="TempoLowBpm"/>
+  public const double TempoHighBpm = 178;
+
+  /// <summary>How far apart the tempos are that are tried.</summary>
+  public const double TempoStepBpm = 0.5;
+
+  /// <summary>How far a pair of onsets may be from a whole number of beats and still count for a tempo.</summary>
+  public const double TempoPairToleranceMillis = 30;
+
+  /// <summary>How close two tempos are to be called the same, as a fraction.</summary>
+  public const double TempoAgreement = 0.02;
+
+  /// <summary>How many times more pairs another tempo has to explain than the one that is held.</summary>
+  public const double TempoHoldMargin = 1.3;
+
+  /// <summary>The estimates the answer is the median of: the ones made up to the beat that can lock.</summary>
+  public const int TempoEstimatesKept = LockAfterBeats - MinBeatsForBpm + 1;
+
+  /// <summary>How many of them have to agree to lock.</summary>
+  public const int TempoEstimatesToLock = 5;
 
   /// <summary>
-  /// How long a lock is protected for.
-  ///
-  /// The pair is asymmetric on purpose: locking takes twelve beats, unlocking
-  /// takes a large disagreement <em>and</em> fifteen seconds. A mix runs two
-  /// tracks at once for far longer than a bar, and a detector that unlocked on the
-  /// incoming track's first kick would lose the outgoing track's tempo while it is
-  /// still what the floor is dancing to.
+  /// How many of the last gaps between onsets are looked at to tell whether there is a kick on
+  /// every beat, in which case the kick itself says where the beat is.
   /// </summary>
-  public const double UnlockAfterLockMillis = 15_000;
+  public const int SteadyGaps = 11;
+
+  /// <summary>How many of them have to be one beat long.</summary>
+  public const int SteadyGapsNeeded = 7;
+
+  /// <summary>How far from one beat such a gap may be, in beats.</summary>
+  public const double SteadyTolerance = 0.12;
+
+  /// <summary>How far back the hits go that say where the beat falls, see <see cref="BeatPhase"/>.</summary>
+  public const double PhaseWindowMillis = 16_000;
+
+  /// <summary>Frames of them needed before they say anything: two seconds.</summary>
+  public const int PhaseMinFrames = 120;
+
+  /// <summary>How many parts a beat is divided into to find where it falls.</summary>
+  public const int PhaseBins = 32;
+
+  /// <summary>How many of those parts the grid follows a beat that wanders, without that being a move.</summary>
+  public const int PhaseFollowBins = 2;
+
+  /// <summary>How many times more another place in the beat has to weigh than the one the grid is on.</summary>
+  public const double PhaseHoldMargin = 1.3;
+
+  /// <summary>
+  /// The distances between two onsets that count for a tempo, in beats. Doublings, which repeat
+  /// in any pattern of whole bars, with twelve between eight and sixteen.
+  /// </summary>
+  public static ReadOnlySpan<int> TempoPairBeats => [1, 2, 4, 8, 12, 16];
 
   /// <summary>
   /// Bass energy below this counts as quiet, for drop detection.
@@ -411,22 +404,22 @@ internal static class AudioConstants {
   public const double DropCountWindowMillis = 30_000;
 
   /// <summary>
-  /// The confidence a locked tempo starts from, before interval consistency adds
+  /// The confidence a locked tempo starts from, before agreement between estimates adds
   /// the rest.
   ///
-  /// Not the scene's, which never reported confidence at all. These four define
+  /// Not the scene's, which never reported confidence at all. These three define
   /// the shape of the protocol's <c>confidence</c> field, and the shape carries
   /// the meaning: the locked band starts above where the unlocked band ends, so a
   /// locked estimate always outranks an unlocked one, because a lock is a
-  /// qualitative claim about twelve consistent beats that no amount of unlocked
-  /// consistency should be able to shout over.
+  /// qualitative claim about twelve beats that no amount of unlocked agreement
+  /// should be able to shout over.
   /// </summary>
   public const double ConfidenceLockedFloor = 0.6;
 
   /// <summary>
-  /// What interval consistency adds on top of <see cref="ConfidenceLockedFloor"/>,
-  /// reaching 1 at a spread of zero. The remainder of the scale, so the two
-  /// numbers move together by construction.
+  /// What agreement between the last estimates adds on top of
+  /// <see cref="ConfidenceLockedFloor"/>, reaching 1 when all of them agree. The
+  /// remainder of the scale, so the two numbers move together by construction.
   /// </summary>
   public const double ConfidenceLockedSpan = 0.4;
 
@@ -436,12 +429,4 @@ internal static class AudioConstants {
   /// merely non-overlapping.
   /// </summary>
   public const double ConfidenceUnlockedCeiling = 0.5;
-
-  /// <summary>
-  /// The interval spread at which consistency reads zero, as a multiple of
-  /// <see cref="LockMaxRelativeStdDev"/>. Two, so the lock bar itself sits at the
-  /// middle of the consistency scale: intervals exactly at the bar read 0.5, and
-  /// only a spread twice as loose as anything lockable reads zero.
-  /// </summary>
-  public const double ConfidenceSpreadRange = 2.0;
 }

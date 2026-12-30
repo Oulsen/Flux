@@ -58,10 +58,10 @@ public class AudioBeatDetectorTests {
 
   [Fact]
   public void RenumbersOnceAndThenOnlyReAnchors() {
-    // The mitigation for the risk the phase plan called its biggest: a smoothed
-    // tempo extrapolated from one anchor is right about the interval and slowly
-    // wrong about the phase, so the anchor moves onto every strong beat that is
-    // actually heard. Carrying the beat number forward is what keeps it a
+    // The mitigation for the risk the phase plan called its biggest: a tempo
+    // extrapolated from one anchor is right about the interval and slowly wrong
+    // about the phase, so the anchor moves onto the beat at every strong beat that
+    // is actually heard. Carrying the beat number forward is what keeps it a
     // re-anchoring rather than a renumbering, and a renumbering would throw away the
     // bar alignment on every kick.
     List<BeatDecision> decisions = Replay(new FrameTrack().Warmup().Beats(Bpm, 16));
@@ -183,14 +183,11 @@ public class AudioBeatDetectorTests {
 
   [Fact]
   public void HoldsTheLockThroughAContaminatedStretch() {
-    // A passage where offbeat bass notes slip past the kick gate feeds the
-    // estimator a mixture of true intervals and half-shifted ones: each accepted
-    // offbeat lands inside the refractory window of the kick behind it, so the
-    // mixture runs at one and a half beats as often as at one. A single median
-    // over it disagrees with the lock by more than the unlock threshold, and a
-    // detector that unlocked on that one outlier would adopt it. The mixture is
-    // inconsistent in a way a real track change never is, which is the test the
-    // unlock applies.
+    // A passage where offbeat bass notes slip past the kick gate: each accepted
+    // offbeat lands inside the refractory window of the kick behind it, so the gaps
+    // are one and a half beats as often as one, and for a while another tempo
+    // explains a few more pairs than the true one. A few more is not enough, which
+    // is what the hold margin is for.
     FrameTrack track = new FrameTrack().Warmup().Beats(125, 16);
     for(int repeat = 0; repeat < 5; repeat++) {
       track.Hits(125, [0, 1.5, 3, 4.5, 5.23, 6.23]);
@@ -207,13 +204,9 @@ public class AudioBeatDetectorTests {
 
   [Fact]
   public void LocksDespiteMissedKicks() {
-    // Above 120 BPM a single missed kick produces an interval that still fits the
-    // 300 to 1000 ms band, so a track with sparse kicks feeds the estimate a
-    // permanent mixture of true and doubled intervals whose spread never settles
-    // under the lock bar - the tempo then hovers at the mixture's compromise
-    // forever. Reading an exact multiple of the current beat as missed kicks and
-    // dividing it down is what makes this diet lockable; the tolerance is
-    // derived in docs/audio-constants.md.
+    // A track with a kick on three beats in four has gaps of one beat and of two. An
+    // average of the two is no tempo, where both are a whole number of beats of the
+    // right one.
     List<double> beats = [];
     for(int bar = 0; bar < 10; bar++) {
       beats.AddRange([bar * 4.0, (bar * 4.0) + 1, (bar * 4.0) + 2]);
@@ -227,12 +220,10 @@ public class AudioBeatDetectorTests {
 
   [Fact]
   public void RefinesALockMintedFromAJitteredIntro() {
-    // The lock is minted from a mean over at most nineteen intervals, and onset
-    // times carry frame quantization and detection jitter, so that snapshot can
-    // sit most of a BPM off the true tempo in either direction - and the scene
-    // then displayed it unchanged for the rest of the track. Here one early
-    // onset in the intro biases the minted mean high, and the clean beats that
-    // follow have to pull the locked tempo back to the truth.
+    // Onset times carry frame quantization and detection jitter, so the tempo at the
+    // moment of locking can sit most of a BPM off the true one. Here one early onset
+    // in the intro does that, and the clean beats that follow have to pull the locked
+    // tempo back to the truth.
     List<double> beats = [];
     for(int beat = 0; beat <= 10; beat++) {
       beats.Add(beat);
@@ -251,10 +242,9 @@ public class AudioBeatDetectorTests {
 
   [Fact]
   public void UnlocksForAGenuineTempoChange() {
-    // The counterpart of holding the lock through contamination: a new track at a
-    // genuinely different tempo produces intervals that agree with each other, and
-    // that consistency is what distinguishes it from noise. A detector that could
-    // never unlock would play the previous track's tempo forever.
+    // The counterpart of holding the lock through contamination: onsets of a new track
+    // at a genuinely different tempo soon explain that one and nothing else. A detector
+    // that could never unlock would play the previous track's tempo forever.
     List<BeatDecision> decisions = Replay(new FrameTrack().Warmup().Beats(128, 16).Beats(90, 45));
 
     BeatDecision last = decisions[^1];
@@ -302,6 +292,59 @@ public class AudioBeatDetectorTests {
     Assert.InRange(decisions[^1].Bpm, 171, 179);
   }
 
+  /// <summary>
+  /// From the first timeline on, also when it is published on the kick that falls between two
+  /// beats.
+  /// </summary>
+  [Fact]
+  public void KeepsTheGridOnTheBeatOfABrokenRhythm() {
+    const double bpm = 174;
+    FrameTrack track = new FrameTrack().Warmup();
+    int start = track.Frames.Count;
+    List<BeatDecision> decisions = Replay(track.TwoStep(bpm, bars: 24));
+
+    Assert.InRange(decisions[^1].Bpm, 172.5, 175.5);
+    Assert.True(decisions[^1].Locked);
+    AssertGridOnTheBeat(track, decisions, start, bpm);
+  }
+
+  /// <summary>
+  /// The tempo needs a while to follow, and until then the grid has to follow the kicks: it is
+  /// the kicks the room hears.
+  /// </summary>
+  [Theory]
+  [InlineData(125, 130)]
+  [InlineData(125, 122)]
+  public void KeepsTheGridOnTheKicksWhileTheTempoChanges(double from, double to) {
+    FrameTrack track = new FrameTrack().Warmup().Beats(from, 80);
+    int change = track.Frames.Count;
+
+    AssertGridOnTheBeat(track, Replay(track.Beats(to, 60)), change, to);
+  }
+
+  /// <summary>A break of eight and a half beats, so the beat after it is where the old grid had none.</summary>
+  [Fact]
+  public void FollowsTheBeatOfADropAndNotTheOneBeforeTheBreak() {
+    const double bpm = 125;
+    FrameTrack track = new FrameTrack().Warmup().TwoStep(bpm, bars: 16).Quiet(8.5 * 60_000 / bpm);
+    int drop = track.Frames.Count;
+    List<BeatDecision> decisions = Replay(track.TwoStep(bpm, bars: 8));
+
+    Assert.Contains(decisions.Skip(drop), decision => decision.Drop);
+    AssertGridOnTheBeat(track, decisions, drop, bpm);
+  }
+
+  [Fact]
+  public void AChordLouderThanTheKickDoesNotTakeTheBeatWithIt() {
+    const double bpm = 125;
+    FrameTrack track = new FrameTrack().Warmup();
+    int start = track.Frames.Count;
+    List<BeatDecision> decisions = Replay(track.OffBeatChords(bpm, beats: 96));
+
+    // From the twelfth beat, when there have been enough of them to know that the kick is steady.
+    AssertGridOnTheBeat(track, decisions, start, bpm, afterBeats: AudioConstants.LockAfterBeats);
+  }
+
   [Fact]
   public void ReportsMoreConfidenceOnceLocked() {
     // The number exists so the source selector can show that audio is a worse bet
@@ -313,6 +356,28 @@ public class AudioBeatDetectorTests {
 
     Assert.InRange(beforeLock, 0, 0.5);
     Assert.True(afterLock > beforeLock, "Locking has to be worth more confidence than not locking.");
+  }
+
+  /// <summary>
+  /// Fails when a timeline published in the section that starts at this frame puts its beat
+  /// more than an eighth of a beat from one of the section's own.
+  /// </summary>
+  private static void AssertGridOnTheBeat(
+    FrameTrack track,
+    List<BeatDecision> decisions,
+    int startFrame,
+    double bpm,
+    double afterBeats = 0) {
+    double startMicros = track.Frames[startFrame].TimestampMicros;
+    int from = startFrame + (int)(afterBeats * 60 / bpm * AudioConstants.FrameRateHz);
+    List<BeatTimeline> published = [.. decisions.Skip(from).Select(decision => decision.Timeline).OfType<BeatTimeline>()];
+
+    Assert.True(published.Count > 10, $"Only {published.Count} timelines were published.");
+    Assert.All(published, timeline => {
+      double beats = (timeline.TimeOriginMicros - startMicros) * bpm / 60_000_000;
+      double off = beats - Math.Round(beats);
+      Assert.True(Math.Abs(off) <= 0.125, $"The grid was put {off:F2} beats off at beat {beats:F1}.");
+    });
   }
 
   private static List<BeatDecision> Replay(FrameTrack track) {
