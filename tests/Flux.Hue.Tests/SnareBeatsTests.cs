@@ -91,6 +91,19 @@ public class SnareBeatsTests {
     Assert.Empty(this.expected);
   }
 
+  /// <summary>The first beat at the new tempo is a whole number of its beats after the last one, so only the tempo tells.</summary>
+  [Theory]
+  [InlineData(240, false)]
+  [InlineData(60, false)]
+  [InlineData(123, true)]
+  public void ATempoThatJumpsStartsAgainAndOneThatDriftsDoesNot(double bpm, bool kept) {
+    this.Play(24, OnTwoAndFour);
+
+    this.beats.Land(new BeatEvent(24, 1, IsBarAligned: true, bpm, (23 * BeatMicros) + (60_000_000 / bpm), Bar: 6));
+
+    Assert.Equal(kept, this.beats.Steady);
+  }
+
   [Fact]
   public void AnotherSourceStartsAgain() {
     this.Play(24, OnTwoAndFour);

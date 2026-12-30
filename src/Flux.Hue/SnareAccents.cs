@@ -44,8 +44,13 @@ internal sealed class SnareAccents {
   private bool calm;
   private int bars;
   private int turn;
-  private bool downbeat = true;
-  private bool onSnare;
+
+  /// <summary>
+  /// Whether the last beat is one the snare's lights leave to the others. Not once the snare is
+  /// no longer expected: with nothing to answer, they would only be missing from the beat.
+  /// </summary>
+  private bool between;
+
   private double? snareMicros;
 
   /// <summary>Whether the snare has lights of its own now, for whatever makes room for it.</summary>
@@ -75,9 +80,8 @@ internal sealed class SnareAccents {
   }
 
   /// <summary>Takes a beat, and on a downbeat passes the turn on when it is time.</summary>
-  internal void Land(double beatMicros, bool downbeat, bool onSnare) {
-    this.downbeat = downbeat;
-    this.onSnare = onSnare;
+  internal void Land(double beatMicros, bool downbeat, bool steady, bool onSnare) {
+    this.between = steady && !downbeat && !onSnare;
 
     if(onSnare) {
       this.snareMicros = beatMicros;
@@ -99,7 +103,7 @@ internal sealed class SnareAccents {
 
   /// <summary>A light's cut of the beat: less of one between the snares, for the lights that have the snare.</summary>
   internal double ShareOf(int light, double share) {
-    if(this.downbeat || this.onSnare || !this.HasTurn(light)) {
+    if(!this.between || !this.HasTurn(light)) {
       return share;
     }
 

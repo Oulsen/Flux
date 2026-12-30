@@ -15,10 +15,10 @@ public class SnareAccentsTests {
   public void OneLightInThreeLeavesTheKickAndTakesTheSnare() {
     this.Settle(6, LightMovement.Lively);
 
-    this.accents.Land(0, downbeat: false, onSnare: false);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: false);
     Assert.Equal([0, 3], HeldBack(6));
 
-    this.accents.Land(0, downbeat: false, onSnare: true);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: true);
     Assert.Empty(HeldBack(6));
     Assert.Equal([0, 3], Lifted(6));
   }
@@ -27,7 +27,7 @@ public class SnareAccentsTests {
   public void TheDownbeatReachesEveryLight() {
     this.Settle(6, LightMovement.Lively);
 
-    this.accents.Land(0, downbeat: true, onSnare: false);
+    this.accents.Land(0, downbeat: true, steady: true, onSnare: false);
 
     Assert.Empty(HeldBack(6));
   }
@@ -38,8 +38,8 @@ public class SnareAccentsTests {
     List<int[]> turns = [];
 
     for(int bar = 0; bar < 16; bar++) {
-      this.accents.Land(0, downbeat: true, onSnare: false);
-      this.accents.Land(0, downbeat: false, onSnare: false);
+      this.accents.Land(0, downbeat: true, steady: true, onSnare: false);
+      this.accents.Land(0, downbeat: false, steady: true, onSnare: false);
       turns.Add(this.HeldBack(6));
     }
 
@@ -55,10 +55,10 @@ public class SnareAccentsTests {
   public void ACalmRoomHoldsBackLessAndLiftsLess() {
     this.Settle(6, LightMovement.Calm);
 
-    this.accents.Land(0, downbeat: false, onSnare: false);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: false);
     Assert.Equal(0.5, this.accents.ShareOf(0, 1), 3);
 
-    this.accents.Land(0, downbeat: false, onSnare: true);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: true);
     Assert.Equal(0.85, this.accents.LiftOf(0, 0, PulseMs), 3);
   }
 
@@ -69,12 +69,25 @@ public class SnareAccentsTests {
   public void TooFewLightsMovementOffOrNoBackbeatHaveNone(int lights, LightMovement busy, bool steady) {
     this.Settle(lights, busy, steady);
 
-    this.accents.Land(0, downbeat: false, onSnare: true);
+    this.accents.Land(0, downbeat: false, steady, onSnare: steady);
     Assert.Empty(Lifted(lights));
 
-    this.accents.Land(0, downbeat: false, onSnare: false);
+    this.accents.Land(0, downbeat: false, steady, onSnare: false);
     Assert.Empty(HeldBack(lights));
     Assert.False(this.accents.Playing);
+  }
+
+  /// <summary>The accents take a second to go, and nobody is to miss the beat for them meanwhile.</summary>
+  [Fact]
+  public void ASnareNoLongerExpectedGivesItsLightsTheBeatBackAtOnce() {
+    this.Settle(6, LightMovement.Lively);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: false);
+    Assert.Equal([0, 3], HeldBack(6));
+
+    this.accents.Land(0, downbeat: false, steady: false, onSnare: false);
+
+    Assert.True(this.accents.Playing);
+    Assert.Empty(HeldBack(6));
   }
 
   [Fact]
@@ -84,7 +97,7 @@ public class SnareAccentsTests {
 
     this.accents.Step(Breakdown, steady: true, LightMovement.Lively, elapsedSeconds: 10);
 
-    this.accents.Land(0, downbeat: false, onSnare: true);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: true);
     Assert.Empty(Lifted(6));
     Assert.False(this.accents.Playing);
   }
@@ -96,7 +109,7 @@ public class SnareAccentsTests {
     this.accents.Resize([.. across.Select((x, index) => new LightPlacement(index + 1, 0) { Position = new LightPosition(x, 0, 0) })]);
     this.accents.Step(FullPart, steady: true, LightMovement.Lively, elapsedSeconds: 10);
 
-    this.accents.Land(0, downbeat: false, onSnare: true);
+    this.accents.Land(0, downbeat: false, steady: true, onSnare: true);
 
     Assert.Equal([-1, 0.2], Lifted(6).Select(light => across[light]).Order());
   }

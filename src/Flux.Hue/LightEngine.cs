@@ -467,7 +467,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
 
     this.movement.Land(downbeat, changed, this.hues.ColorRoll, beat.Bpm, settings.Movement);
     this.snareBeats.Land(beat);
-    this.snareAccents.Land(beat.ScheduledMicros, downbeat, this.snareBeats.OnSnare);
+    this.snareAccents.Land(beat.ScheduledMicros, downbeat, this.snareBeats.Steady, this.snareBeats.OnSnare);
   }
 
   /// <summary>What one frame decided before any light is painted, handed to each light.</summary>

@@ -41,6 +41,14 @@ internal sealed class SnareBeats {
   private const double SameGridBeats = 0.25;
 
   /// <summary>
+  /// How much the tempo may move from one beat to the next, as a share of it. A corrected half
+  /// tempo or another track can land on a whole number of beats all the same, and its beats
+  /// are not the ones that were heard. On recordings a tempo that held moved 3% at most, and
+  /// one that jumped 14% at least.
+  /// </summary>
+  private const double SameTempo = 0.1;
+
+  /// <summary>
   /// How many readings are kept: over a second at fifty frames a second, since a beat rendered
   /// late by the latency offset asks for sound that has already passed.
   /// </summary>
@@ -58,6 +66,7 @@ internal sealed class SnareBeats {
 
   private int? generation;
   private double? lastBeatMicros;
+  private double lastPeriod;
 
   /// <summary>
   /// Counts the beats, for which side each is on. Its own count and not the place in the bar:
@@ -112,7 +121,9 @@ internal sealed class SnareBeats {
     double beats = this.lastBeatMicros is { } last ? (beatMicros - last) / period : 0;
     int steps = (int)Math.Round(Math.Clamp(beats, 0, Memory + 1));
 
-    if(steps < 1 || steps > Memory || Math.Abs(beats - steps) > SameGridBeats) {
+    bool sameTempo = Math.Abs(period - this.lastPeriod) <= SameTempo * this.lastPeriod;
+
+    if(steps < 1 || steps > Memory || Math.Abs(beats - steps) > SameGridBeats || !sameTempo) {
       this.Forget();
       steps = 1;
     }
@@ -123,6 +134,7 @@ internal sealed class SnareBeats {
     }
 
     this.lastBeatMicros = beatMicros;
+    this.lastPeriod = period;
   }
 
   private double LoudnessBetween(double from, double until) {

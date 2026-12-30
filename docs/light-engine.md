@@ -243,7 +243,7 @@ the loudness of the last sixteen beats at 1.5 to 4 kHz, in the first fifth of ea
 compares the even ones with the odd. From 3 decibels apart the louder side is the snare's, until
 they are within 1.5. With less than that, or a snare on every beat, nothing changes in the
 room. It keeps its own count of the beats, since moving the downbeat does not move the snare,
-and starts again on another grid or another source.
+and starts again on another grid, a tempo that jumps by more than a tenth, or another source.
 
 Measured on six recordings: a steady answer in 70% of the full parts of a mix at 175 BPM and in
 81 to 94% of those of four tracks at 122 to 125, and the beat it named was the louder one 89%
