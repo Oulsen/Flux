@@ -278,6 +278,82 @@ public partial class HueStreamServiceTests {
     Assert.True(harness.Stream.Disposed);
   }
 
+  /// <summary>
+  /// The old handshake got through on the bridge although its start was stopped, so the bridge
+  /// calls the room busy, and that is Flux itself and no other application.
+  /// </summary>
+  [Fact]
+  public async Task AStartWaitsForARoomThatFluxItselfStillHolds() {
+    Harness harness = await HeldByAStoppedStartAsync(Quick);
+
+    Task<bool> second = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+    int seen = harness.Client.AreaCalls;
+    await WaitUntilAsync(() => harness.Client.AreaCalls >= seen + 2);
+    Assert.False(second.IsCompleted);
+    harness.Client.Areas = [Booth];
+
+    Assert.True(await second.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    Assert.True(harness.Service.Status().Running);
+
+    harness.Service.Stop();
+  }
+
+  [Fact]
+  public async Task AStartGivesUpOnARoomThatStaysBusyAfterAStop() {
+    Harness harness = await HeldByAStoppedStartAsync(Quick with { LetGo = TimeSpan.FromMilliseconds(200) });
+
+    Assert.False(await harness.Service.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Patience, TestContext.Current.CancellationToken));
+
+    Assert.Contains("another application", harness.Bridge.Connection.Message);
+  }
+
+  [Fact]
+  public async Task AStartIsRefusedAtOnceWhenAnotherApplicationTookTheRoomAfterAStop() {
+    Harness harness = await Harness.ReadyAsync();
+    harness.Service.Times = Quick with { LetGo = TimeSpan.FromHours(1) };
+    harness.Factory.Opening = () => harness.Client.Areas = [Ours];
+    Assert.True(await harness.Service.StartAsync(TestContext.Current.CancellationToken));
+
+    // Until the watch has seen the stream twice, so it knows which application Flux is.
+    int seen = harness.Client.AreaCalls;
+    await WaitUntilAsync(() => harness.Client.AreaCalls >= seen + 2);
+    harness.Service.Stop();
+    harness.Client.Areas = [Ours with { Streamer = Guid.NewGuid() }];
+
+    Assert.False(await harness.Service.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Patience, TestContext.Current.CancellationToken));
+
+    Assert.Contains("another application", harness.Bridge.Connection.Message);
+  }
+
+  /// <summary>The refused start never held the room, so the next one has nothing to wait for.</summary>
+  [Fact]
+  public async Task PressingStartAgainInARoomOfAnotherApplicationIsRefusedAtOnce() {
+    Harness harness = await Harness.ReadyAsync();
+    harness.Service.Times = Quick with { LetGo = TimeSpan.FromHours(1) };
+    harness.Client.Areas = [Theirs];
+    Assert.False(await harness.Service.StartAsync(TestContext.Current.CancellationToken));
+
+    Assert.False(await harness.Service.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Patience, TestContext.Current.CancellationToken));
+  }
+
+  /// <summary>A start that was stopped before the bridge answered, and a bridge that then calls the room busy.</summary>
+  private static async Task<Harness> HeldByAStoppedStartAsync(HueStreamService.RecoveryTimes times) {
+    Harness harness = await Harness.ReadyAsync();
+    harness.Service.Times = times;
+    TaskCompletionSource handshake = HoldHandshake(harness);
+    Task<bool> first = harness.Service.StartAsync(TestContext.Current.CancellationToken);
+    await WaitUntilAsync(() => harness.Factory.Opens == 1);
+
+    Task stopping = harness.Service.StopAsync();
+    Assert.False(await first.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    harness.Factory.Handshake = null;
+    handshake.SetResult();
+    await stopping.WaitAsync(Patience, TestContext.Current.CancellationToken);
+    harness.Client.Areas = [Ours];
+
+    return harness;
+  }
+
   private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
   private static async Task<Harness> StreamingWithThePumpHeldAsync() {

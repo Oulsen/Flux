@@ -1555,6 +1555,10 @@ handshake, and a page should treat the button as pending until `state.light`
 appears. Failure is bounded rather than open-ended - a handshake that has not
 completed within a few seconds is abandoned and answered as a refusal.
 
+A start right after a stop or a change of room can take longer. The bridge may go on calling
+the room busy for Flux's own last session, so Flux asks again for up to fifteen seconds after
+it ended before it answers that another application has the room.
+
 ### `stopStream`
 
 ```json

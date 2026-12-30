@@ -122,6 +122,12 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   private Task closing = Task.CompletedTask;
 
   /// <summary>
+  /// The last session taken off the service that had reached for the bridge, which may go on
+  /// calling its room busy for a while. Guarded by the gate.
+  /// </summary>
+  private Released? released;
+
+  /// <summary>
   /// What an open stream sends until something has an opinion about colour.
   ///
   /// A dim white rather than <see cref="HueColor.Black"/>, and the difference is not
@@ -371,6 +377,11 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     // ran, which is a large price for reading one boolean off a known address.
     await this.bridge.TryRefreshAreasAsync(cancellationToken).ConfigureAwait(false);
 
+    while(this.bridge.Connection.Areas.FirstOrDefault(area => area.Id == areaId) is { Streaming: true } held && this.IsLeftByFlux(held)) {
+      await Task.Delay(this.Times.Again, cancellationToken).ConfigureAwait(false);
+      await this.bridge.TryRefreshAreasAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     if(this.bridge.Connection.Areas.FirstOrDefault(area => area.Id == areaId) is not { } area) {
       this.logger.LogWarning("{Message}", Gone);
       this.bridge.Note(Gone);
@@ -391,6 +402,20 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     return true;
   }
 
+  /// <summary>
+  /// Whether a busy room is still held by a session Flux has just given up: a handshake that
+  /// got through after its start was stopped, or a close the bridge has not caught up with.
+  /// Refusing the start would blame another application for it.
+  /// </summary>
+  private bool IsLeftByFlux(HueArea area) {
+    lock(this.gate) {
+      return this.released is { } last
+        && last.AreaId == area.Id
+        && Stopwatch.GetElapsedTime(last.At) < this.Times.LetGo
+        && (last.Streamer is null || last.Streamer == area.Streamer);
+    }
+  }
+
   private const string Gone = "That room is no longer on the bridge. Choose another one.";
 
   private static string Busy(HueArea area) {
@@ -401,6 +426,8 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   /// Opens the session, and refuses to wait forever for one that is not coming.
   /// </summary>
   private async Task<IHueStream> OpenAsync(HueBridge located, HueCredentials keys, Session session, CancellationToken cancellationToken) {
+    session.Reached = true;
+
     Task<IHueStream> opening = this.factory.OpenAsync(located, keys, session.AreaId, cancellationToken);
 
     try {
@@ -483,6 +510,12 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
     if(leaving is not null) {
       this.closing = Task.WhenAll(this.closing, leaving.Closed.Task);
+
+      // A start that the pre-flight refused never held anything, and counting it would have
+      // the next one wait for a room that is somebody else's.
+      if(leaving.Reached) {
+        this.released = new Released(leaving.AreaId, leaving.Streamer, Stopwatch.GetTimestamp());
+      }
     }
 
     this.current = null;
@@ -739,6 +772,12 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     return ordered;
   }
 
+  /// <summary>What a session leaves behind when it is taken off the service.</summary>
+  /// <param name="AreaId">Its room.</param>
+  /// <param name="Streamer">The bridge's id for Flux, or null when the session ended before it was learned.</param>
+  /// <param name="At">When, as a stopwatch timestamp.</param>
+  private sealed record Released(Guid AreaId, Guid? Streamer, long At);
+
   /// <summary>
   /// One attempt at streaming, and the identity that decides whether it still owns the
   /// service.
@@ -779,6 +818,9 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     /// waits on it runs elsewhere, not on the thread that sets it.
     /// </summary>
     public TaskCompletionSource Closed { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Whether a handshake was begun, from which the bridge may call the room busy.</summary>
+    public bool Reached { get; set; }
 
     /// <summary>Whether the attempt ended before its handshake did, which cannot be cancelled.</summary>
     public bool HandshakeGoesOn { get; set; }
