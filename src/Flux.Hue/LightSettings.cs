@@ -109,16 +109,16 @@ namespace Flux.Hue;
 /// honoured regardless; the bulbs simply stop resolving it.
 /// </param>
 /// <param name="FollowPhrases">
-/// Whether a phrase starting changes the colour and restarts the
-/// <paramref name="ColorChangeBars"/> count, when the track playing has phrases.
+/// Whether the colour follows the parts of the track: a phrase starting changes it and
+/// restarts the <paramref name="ColorChangeBars"/> count, and where no phrase is playing the
+/// sections heard do, by <see cref="SectionColors"/>.
 ///
 /// Flux's own, since the scene had no phrases to follow, and on by default because the
 /// count it corrects is usually wrong without it: the count runs from the bar anchor,
 /// which rekordbox sets at the downbeat nearest the playhead whenever a track loads, the
 /// master changes or the playhead jumps, so it rarely starts where a phrase does, and a
 /// chorus gets its colour a bar or three late. Inside a phrase the count runs as before.
-/// Off, or with nothing offering phrases - Link or audio alone, a track whose phrases do
-/// not fit its grid - the colours change on the bar interval alone.
+/// Off, or with neither phrases nor audio, the colours change on the bar interval alone.
 /// </param>
 /// <param name="Movement">
 /// How busy the room is on top of the beat, see <see cref="LightMovement"/>. Flux's own.

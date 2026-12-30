@@ -16,14 +16,12 @@
     light: LightData | null;
     /** Whether Flux is getting a dropped stream back, which a stop calls off. */
     reopening: boolean;
-    /** Whether the beat source names phrases, for the control that follows them. */
-    phrases: boolean;
     setEngine: (change: Partial<HueEngineData>) => void;
     startStream: () => void;
     stopStream: () => void;
   }
 
-  const { hue, engine, light, reopening, phrases, setEngine, startStream, stopStream }: Props = $props();
+  const { hue, engine, light, reopening, setEngine, startStream, stopStream }: Props = $props();
 
   const streaming = $derived(light !== null);
   const wanted = $derived(streaming || reopening);
@@ -67,7 +65,7 @@
     {/if}
   </div>
 
-  <LightEngineControls {engine} {setEngine} {phrases} />
+  <LightEngineControls {engine} {setEngine} />
 </div>
 
 <style>

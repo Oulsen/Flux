@@ -118,8 +118,8 @@ Around them:
 
 - **Phrases.** With rekordbox, a new phrase (Intro, Chorus, Down) changes the
   colour on the track's structure rather than a bar or three off it, and the
-  phrase playing is named on the stage. Works under Link too; a switch turns it
-  off.
+  phrase playing is named on the stage. Works under Link too; the switch
+  "follow the music" turns it off.
 - **Setting bar 1.** Link and audio carry no downbeat, so it comes from a tap on
   the page or a cue press on a DDJ-FLX10. A cue press only counts from a deck
   whose fader is up, so previewing in headphones does not move the grid. Under
@@ -140,7 +140,9 @@ Around them:
 - **Back after a dropout.** When the bridge drops the stream, the page says so and
   Flux opens it again by itself. A room that another app has taken over is left
   alone.
-- **Per-bulb light.** A new hue every few bars, landing on the downbeat.
+- **Per-bulb light.** A new hue every few bars, landing on the downbeat. A breakdown
+  holds one hue, and the kick coming back always brings a new one; a switch turns that
+  off.
   Brightness pulses on the beat and fades: the whole room on the downbeat, then
   a smaller pulse moving outward through the room over the rest of the bar, and
   less again in a passage quieter than the rest of the track. In a full part
