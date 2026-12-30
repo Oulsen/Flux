@@ -32,12 +32,12 @@ public class BreakFollowTests {
       return lights;
     }
 
-    harness.Heard.Bands = new SpectrumLevels(Kick: 1, Mids: 0.5, Highs: 0.5);
+    harness.Heard.Bands = new SpectrumLevels(Kick: 1, Mids: 0.9, Highs: 0.9);
     HueColor[] playing = Play(4000);
     Assert.True(Brightness(playing[4]) < 0.2, $"A steady band lifted its light to {Brightness(playing[4]):F3} between beats while the kick played.");
 
-    // The break, a whole number of bars long, so the next read is on a downbeat.
-    harness.Heard.Bands = new SpectrumLevels(Kick: 0.1, Mids: 0.5, Highs: 0.5);
+    // The break, as loud as what came before and a whole number of bars long, so the next read is on a downbeat.
+    harness.Heard.Bands = new SpectrumLevels(Kick: 0.1, Mids: 0.9, Highs: 0.9);
     Play(6000);
 
     HueColor[] downbeat = Play(100);

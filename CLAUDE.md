@@ -46,7 +46,8 @@ breakdown, buildup, full part and phrase hit do (`SectionDetector.cs`,
 `SectionLook.cs`), every number of the movements across the room
 (`RoomMovement.cs`) and what each `LightMovement` changes of them, when a heard section
 changes the colour (`SectionColors.cs`), which beats the snare is expected on and what its
-lights do (`SnareBeats.cs`, `SnareAccents.cs`), the break follow and wave (`ContourShare`,
+lights do (`SnareBeats.cs`, `SnareAccents.cs`), how the room follows the loudness of a
+passage (`PassageLevel.cs`), the break follow and wave (`ContourShare`,
 `SwellBase`, `WaveWidth`) and the lift smoothing in `BreakFollow.cs`, the hat, sub and snare
 bands (`HatLowHz`, `HatHighHz`, `SubLowHz`, `SubHighHz`, `SnareLowHz`, `SnareHighHz`) in
 `AudioConstants.cs`, which the beat detector never reads, and the six

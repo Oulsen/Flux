@@ -79,6 +79,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private readonly RoomMovement movement = new();
   private readonly SnareBeats snareBeats = new();
   private readonly SnareAccents snareAccents = new();
+  private readonly PassageLevel passage = new();
 
   /// <summary>
   /// The timestamp of a downbeat just set by an alignment, handed over by
@@ -229,6 +230,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     RoomSound? sound = this.Hear(heard, elapsedSeconds);
 
     this.snareBeats.Listen(clockMicros, heard);
+    this.passage.Listen(heard, elapsedSeconds);
     this.Consume(now, settings, sound?.KickPresence);
     this.pulse.Settle(sound is { Playing: true }, elapsedSeconds);
     this.heardKicks.Listen(now, clockMicros, sound, this.timing, settings.PulseMs);
@@ -241,9 +243,9 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     this.sectionColors.Listen(this.section.Heard, elapsedSeconds);
     double accentDrive = SectionLook.AccentDrive(look);
     Envelope beat = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, accentDrive);
-    Envelope envelope = SectionLook.Shape(
-      beat with { Heard = this.heardKicks.DriveOf(now, settings.PulseMs, sound, accentDrive) },
-      look);
+    Envelope envelope = this.passage.Shape(
+      SectionLook.Shape(beat with { Heard = this.heardKicks.DriveOf(now, settings.PulseMs, sound, accentDrive) }, look),
+      beat.Ceiling);
 
     // After everything above rather than instead of it, so the hue keeps sliding and
     // the bands keep being heard through a flash: the room between flashes is the
@@ -287,6 +289,8 @@ internal sealed class LightEngine: ILightSource, IHostedService {
         frame.Now, lights.Length, this.hues.ColorRoll, frame.Settings.Movement, frame.Look.Ceiling, this.snareAccents.Playing);
     }
 
+    this.passage.Resize(lights);
+    this.passage.Step(frame.ElapsedSeconds);
     this.breakFollow.Resize(lights.Length);
     this.breakFollow.Track(frame.Sound?.KickPresence ?? 1, frame.ElapsedSeconds);
     double? wavePosition = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum);
@@ -308,11 +312,13 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       bandShare,
       frame.Look);
     double heardShare = SectionLook.ShareOf(takesPulse: true, bandShare, frame.Look);
-    share = this.snareAccents.ShareOf(index, this.movement.ShareOf(index, share, heardShare));
+    share = this.passage.ShareOf(index, this.snareAccents.ShareOf(index, this.movement.ShareOf(index, share, heardShare)));
+    heardShare = this.passage.ShareOf(index, heardShare);
 
     double follow = this.breakFollow.FollowOf(frame.Sound?.Swell, at, travel, wavePosition);
     double target = Math.Max(BeatPulse.Shimmer(frame.Sound?.Transient, at), follow);
     double lift = Math.Max(this.breakFollow.Smooth(index, target, frame.ElapsedSeconds), this.sparkles.LiftOf(index, frame.Now));
+    lift = this.passage.LiftOf(index, lift);
     double? buildWave = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum, frame.Look.WaveCycles);
     lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, at, buildWave));
     lift = Math.Max(lift, this.movement.GlowOf(index));
@@ -457,6 +463,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     this.sectionColors.Land(downbeat || anchored, changed);
     if(changed) {
       this.hues.Pick(settings.Palette, colorCount);
+      this.passage.TakeTurns();
 
       // Only on a downbeat: a change on every beat would turn the travel round inside
       // the bar it is travelling through, which is no direction at all.

@@ -531,7 +531,15 @@ travelling pulse does not reach. Which part is playing is heard from the audio, 
 seconds late, or read from rekordbox's phrases where a track has a "Down" or an "Up". No
 message says which one it is.
 
-**None of these reaches the floor itself.** All spend the range above it,
+**A passage quieter than the track is dimmer, and fewer lights play it.** Within 3 dB of the
+loudest the track has been, a reference that forgets at a tenth of a decibel a second, the
+room is whole. From 12 dB under it the room keeps 65% of its brightness, resting level
+included, and a third of the lights, two at least and spread over the room, take the beat and
+the lift; the others hold a glow of about an eighth of the range that follows the music a
+little. Louder is answered within a beat and quieter over some three seconds, other lights
+take over at every colour change, and four seconds without music give the whole room back.
+
+**Nothing else reaches the floor itself.** All the rest spend the range above it,
 and the floor is never zero while a stream is open - a light that goes out is
 indistinguishable from one that has stopped receiving anything. A `brightness` of 0
 is still black, because that is a blackout and somebody asking for no light should
@@ -545,7 +553,7 @@ session opened against, and it is still sent on every frame: a page that connect
 mid-show cannot be told to wait for a message it already missed.
 
 **A light whose band is silent falls back to the room's resting level and never to
-black.** The spectrum scales the pulse above the floor and never the floor itself,
+black.** A light's band scales the pulse above the floor and never the floor itself,
 for the reason the floor exists at all - a light that goes out is indistinguishable
 from a light that has stopped receiving anything.
 

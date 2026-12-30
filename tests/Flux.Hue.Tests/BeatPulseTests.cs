@@ -104,11 +104,11 @@ public class BeatPulseTests {
   public void ABreakWithItsBassStillInDoesNotPulseHalfAMinuteIn() {
     EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
 
-    harness.Heard.Bands = new SpectrumLevels(Kick: 1, Mids: 0.8, Highs: 0.5);
+    harness.Heard.Bands = new SpectrumLevels(Kick: 1, Mids: 0.95, Highs: 0.5);
     harness.Engine.Render();
 
     // About eighteen decibels under the kick, for thirty seconds.
-    harness.Heard.Bands = new SpectrumLevels(Kick: 0.55, Mids: 0.8, Highs: 0.5);
+    harness.Heard.Bands = new SpectrumLevels(Kick: 0.55, Mids: 0.95, Highs: 0.5);
     for(int frame = 0; frame < 1500; frame++) {
       harness.Clock.Advance(TimeSpan.FromMilliseconds(20));
       harness.Engine.Render();

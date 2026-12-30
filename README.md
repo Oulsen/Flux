@@ -156,6 +156,11 @@ Around them:
   hi-hat or cymbal hit outside a breakdown sparkles one bulb. A beat without a kick
   under it does not pulse: through a break the room swells with the voice and instruments while a
   soft wave sweeps it once a bar.
+- **Quiet and loud.** A passage quieter than the rest of the track is dimmer and
+  played by fewer bulbs, a third of them at the quietest, while the others hold a
+  soft glow. More join as the music grows, and a loud moment gets the whole room at
+  once. It goes by the track and not by the volume, so a quietly mastered track
+  still gets a full show.
 - **Before there is a tempo.** With music playing and no beat to follow yet, or
   when the tempo is lost, the whole room pulses on the kicks Flux hears until
   the beat takes over.

@@ -47,7 +47,7 @@ internal sealed class BandDynamics {
   /// nothing is happening in produces nothing. Deliberately not a silence *gate* for the
   /// room as a whole, which is the beat-energy envelope's question.
   /// </summary>
-  private const double SilentBelow = 0.02;
+  internal const double SilentBelow = 0.02;
 
   /// <summary>
   /// How long the room's reference loudness takes to fall to a tenth, with nothing
@@ -618,7 +618,7 @@ internal sealed class BandDynamics {
   /// A band's energy as decibels up its scale, which is the form two passages are
   /// compared in - see <see cref="SpectrumLevels.DecibelSpan"/> for why the square root.
   /// </summary>
-  private static double DecibelsOf(double energy) {
+  internal static double DecibelsOf(double energy) {
     return Math.Sqrt(Math.Max(energy, 0)) * SpectrumLevels.DecibelSpan;
   }
 

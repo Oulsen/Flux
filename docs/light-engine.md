@@ -21,6 +21,7 @@ The looks are parts it calls, each declaring its own constants:
 | `Sparkles` | What a hi-hat looks like in the room. |
 | `SnareBeats` | Which beats the snare is expected on. |
 | `SnareAccents` | Which lights have the snare, and what they do on the beats between. |
+| `PassageLevel` | How bright a passage is against the rest of the track, and how many lights play it. |
 | `BreakFollow` | What the room does once the kick has gone: the follow, the wave, the lift smoothing. |
 | `ColorChanges` | Which beats change the colour. |
 | `SectionColors` | The colour changes that go by what is heard, where there are no phrases. |
@@ -302,6 +303,47 @@ With silence, or no audio, and no beat yet, the lights stay full, which says tha
 is open. With music playing they start from their resting level instead. Music that stops before
 there was a beat leaves them there for four seconds, since a track can have a gap in it, and
 then they come back to full over a second.
+
+## Quiet and loud
+
+The gates decide whether a beat counts and the section look holds a breakdown back, but the
+passages between those two looked alike. In recordings run through the engine at a pulse depth
+of 80, a passage 6 to 12 decibels under the track's loudest, with no kick, was at 0.38 of full on
+average against 0.42 for one that was as loud as the track, and every light took part in both.
+
+`PassageLevel` measures the loudest of the three bands in decibels under the loudest the track
+has been, and does two things with it, whole within 3 decibels and as far as they go from 12:
+
+- **Brightness.** The room is scaled to 0.65 at the quietest, both ends of its range. Lowering
+  only the ceiling would leave a shallow pulse nothing to show itself in.
+- **How many lights play.** From all of them down to a third, two at least. The others hold a glow
+  of 0.12 of a full pulse, or 0.35 of what they would follow where that is more, so the wave
+  through a break still passes the whole room. The ones that play are spread over the room, and
+  others take over at every colour change.
+
+| Decibels under the loudest, no kick, mix at 175 BPM | Average before | Average now |
+|---|---|---|
+| 0 to 2 | 0.43 | 0.42 |
+| 4 to 6 | 0.40 | 0.35 |
+| 6 to 9 | 0.39 | 0.31 |
+| 9 to 12 | 0.38 | 0.25 |
+| 12 and more | 0.30 | 0.19 |
+
+Five house takes moved the same way. Full parts are as they were, 0.51 and 0.50 on average, and
+a kick is hardly ever in a passage more than 4 decibels under.
+
+**Up at once, down slowly.** The level takes a louder moment immediately and the lights ease to it
+in a tenth of a second. Down it goes 3 decibels a second. A time constant was tried first and
+sagged between the kicks of a track that has little else, because it falls faster the deeper the
+gap is.
+
+**It goes by the track.** The reference falls a tenth of a decibel a second, as the kick's does, so
+a break stays quiet for its length and a quieter track after a loud one has the whole room back
+within about a minute. The cost is at the start: with nothing louder heard yet, a quiet intro
+gets the whole room. A stop inside a track holds the level, and after four seconds without
+music, or with another source, the track is forgotten.
+
+All of it is Flux's own, reasoned from those recordings, and was seen in a room once and found good.
 
 ## Hearing sections
 
