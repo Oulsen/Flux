@@ -12,6 +12,7 @@ what went wrong; it is fixed in the version it is listed under.
 - (BUG) The lights miss the kick in tracks whose bass never stops
 - (BUG) The lights stand still until Flux has found the tempo
 - (BUG) The tempo drifts in drum and bass and other broken beats
+- (BUG) Pressing start right after a stop or a room change can do nothing
 
 ## v0.7.0
 

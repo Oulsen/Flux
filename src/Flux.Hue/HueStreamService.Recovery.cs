@@ -216,9 +216,8 @@ public sealed partial class HueStreamService {
       }
 
       // Under the lock, because the pump disposes this once it has been through it.
+      this.Release();
       session.Cancellation.Cancel();
-      this.current = null;
-      this.running = false;
 
       return true;
     }

@@ -262,8 +262,8 @@ public partial class HueStreamServiceTests {
 
     Assert.True(await harness.Bridge.SelectAreaAsync(Lounge.Id, TestContext.Current.CancellationToken));
 
-    await WaitUntilAsync(() => !harness.Service.Status().Running);
-    Assert.True(harness.Stream.Disposed);
+    await WaitUntilAsync(() => harness.Stream.Disposed);
+    Assert.False(harness.Service.Status().Running);
   }
 
   /// <summary>
@@ -280,8 +280,8 @@ public partial class HueStreamServiceTests {
 
     await harness.Bridge.ForgetAsync(TestContext.Current.CancellationToken);
 
-    await WaitUntilAsync(() => !harness.Service.Status().Running);
-    Assert.True(harness.Stream.Disposed);
+    await WaitUntilAsync(() => harness.Stream.Disposed);
+    Assert.False(harness.Service.Status().Running);
   }
 
   /// <summary>
