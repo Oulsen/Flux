@@ -12,7 +12,8 @@ session, or by listening to the music, and streams light to a Hue entertainment
 area at 50 frames a second.
 
 - **Lights that follow the track**, not only the beat: pulses on the kick, a swell
-  through a break, sparkles on the hi-hats, and a new colour on the phrase
+  through a break, lights of its own for the snare, sparkles on the hi-hats, and a
+  new colour on the phrase
 - **The bar is right without a tap** when rekordbox plays: Flux reads it from the
   track's own beatgrid
 - **Every bulb its own light**, by its place in the room
@@ -147,11 +148,13 @@ Around them:
   a smaller pulse moving outward through the room over the rest of the bar, and
   less again in a passage quieter than the rest of the track. In a full part
   those smaller pulses hit harder and move across the room by where the bulbs
-  stand, in a movement that keeps changing.
+  stand, in a movement that keeps changing. When a snare or clap keeps coming on
+  every other beat, one bulb in three leaves the kick to the others and lights up
+  on the snare, and every four bars other bulbs take that over.
   Each bulb follows the part of the spectrum nearest its place in the room, so a
   kick punches in the middle and voices and leads lift the corners, and a
-  hi-hat or cymbal hit sparkles one bulb. A beat without a kick under it does not
-  pulse: through a break the room swells with the voice and instruments while a
+  hi-hat or cymbal hit outside a breakdown sparkles one bulb. A beat without a kick
+  under it does not pulse: through a break the room swells with the voice and instruments while a
   soft wave sweeps it once a bar.
 - **Before there is a tempo.** With music playing and no beat to follow yet, or
   when the tempo is lost, the whole room pulses on the kicks Flux hears until

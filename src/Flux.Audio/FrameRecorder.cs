@@ -25,6 +25,7 @@ namespace Flux.Audio;
 /// </param>
 /// <param name="Hats">The hi-hat band's raw power in decibels. Defaults to silence: no hats.</param>
 /// <param name="Sub">The sub band's raw power in decibels, defaulted to silence on the same terms.</param>
+/// <param name="Snare">The snare band's raw power in decibels, defaulted to silence on the same terms.</param>
 internal sealed record RecordedFrame(
   double T,
   int Rate,
@@ -34,7 +35,8 @@ internal sealed record RecordedFrame(
   int[] Bins,
   int Gen = 0,
   double Hats = SpectrumLevels.SilentDb,
-  double Sub = SpectrumLevels.SilentDb);
+  double Sub = SpectrumLevels.SilentDb,
+  double Snare = SpectrumLevels.SilentDb);
 
 /// <summary>
 /// Source-generated so the format is one declaration rather than a serializer
@@ -67,7 +69,8 @@ internal static class FrameRecording {
         frame.Bins,
         frame.Generation,
         frame.HatsDb,
-        frame.SubDb),
+        frame.SubDb,
+        frame.SnareDb),
       RecordingJson.Default.RecordedFrame);
   }
 
@@ -96,7 +99,8 @@ internal static class FrameRecording {
         recorded.Highs,
         recorded.Gen,
         recorded.Hats,
-        recorded.Sub);
+        recorded.Sub,
+        recorded.Snare);
     }
   }
 }

@@ -30,6 +30,10 @@ namespace Flux.Audio;
 /// Sub band raw power in decibels, for the lights only (see <see cref="AudioConstants.SubLowHz"/>).
 /// Defaulted like <paramref name="HatsDb"/>.
 /// </param>
+/// <param name="SnareDb">
+/// Snare band raw power in decibels, for the lights only (see <see
+/// cref="AudioConstants.SnareLowHz"/>). Defaulted like <paramref name="HatsDb"/>.
+/// </param>
 internal sealed record SpectrumFrame(
   double TimestampMicros,
   int SampleRate,
@@ -39,7 +43,8 @@ internal sealed record SpectrumFrame(
   double Highs,
   int Generation = 0,
   double HatsDb = SpectrumLevels.SilentDb,
-  double SubDb = SpectrumLevels.SilentDb);
+  double SubDb = SpectrumLevels.SilentDb,
+  double SnareDb = SpectrumLevels.SilentDb);
 
 /// <summary>
 /// Where the analyzer gets its audio.

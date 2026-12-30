@@ -229,8 +229,9 @@ export interface HueEngineData {
    */
   followPhrases: boolean;
   /**
-   * How busy the room is on top of the beat: the movements across it in a full part and the
-   * hi-hats' sparkles. The kick, the downbeat, breakdowns and drops are the same in all three.
+   * How busy the room is on top of the beat: the movements across it in a full part, the
+   * snare's own lights and the hi-hats' sparkles. The downbeat, breakdowns and drops are the
+   * same in all three, and so is the kick in the lights that do not have the snare.
    */
   movement: HueMovement;
 }

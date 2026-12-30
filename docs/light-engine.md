@@ -19,6 +19,8 @@ The looks are parts it calls, each declaring its own constants:
 | `RoomMovement` | The chases and sweeps across the room in a full part. |
 | `StrobeFlash` | When the strobe is white, and what white is. |
 | `Sparkles` | What a hi-hat looks like in the room. |
+| `SnareBeats` | Which beats the snare is expected on. |
+| `SnareAccents` | Which lights have the snare, and what they do on the beats between. |
 | `BreakFollow` | What the room does once the kick has gone: the follow, the wave, the lift smoothing. |
 | `ColorChanges` | Which beats change the colour. |
 | `SectionColors` | The colour changes that go by what is heard, where there are no phrases. |
@@ -183,7 +185,8 @@ no line left, a single lamp among them, has no movement and pulses as it would w
 
 **How busy it is** is the `Movement` setting, and calm is the default: seen in a room for the
 first time, in a mix at 175 BPM, the changing was right and everything together was too busy.
-The kick, the downbeat, breakdowns and drops are the same in all three.
+The downbeat, breakdowns and drops are the same in all three, and so is the kick in the lights
+that do not have the snare.
 
 | | Off | Calm | Lively |
 |---|---|---|---|
@@ -191,7 +194,9 @@ The kick, the downbeat, breakdowns and drops are the same in all three.
 | What the other lights keep of their cut | - | 0.6 | 0.2 |
 | Glow, of a full pulse | - | 0.15 | 0.25 |
 | Bars to cross the room from 140 BPM | - | 2 | chase 2, sweep 1 |
-| Hi-hat sparkles | every hat | at most two a second | every hat |
+| Hi-hat sparkles | every hat | at most two a second, one beside a snare | every hat |
+| The snare's lights on the snare, of a full pulse | - | 0.85 | 1 |
+| What they keep of the beats between | - | 0.5 | 0.2 |
 
 Under 140 BPM every movement crosses the room in one bar. At 175 a beat lasts a third of a
 second, and a chase that jumps on each of them is too fast to follow.
@@ -222,6 +227,42 @@ in the order the stage draws them, so there it can.
 
 Every number here is Flux's own and reasoned. In the room, chases and sweeps at one bar in fast
 music with every sparkle were too busy, and calm and lively as they are now were found fine.
+
+## The snare's lights
+
+Everything above is driven by the kick, so a track with a hard backbeat looked like one
+without. An accent on top of the kick in every light would only be more light, and the room
+was found too busy once already. So the snare gets lights that give something up for it: in a
+full part one light in three keeps less of the beats between and takes a whole pulse on the
+snare's, which reads as a second voice. The downbeat still reaches every light.
+
+**The snare is expected and not answered.** A hit is known a few hundredths of a second after
+it sounded, late next to lights that land on the grid, and a stab or a voice in the same band
+looks the same. A backbeat, though, stays on every other beat for minutes. `SnareBeats` holds
+the loudness of the last sixteen beats at 1.5 to 4 kHz, in the first fifth of each, and
+compares the even ones with the odd. From 3 decibels apart the louder side is the snare's, until
+they are within 1.5. With less than that, or a snare on every beat, nothing changes in the
+room. It keeps its own count of the beats, since moving the downbeat does not move the snare,
+and starts again on another grid, a tempo that jumps by more than a tenth, or another source.
+
+Measured on six recordings: a steady answer in 70% of the full parts of a mix at 175 BPM and in
+81 to 94% of those of four tracks at 122 to 125, and the beat it named was the louder one 89%
+and 91 to 98% of the time. A track at 174 BPM has an answer a quarter of the time. Rendering
+the lights a quarter of a second early makes no difference. `docs/audio-constants.md` has the
+band.
+
+**Who has it.** Lights are ranked from left to right and every third one has the turn, so they
+are spread over the room, and every four bars it goes to the next. A snare on every other beat
+is at most twice a bar, so a roll or a fill can never make the room flicker. Under three lights
+there is none of it: with two, half the room would skip the kick.
+
+**The hats make room.** A calm room sparkles at most once a second while the snare has its
+lights, and no room sparkles while a breakdown holds it back: under nine tenths of the ceiling,
+so near the top of a buildup the hats are back. In a calm room of five, over five recorded
+passages, one light rising by itself went from 0.5 to 1.3 times a second down to 0.4 to 0.9.
+
+All of it is Flux's own. What is not measured above is reasoned, and was seen in a room once and
+found fine.
 
 ## Without a beat grid
 

@@ -96,12 +96,16 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
   private (int Low, int High) highBand;
   private (int Low, int High) hatBand;
   private (int Low, int High) subBand;
+  private (int Low, int High) snareBand;
 
   /// <summary>The hat band's raw power in decibels for the window just transformed. See <see cref="AudioConstants.HatLowHz"/>.</summary>
   private double hatsDb = SpectrumLevels.SilentDb;
 
   /// <summary>The sub band's raw power in decibels for the window just transformed. See <see cref="AudioConstants.SubLowHz"/>.</summary>
   private double subDb = SpectrumLevels.SilentDb;
+
+  /// <summary>The snare band's raw power in decibels for the window just transformed. See <see cref="AudioConstants.SnareLowHz"/>.</summary>
+  private double snareDb = SpectrumLevels.SilentDb;
 
   private SpectrumFrame? latest;
   private double measuredFps;
@@ -298,7 +302,8 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
       SpectrumScale.BandEnergy(this.spectrum, this.highBand.Low, this.highBand.High),
       this.generation,
       this.hatsDb,
-      this.subDb);
+      this.subDb,
+      this.snareDb);
 
     Volatile.Write(ref this.latest, frame);
     Interlocked.Increment(ref this.frames);
@@ -329,6 +334,7 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
 
     double hatPower = 0;
     double subPower = 0;
+    double snarePower = 0;
 
     for(int bin = 0; bin < this.spectrum.Length; bin++) {
       double real = this.transform[bin].X;
@@ -344,6 +350,10 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
         subPower += magnitude * magnitude;
       }
 
+      if(bin >= this.snareBand.Low && bin < this.snareBand.High) {
+        snarePower += magnitude * magnitude;
+      }
+
       this.smoothed[bin] = (this.smoothed[bin] * AudioConstants.SpectrumSmoothing)
         + (magnitude * (1.0 - AudioConstants.SpectrumSmoothing));
 
@@ -352,6 +362,7 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
 
     this.hatsDb = PowerDb(hatPower, this.hatBand);
     this.subDb = PowerDb(subPower, this.subBand);
+    this.snareDb = PowerDb(snarePower, this.snareBand);
   }
 
   /// <summary>A band's mean raw power in decibels, floored at <see cref="SpectrumLevels.SilentDb"/>.</summary>
@@ -369,6 +380,7 @@ internal sealed partial class SpectrumAnalyzer: IHostedService, IDisposable {
     this.highBand = SpectrumScale.BandRange(AudioConstants.HighLowHz, AudioConstants.HighHighHz, rate);
     this.hatBand = SpectrumScale.BandRange(AudioConstants.HatLowHz, AudioConstants.HatHighHz, rate);
     this.subBand = SpectrumScale.BandRange(AudioConstants.SubLowHz, AudioConstants.SubHighHz, rate);
+    this.snareBand = SpectrumScale.BandRange(AudioConstants.SnareLowHz, AudioConstants.SnareHighHz, rate);
     this.bandsForRate = rate;
 
     this.log.LogInformation(

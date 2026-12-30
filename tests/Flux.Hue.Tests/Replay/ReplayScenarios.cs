@@ -223,6 +223,26 @@ internal static class ReplayScenarios {
   }
 
   /// <summary>
+  /// A full part with a snare on every second beat, long enough for it to be learned and for
+  /// its lights to take two turns, then a break with neither snare nor hats.
+  /// </summary>
+  internal static IReadOnlyList<string> WithASnare(LightMovement busy) {
+    LightSettings look = new LightSettings(LightPalette.Random, ColorChangeBars: 8, PulseMs: 240, Movement: busy);
+    ReplayRig rig = new ReplayRig(new ReplaySetup(look, OffsetMs: 80, Seed: 23));
+    rig.StandingRoom(6);
+
+    List<ReplayStep> score = ReplayScores.Track(
+      seed: 8,
+      quantum: 4,
+      sections: [
+        new Section(Passage.Drop, 26, Snare: true),
+        new Section(Passage.Break, 4),
+      ]);
+
+    return rig.Play(score);
+  }
+
+  /// <summary>
   /// A stall of the render loop, after which the scheduler's backlog arrives at once:
   /// more beats than the engine keeps, every one of them already due.
   /// </summary>

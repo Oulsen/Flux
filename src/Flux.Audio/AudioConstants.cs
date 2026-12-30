@@ -144,6 +144,18 @@ internal static class AudioConstants {
   public const double SubHighHz = 100;
 
   /// <summary>
+  /// The band the lights hear a snare or a clap in: 1.5 to 4 kHz.
+  ///
+  /// <b>For the light engine only; the beat detector never reads it.</b> Above the body of
+  /// a kick and most of its click, and below the hats. Measured raw, like the hat band. See
+  /// <c>docs/audio-constants.md</c>, "A band for the lights".
+  /// </summary>
+  public const double SnareLowHz = 1500;
+
+  /// <inheritdoc cref="SnareLowHz"/>
+  public const double SnareHighHz = 4000;
+
+  /// <summary>
   /// The bottom of the decibel range a bin is scaled over.
   ///
   /// This pair is the only number in the file measured against this rig rather

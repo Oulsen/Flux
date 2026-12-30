@@ -466,7 +466,15 @@ beat grid, brighter as the music swells, up to six tenths in all. As the kick co
 back the beat takes over. **A
 hi-hat or cymbal hit sparkles one light** for about 160 ms, up to three quarters,
 from a band at 6 to 14 kHz that is measured for the lights only and never sent.
-With `movement` at `calm` only some of them do, at most two a second.
+With `movement` at `calm` only some of them do, at most two a second, and none do while
+a breakdown holds the room back.
+
+**A snare or clap on every other beat gets lights of its own** in a full part: one in
+three, spread over the room, takes less of the beats between and a whole pulse on the
+snare's, and every four bars other lights have that turn. Which beats are the snare's is
+learned over the last sixteen, from a band at 1.5 to 4 kHz that is not sent either, so it
+lands with the beat and not after it. The downbeat still reaches every light. A room of
+fewer than three lights has none of this, and neither has `movement` at `off`.
 
 **The pulse answers the music and not only the grid**, and it does so in two ways at
 once because they are two different questions.
@@ -1791,10 +1799,11 @@ where a light sits and never of its channel id or its position in the array.
 **`movement` sets what is added to the beat and leaves the beat alone.** In a full part of
 the track, `lively` sends chases and sweeps across the room by where the lights stand, and
 every hi-hat sparkles a light. `calm` keeps only the sweeps, softer and slower in fast music,
-and sparkles on fewer hats. `off` has no movement by where the lights stand: the beats after
+and sparkles on fewer hats. A steady snare gets lights of its own in both, softer in `calm`.
+`off` has no lights for the snare and no movement by where the lights stand: the beats after
 the downbeat travel from the centre outward, as in a room whose lights are all in one place,
-and every hi-hat sparkles. The kick, the downbeat, breakdowns and drops are the same in all
-three; `pulseDepth` is what softens those.
+and every hi-hat sparkles. The downbeat, breakdowns and drops are the same in all three,
+and so is the kick in the lights that do not have the snare; `pulseDepth` is what softens those.
 
 **Both zeroes read backwards and both are deliberate.** `colorChangeBars` of 0
 does not stop the colours changing, it removes the interval, so they change as

@@ -203,6 +203,35 @@ public class SpectrumAnalyzerTests {
     Assert.True(inside - outside > 40, $"A 60 Hz tone read {inside:F1} dB in the sub band and a 1 kHz one {outside:F1} dB.");
   }
 
+  /// <summary>
+  /// The snare band hears a tone inside it, and neither one from a kick's click below it nor
+  /// one from a hat above it.
+  /// </summary>
+  [Fact]
+  public async Task MeasuresTheSnareBandFromTonesInsideIt() {
+    async Task<double> SnareFor(double hertz) {
+      ToneSamples source = new ToneSamples { Amplitude = 0.5, Frequency = hertz };
+      SpectrumAnalyzer analyzer = Build(source);
+
+      await analyzer.StartAsync(TestContext.Current.CancellationToken);
+
+      try {
+        Assert.True(await WaitUntil(() => analyzer.Frames >= 5, Patience), "The analyzer produced no frames.");
+
+        return Assert.IsType<SpectrumFrame>(analyzer.Latest).SnareDb;
+      } finally {
+        await Stop(analyzer);
+      }
+    }
+
+    double inside = await SnareFor(2_500);
+
+    foreach(double outside in (double[])[ToneHz, 8_000]) {
+      double read = await SnareFor(outside);
+      Assert.True(inside - read > 40, $"A 2.5 kHz tone read {inside:F1} dB in the snare band and one at {outside} Hz {read:F1} dB.");
+    }
+  }
+
   [Fact]
   public async Task ProducesTheNumberOfColumnsItWasAskedFor() {
     // The claim the whole ISpectrumBands seam exists to make, and the one that was

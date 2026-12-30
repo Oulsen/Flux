@@ -33,6 +33,23 @@ public class FrameRecordingTests {
     }
   }
 
+  /// <summary>The bands the lights read are in decibels and each defaults to silence, so one left out would pass unnoticed.</summary>
+  [Fact]
+  public void KeepsTheBandsTheLightsRead() {
+    SpectrumFrame frame = new SpectrumFrame(1, 48_000, [], 0.5, 0.5, 0.5, HatsDb: -30, SubDb: -20, SnareDb: -40);
+    string path = TempPath();
+
+    try {
+      File.WriteAllLines(path, [FrameRecording.ToLine(frame)]);
+
+      SpectrumFrame replayed = Assert.Single(FrameRecording.Read(path));
+
+      Assert.Equal((-30, -20, -40), (replayed.HatsDb, replayed.SubDb, replayed.SnareDb));
+    } finally {
+      File.Delete(path);
+    }
+  }
+
   [Fact]
   public void ReachesTheSameVerdictAfterARoundTrip() {
     // The assertion that actually matters. Equal numbers are not the claim; the
