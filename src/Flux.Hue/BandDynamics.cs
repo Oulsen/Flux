@@ -174,6 +174,22 @@ internal sealed class BandDynamics {
   /// </summary>
   private const double KickSpacingSeconds = 0.28;
 
+  /// <summary>
+  /// How long after a hit one that is clearly stronger counts all the same, and by how many
+  /// decibels up the band scale it has to be stronger.
+  ///
+  /// From about 107 BPM an eighth note is shorter than <see cref="KickSpacingSeconds"/>, so
+  /// a bass note on the off-beat that counted would swallow the kick after it, and the room
+  /// would pulse half a beat off. Shortening the spacing instead counted a third more hits in
+  /// one drop, most of them doubles, where this changed no count on any recording. Past the
+  /// end of a kick's own attack, whose level is still climbing when it counts. <b>Flux's
+  /// own</b>, measured on recordings and on a made-up house track.
+  /// </summary>
+  private const double StrongerHitSeconds = 0.15;
+
+  /// <inheritdoc cref="StrongerHitSeconds"/>
+  private const double StrongerHitDb = 2;
+
   /// <summary>How many sub and kick readings are kept, which at fifty frames a second covers <see cref="PunchWindowSeconds"/>.</summary>
   private const int PunchHistory = 40;
 
@@ -343,6 +359,9 @@ internal sealed class BandDynamics {
   private double subRise;
   private double lastKickHitAt = double.NegativeInfinity;
 
+  /// <summary>The highest the kick band came in the attack of the last hit, see <see cref="StrongerHitSeconds"/>.</summary>
+  private double lastKickHitDb;
+
   private double kickMean;
   private double midsMean;
   private double highsMean;
@@ -457,6 +476,7 @@ internal sealed class BandDynamics {
       intensity,
       hatHit,
       kickHit,
+      this.silentSeconds < SectionDetector.SilentForSeconds,
       swell);
   }
 
@@ -536,16 +556,23 @@ internal sealed class BandDynamics {
   /// Whether a kick was hit on this frame: a rise of <see cref="KickHitRiseDb"/> or
   /// <see cref="SubHitRiseDb"/>, with the kick band no further under this track's own kick
   /// than <see cref="KickNoneBelowDb"/>, and not inside <see cref="KickSpacingSeconds"/> of
-  /// the last one.
+  /// the last one unless it is the stronger of the two.
   /// </summary>
   private bool KickHit(double kick, double kickDb) {
+    double sinceLast = this.observedSeconds - this.lastKickHitAt;
+    if(sinceLast < StrongerHitSeconds) {
+      this.lastKickHitDb = Math.Max(this.lastKickHitDb, kickDb);
+    }
+
     bool hit = (this.kickRise >= KickHitRiseDb || this.subRise >= SubHitRiseDb)
       && kick >= SilentBelow
       && kickDb >= this.kickLoudestDb - KickNoneBelowDb
-      && this.observedSeconds - this.lastKickHitAt >= KickSpacingSeconds;
+      && (sinceLast >= KickSpacingSeconds
+        || (sinceLast >= StrongerHitSeconds && kickDb >= this.lastKickHitDb + StrongerHitDb));
 
     if(hit) {
       this.lastKickHitAt = this.observedSeconds;
+      this.lastKickHitDb = kickDb;
     }
 
     return hit;
@@ -711,9 +738,14 @@ internal sealed class BandDynamics {
 /// Whether a kick was hit on this frame, true on one frame per kick. What the lights answer
 /// while there is no beat grid, see <see cref="HeardKicks"/>.
 /// </param>
+/// <param name="Playing">
+/// Whether music is playing, a short gap in it included. Not the same as there being a
+/// reading at all: <see cref="BandDynamics"/> goes on giving one for over a minute after the
+/// music, for as long as it remembers how loud the room was.
+/// </param>
 /// <param name="Swell">
 /// Each band as how close it is to its own loudest of the last few seconds, in
 /// decibels, 0 to 1: what a light follows through a break, where the energy ratio of
 /// <paramref name="Drive"/> barely moves. See <see cref="BandDynamics"/>'s swell constants.
 /// </param>
-internal readonly record struct RoomSound(SpectrumLevels Drive, SpectrumLevels Transient, double Loudness, double KickPresence, double Intensity, bool HatHit, bool KickHit, SpectrumLevels Swell);
+internal readonly record struct RoomSound(SpectrumLevels Drive, SpectrumLevels Transient, double Loudness, double KickPresence, double Intensity, bool HatHit, bool KickHit, bool Playing, SpectrumLevels Swell);

@@ -183,7 +183,7 @@ internal sealed class SectionDetector {
   /// How long the source has to be silent to stop judging. Longer than any stop inside a
   /// breakdown of the recordings, and short enough that a stopped track is not called one.
   /// </summary>
-  private const double SilentForSeconds = 4;
+  internal const double SilentForSeconds = 4;
 
   /// <summary>How long a silence has to last for the reference to be forgotten: the next music is another track.</summary>
   internal const double ForgetAfterSilentSeconds = 20;

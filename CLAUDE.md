@@ -40,7 +40,7 @@ to - the per-band and per-room reference windows, the transient ratio, the kick
 presence ramp, the sub-band punch and the kick's attack that size the pulse, the section energy that
 scales it, the hi-hat and kick hit detectors, the swell a break follows - as are the heard
 kick's size and when the grid counts as gone (`HeardKicks.cs`), `ShimmerShare`, `MinimumLitFraction`,
-`StrobeStaleBeats` (in `StrobeFlash.cs`), the two beat accents (`BeatPulse.cs`),
+`StrobeStaleBeats` (in `StrobeFlash.cs`), the two beat accents and the return to full in silence (`BeatPulse.cs`),
 the sparkle (`Sparkles.cs`), every number of the section detector and of what a
 breakdown, buildup, full part and phrase hit do (`SectionDetector.cs`,
 `SectionLook.cs`), the break follow and wave (`ContourShare`,

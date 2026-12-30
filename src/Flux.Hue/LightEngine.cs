@@ -225,6 +225,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     RoomSound? sound = this.Hear(heard, elapsedSeconds);
 
     this.Consume(now, settings, sound?.KickPresence);
+    this.pulse.Settle(sound is { Playing: true }, elapsedSeconds);
     this.heardKicks.Listen(now, clockMicros, sound, this.timing, settings.PulseMs);
     this.hues.Split(wanted, settings.Palette);
     this.hues.Slide(elapsedSeconds, lastFrame is null, wanted);
@@ -233,7 +234,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     Look look = this.section.Step(
       heard, sound, this.scheduler.Phrases, now, elapsedSeconds, BreakFollow.BarPhase(this.timing, now, this.scheduler.Quantum), this.scheduler.Quantum);
     double accentDrive = SectionLook.AccentDrive(look);
-    Envelope beat = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, accentDrive, sound is not null);
+    Envelope beat = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, accentDrive);
     Envelope envelope = SectionLook.Shape(
       beat with { Heard = this.heardKicks.DriveOf(now, settings.PulseMs, sound, accentDrive) },
       look);

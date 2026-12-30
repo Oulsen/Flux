@@ -98,6 +98,19 @@ internal sealed class BeatPulse {
   /// </summary>
   private const double ShimmerShare = 0.7;
 
+  /// <summary>
+  /// How long the lights take from their resting level back to full when the music stops
+  /// before there was a beat. In silence nothing covers a jump, so it is a fade. <b>Flux's
+  /// own</b>, reasoned and not listened to.
+  /// </summary>
+  private const double FillSeconds = 1;
+
+  /// <summary>
+  /// How far the lights are down at their resting level before the first beat, 0 at full to
+  /// 1 at rest, from <see cref="Settle"/>.
+  /// </summary>
+  private double rest;
+
   /// <summary>When the last beat began its pulse, on the frame clock, or null before the first.</summary>
   private double? startedMicros;
 
@@ -152,6 +165,14 @@ internal sealed class BeatPulse {
   }
 
   /// <summary>
+  /// Says whether music is playing, which before the first beat is something to answer. Down
+  /// at once, since the first kick has to stand out, and back over <see cref="FillSeconds"/>.
+  /// </summary>
+  internal void Settle(bool musicPlaying, double elapsedSeconds) {
+    this.rest = musicPlaying ? 1 : Math.Max(0, this.rest - (elapsedSeconds / FillSeconds));
+  }
+
+  /// <summary>
   /// How bright the lights are, given how long ago the last beat was.
   ///
   /// <b><paramref name="loudness"/> is what makes the pulse answer the music and not only
@@ -167,11 +188,10 @@ internal sealed class BeatPulse {
   /// <param name="loudness">The music's claim on the range above the floor.</param>
   /// <param name="intensity">How hard the passage is.</param>
   /// <param name="accentDrive">How far the beat's accent closes on the downbeat's, from <see cref="SectionLook"/>.</param>
-  /// <param name="musicPlaying">Whether anything is heard, which before the first beat is something to answer.</param>
-  internal Envelope EnvelopeOf(double now, LightSettings settings, double loudness, double intensity, double accentDrive = 0, bool musicPlaying = false) {
+  internal Envelope EnvelopeOf(double now, LightSettings settings, double loudness, double intensity, double accentDrive = 0) {
     double ceiling = settings.Brightness / (double)LightSettings.MaxPercent;
 
-    if(settings.PulseMs <= 0 || (this.startedMicros is null && !musicPlaying)) {
+    if(settings.PulseMs <= 0 || (this.startedMicros is null && this.rest <= 0)) {
       // Two situations, one answer, and the answer is the ceiling in both. No pulse
       // means a steady colour: whoever turned it off asked for the colour, not for a
       // night light. Before the first beat, with nothing playing, there is no envelope to
@@ -187,7 +207,13 @@ internal sealed class BeatPulse {
     double floor = Math.Max(
       ceiling * (1.0 - (settings.PulseDepth / (double)LightSettings.MaxPercent)),
       ceiling * MinimumLitFraction);
-    double decay = this.startedMicros is { } started ? DecayOf(now - started, settings.PulseMs) : 0;
+    double decay = 0;
+
+    if(this.startedMicros is { } started) {
+      decay = DecayOf(now - started, settings.PulseMs);
+    } else {
+      floor = ceiling - ((ceiling - floor) * this.rest);
+    }
 
     double accented = this.accent + (accentDrive * (1 - this.accent));
     double size = accented * Math.Clamp(intensity, 0, 1);

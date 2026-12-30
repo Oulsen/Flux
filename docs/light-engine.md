@@ -150,12 +150,20 @@ transform, in hits a minute:
 | Breakdown of the mix | 2 | 0 | 2 |
 | Breakdown of the take | 9 | 8 | 9 |
 
+Two hits are at least 0.28 s apart, unless the second is clearly the stronger: 2 decibels, from
+0.15 s after the first. From about 107 BPM an eighth note is shorter than 0.28 s, so a bass note
+on the off-beat would otherwise swallow the kick after it. In a made-up house track at 128 BPM
+with a loud bass, 24 of 38 kicks were answered without this and all of them with it, and no
+count in the table changes.
+
 Lowering the two to 4 and 10 more than doubled the hits in the second breakdown and let bass
 notes in the full parts count. Any other sharp low hit counts as well, as it does for the kick
 presence above. That costs little here: it lasts until there is a tempo.
 
 With silence, or no audio, and no beat yet, the lights stay full, which says that the stream
-is open. With music playing they start from their resting level instead.
+is open. With music playing they start from their resting level instead. Music that stops before
+there was a beat leaves them there for four seconds, since a track can have a gap in it, and
+then they come back to full over a second.
 
 ## Hearing sections
 

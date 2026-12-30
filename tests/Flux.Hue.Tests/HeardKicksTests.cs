@@ -45,6 +45,67 @@ public class HeardKicksTests {
     Assert.Equal(1.0, Brightness(harness.Engine.Render()), 6);
   }
 
+  /// <summary>
+  /// The room's own loudness reference holds for over a minute after the music, so it cannot
+  /// be what says that nothing is playing. A gap inside a track is not the end of it.
+  /// </summary>
+  [Fact]
+  public void MusicThatStopsBeforeAnyBeatBringsTheLightsBackToFullWithoutAJump() {
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
+    PlayKicks(harness, fromMs: 0, forMs: 2000);
+
+    List<double> levels = PlaySilence(harness, forMs: 6000);
+
+    Assert.True(levels[3000 / FrameMs] < 0.2, $"Three seconds of silence took the room to {levels[3000 / FrameMs]:F3}.");
+    Assert.Equal(1.0, levels[^1], 6);
+    double jump = levels.Zip(levels.Skip(1), (before, after) => after - before).Max();
+    Assert.True(jump < 0.05, $"The room jumped by {jump:F3} in one frame.");
+  }
+
+  [Fact]
+  public void TheRoomAnswersTheFirstKickAfterASilenceThatFilledIt() {
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
+    PlayKicks(harness, fromMs: 0, forMs: 2000);
+    PlaySilence(harness, forMs: 6000);
+
+    List<double> levels = PlayKicks(harness, fromMs: 2000, forMs: KickEveryMs);
+
+    Assert.True(levels[^1] < 0.2, $"The music is back and the room is still at {levels[^1]:F3}.");
+  }
+
+  /// <summary>
+  /// House at 128 BPM with a plucked bass on every off-beat, which is under the least time
+  /// between two kicks from the kick after it. The bass is heard first, so without a way for
+  /// the kick to win it would hold the room half a beat off.
+  /// </summary>
+  [Fact]
+  public void ABassNoteBetweenTheKicksDoesNotTakeTheirPlace() {
+    const double beatMs = 60_000 / 128.0;
+    EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 150 });
+    PlaySilence(harness, forMs: 200);
+
+    List<double> peaks = [];
+    for(int at = 0; at < 16 * beatMs; at += FrameMs) {
+      double sinceBass = at % beatMs / 1000;
+      double sinceKick = at < beatMs / 2 ? 1 : (at + (beatMs / 2)) % beatMs / 1000;
+      harness.Heard.Bands = new SpectrumLevels(
+        Kick: 0.15 + (0.8 * Math.Exp(-sinceKick / 0.06)) + (0.6 * Math.Exp(-sinceBass / 0.06)),
+        Mids: 0.5,
+        Highs: 0.3) { SubDb = -48 + (28 * Math.Exp(-sinceKick / 0.08)) };
+      double level = Brightness(harness.Engine.Render());
+      harness.Clock.Advance(TimeSpan.FromMilliseconds(FrameMs));
+
+      if(sinceKick < FrameMs / 1000.0) {
+        peaks.Add(level);
+      } else if(sinceKick < 0.1) {
+        peaks[^1] = Math.Max(peaks[^1], level);
+      }
+    }
+
+    // The first few settle what this track's kick is.
+    Assert.All(peaks.Skip(3), peak => Assert.True(peak > 0.5, $"A kick landed and the room only reached {peak:F3}."));
+  }
+
   [Fact]
   public void AKickBetweenTheBeatsOfARunningGridIsLeftToTheGrid() {
     EngineHarness harness = new EngineHarness(LightSettings.Default with { PulseMs = 240 });
@@ -106,6 +167,19 @@ public class HeardKicksTests {
 
       Assert.True(levels[..5].Max() < 0.25, $"The grid is running and a kick beside it took the room to {levels[..5].Max():F3}.");
     }
+  }
+
+  /// <summary>Nothing playing, a frame at a time, and the room's level on each frame.</summary>
+  private static List<double> PlaySilence(EngineHarness harness, int forMs) {
+    List<double> levels = [];
+    harness.Heard.Bands = new SpectrumLevels(Kick: 0, Mids: 0, Highs: 0);
+
+    for(int at = 0; at < forMs; at += FrameMs) {
+      levels.Add(Brightness(harness.Engine.Render()));
+      harness.Clock.Advance(TimeSpan.FromMilliseconds(FrameMs));
+    }
+
+    return levels;
   }
 
   /// <summary>A kick every half second with a held top, a frame at a time, and the room's level on each frame.</summary>
