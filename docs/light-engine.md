@@ -129,8 +129,8 @@ are Flux's own and reasoned rather than listened to.
 ## Without a beat grid
 
 A pulse begins on a beat the grid delivers, and on the audio source there is no grid until
-the tempo is found: five seconds in one recorded mix, half a minute in another take. The same
-gap follows a jump and a tempo that is lost. `HeardKicks` fills it with the kicks themselves.
+the tempo is found: a few seconds in most recordings, and up to half a minute. The same gap
+follows a jump and a tempo that is lost. `HeardKicks` fills it with the kicks themselves.
 
 **The grid always wins.** It knows a beat before it sounds, where a heard kick is late by the
 capture and the analysis, and it knows the bar. So a kick is answered only once the next beat

@@ -11,6 +11,7 @@ what went wrong; it is fixed in the version it is listed under.
 - (BUG) The visualizer and the lights hang on the last sound when the PC's own sound stops
 - (BUG) The lights miss the kick in tracks whose bass never stops
 - (BUG) The lights stand still until Flux has found the tempo
+- (BUG) The tempo drifts in drum and bass and other broken beats
 
 ## v0.7.0
 

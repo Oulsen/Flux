@@ -71,15 +71,30 @@ internal sealed class FrameTrack {
   /// without a gap.
   /// </summary>
   public FrameTrack Hits(double bpm, IReadOnlyList<double> beats, double peak = 0.5, double mids = 0.05) {
-    double framesPerBeat = 60.0 / bpm * AudioConstants.FrameRateHz;
-    int total = (int)Math.Round((beats[^1] + 1) * framesPerBeat);
+    return this.Hits(bpm, beats, snares: [], peak, mids);
+  }
 
-    HashSet<int> onsets = [];
-    foreach(double beat in beats) {
-      onsets.Add((int)Math.Round(beat * framesPerBeat));
-    }
+  /// <summary>
+  /// Two-step drum and bass: a kick on the one and one between the third beat and the fourth,
+  /// so no two are a beat apart, and the snare on two and four.
+  /// </summary>
+  public FrameTrack TwoStep(double bpm, int bars) {
+    return this.Hits(
+      bpm,
+      [.. Enumerable.Range(0, bars).SelectMany(bar => new[] { bar * 4.0, (bar * 4) + 2.5 })],
+      snares: [.. Enumerable.Range(0, bars).SelectMany(bar => new[] { (bar * 4) + 1.0, (bar * 4) + 3 })]);
+  }
+
+  private FrameTrack Hits(double bpm, IReadOnlyList<double> beats, IReadOnlyList<double> snares, double peak = 0.5, double mids = 0.05) {
+    double framesPerBeat = 60.0 / bpm * AudioConstants.FrameRateHz;
+    double last = Math.Max(beats[^1], snares.Count > 0 ? snares[^1] : 0);
+    int total = (int)Math.Round((last + 1) * framesPerBeat);
+
+    HashSet<int> onsets = [.. beats.Select(beat => (int)Math.Round(beat * framesPerBeat))];
+    HashSet<int> snareOnsets = [.. snares.Select(beat => (int)Math.Round(beat * framesPerBeat))];
 
     int sinceOnset = -1;
+    double snare = 0;
     for(int frame = 0; frame < total; frame++) {
       if(onsets.Contains(frame)) {
         sinceOnset = 0;
@@ -91,7 +106,8 @@ internal sealed class FrameTrack {
         ? BetweenHits
         : BetweenHits + ((peak - BetweenHits) * Math.Pow(HitDecay, sinceOnset));
 
-      this.Add(energy, mids);
+      snare = snareOnsets.Contains(frame) ? peak : snare * HitDecay;
+      this.Add(energy, Math.Max(mids, snare));
     }
 
     return this;
