@@ -289,26 +289,10 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
       IHueStream stream = await this.OpenAsync(located, keys, session, linked.Token).ConfigureAwait(false);
 
-      lock(this.gate) {
-        if(linked.IsCancellationRequested || !ReferenceEquals(this.current, session)) {
-          stream.Dispose();
-          return false;
-        }
-
-        this.running = true;
-        this.starting = false;
-        this.recovery = null;
-        session.Thread = new Thread(() => this.Run(stream, session)) {
-          Name = "Flux Hue stream",
-          IsBackground = true,
-
-          // The same priority the beat scheduler runs at, and for the same reason: this
-          // thread's only job is to be somewhere at a particular moment, and it does
-          // almost nothing when it gets there.
-          Priority = ThreadPriority.AboveNormal,
-        };
-
-        session.Thread.Start();
+      if(!this.TryPump(stream, session, linked.Token)) {
+        // Not under the gate: closing waits for the bridge.
+        stream.Dispose();
+        return false;
       }
 
       this.WatchAsync(session, token).FireAndForget(this.logger, "watching the light stream");
@@ -343,6 +327,32 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
         }
       }
     }
+  }
+
+  /// <summary>Starts the pump over an open stream, unless the session was stopped in the meantime.</summary>
+  private bool TryPump(IHueStream stream, Session session, CancellationToken cancellationToken) {
+    lock(this.gate) {
+      if(cancellationToken.IsCancellationRequested || !ReferenceEquals(this.current, session)) {
+        return false;
+      }
+
+      this.running = true;
+      this.starting = false;
+      this.recovery = null;
+      session.Thread = new Thread(() => this.Run(stream, session)) {
+        Name = "Flux Hue stream",
+        IsBackground = true,
+
+        // The same priority the beat scheduler runs at, and for the same reason: this
+        // thread's only job is to be somewhere at a particular moment, and it does
+        // almost nothing when it gets there.
+        Priority = ThreadPriority.AboveNormal,
+      };
+
+      session.Thread.Start();
+    }
+
+    return true;
   }
 
   /// <summary>
