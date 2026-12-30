@@ -300,7 +300,7 @@ internal static class AudioConstants {
   /// <summary>
   /// The tempos that are tried. Just under one doubling, since a pattern that fits a tempo
   /// fits its half and its double nearly as well, and the range is what chooses between them.
-  /// The price is that music under it reads double.
+  /// The price is that music under it reads double and music above it half.
   /// </summary>
   public const double TempoLowBpm = 90;
 
@@ -324,6 +324,18 @@ internal static class AudioConstants {
 
   /// <summary>How many of them have to agree to lock.</summary>
   public const int TempoEstimatesToLock = 5;
+
+  /// <summary>
+  /// How many of the last gaps between onsets are looked at to tell whether there is a kick on
+  /// every beat, in which case the kick itself says where the beat is.
+  /// </summary>
+  public const int SteadyGaps = 11;
+
+  /// <summary>How many of them have to be one beat long.</summary>
+  public const int SteadyGapsNeeded = 7;
+
+  /// <summary>How far from one beat such a gap may be, in beats.</summary>
+  public const double SteadyTolerance = 0.12;
 
   /// <summary>How far back the hits go that say where the beat falls, see <see cref="BeatPhase"/>.</summary>
   public const double PhaseWindowMillis = 16_000;

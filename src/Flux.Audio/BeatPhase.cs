@@ -9,19 +9,22 @@ namespace Flux.Audio;
 /// forth. The snare is on the beat, which is why the mids count here where the onsets
 /// themselves ignore them.
 ///
+/// Only for such rhythms. With a kick on every beat the detector goes by the kick and does not
+/// ask, see <see cref="TempoEstimator.IsSteady"/>.
+///
 /// Flux's own; the numbers are derived in <c>docs/audio-constants.md</c>.
 /// </summary>
 internal sealed class BeatPhase {
   private readonly Queue<(double AtMillis, double Rise)> rises = new Queue<(double, double)>();
   private readonly double[] folded = new double[AudioConstants.PhaseBins];
-  private double previousMids;
+  private double? previousMids;
 
   /// <summary>Takes in a frame.</summary>
   /// <param name="nowMillis">When it was heard.</param>
   /// <param name="kickRise">How far the kick band rose into it.</param>
   /// <param name="mids">Its mid band.</param>
   public void Add(double nowMillis, double kickRise, double mids) {
-    this.rises.Enqueue((nowMillis, kickRise + Math.Max(0, mids - this.previousMids)));
+    this.rises.Enqueue((nowMillis, kickRise + Math.Max(0, mids - (this.previousMids ?? mids))));
     this.previousMids = mids;
 
     while(nowMillis - this.rises.Peek().AtMillis > AudioConstants.PhaseWindowMillis) {
@@ -31,17 +34,18 @@ internal sealed class BeatPhase {
 
   public void Reset() {
     this.rises.Clear();
-    this.previousMids = 0;
+    this.previousMids = null;
   }
 
   /// <summary>The beat nearest to now, or null while too little has been heard to say.</summary>
   /// <param name="nowMillis">The instant to look around.</param>
   /// <param name="bpm">The tempo to fold at.</param>
   /// <param name="heldMillis">
-  /// A beat of the grid as it is. Its place is kept unless another clearly outweighs it, since
-  /// moving the grid half a beat is seen by everybody in the room.
+  /// A beat of the grid as it is, or null when there is none yet. Its place is kept unless
+  /// another clearly outweighs it, since moving the grid half a beat is seen by everybody in
+  /// the room.
   /// </param>
-  public double? BeatNearest(double nowMillis, double bpm, double heldMillis) {
+  public double? BeatNearest(double nowMillis, double bpm, double? heldMillis) {
     if(this.rises.Count < AudioConstants.PhaseMinFrames) {
       return null;
     }
@@ -49,9 +53,11 @@ internal sealed class BeatPhase {
     double beatMillis = 60_000.0 / bpm;
     this.Fold(nowMillis, beatMillis);
 
-    int held = this.StrongestAround(BinOf(heldMillis - nowMillis, beatMillis), AudioConstants.PhaseFollowBins);
-    int strongest = this.StrongestAround(0, AudioConstants.PhaseBins / 2);
-    int bin = this.WeightAt(held) * AudioConstants.PhaseHoldMargin >= this.WeightAt(strongest) ? held : strongest;
+    int bin = this.StrongestAround(0, AudioConstants.PhaseBins / 2);
+    if(heldMillis is double place) {
+      int held = this.StrongestAround(BinOf(place - nowMillis, beatMillis), AudioConstants.PhaseFollowBins);
+      bin = this.WeightAt(held) * AudioConstants.PhaseHoldMargin >= this.WeightAt(bin) ? held : bin;
+    }
 
     double offset = this.CentreOf(bin) / AudioConstants.PhaseBins * beatMillis;
 

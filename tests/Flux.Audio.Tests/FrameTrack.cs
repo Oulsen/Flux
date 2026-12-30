@@ -85,7 +85,26 @@ internal sealed class FrameTrack {
       snares: [.. Enumerable.Range(0, bars).SelectMany(bar => new[] { (bar * 4) + 1.0, (bar * 4) + 3 })]);
   }
 
-  private FrameTrack Hits(double bpm, IReadOnlyList<double> beats, IReadOnlyList<double> snares, double peak = 0.5, double mids = 0.05) {
+  /// <summary>
+  /// A kick on every beat with a louder chord between each two, and a stray bass note once every
+  /// eight beats.
+  /// </summary>
+  public FrameTrack OffBeatChords(double bpm, int beats) {
+    return this.Hits(
+      bpm,
+      [.. Enumerable.Range(0, beats).SelectMany(beat => beat % 8 == 6 ? new[] { beat, beat + 0.7 } : [beat])],
+      snares: [.. Enumerable.Range(0, beats).Select(beat => beat + 0.5)],
+      peak: 0.33,
+      snarePeak: 0.42);
+  }
+
+  private FrameTrack Hits(
+    double bpm,
+    IReadOnlyList<double> beats,
+    IReadOnlyList<double> snares,
+    double peak = 0.5,
+    double mids = 0.05,
+    double snarePeak = 0.5) {
     double framesPerBeat = 60.0 / bpm * AudioConstants.FrameRateHz;
     double last = Math.Max(beats[^1], snares.Count > 0 ? snares[^1] : 0);
     int total = (int)Math.Round((last + 1) * framesPerBeat);
@@ -106,7 +125,7 @@ internal sealed class FrameTrack {
         ? BetweenHits
         : BetweenHits + ((peak - BetweenHits) * Math.Pow(HitDecay, sinceOnset));
 
-      snare = snareOnsets.Contains(frame) ? peak : snare * HitDecay;
+      snare = snareOnsets.Contains(frame) ? snarePeak : snare * HitDecay;
       this.Add(energy, Math.Max(mids, snare));
     }
 

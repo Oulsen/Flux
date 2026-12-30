@@ -32,6 +32,25 @@ internal sealed class TempoEstimator {
   /// <summary>How many of the estimates it takes to lock agree with the answer, 0 to 1.</summary>
   public double Agreement { get; private set; }
 
+  /// <summary>
+  /// Whether the music has a kick on every beat: most of the last onsets came one beat after
+  /// the one before. Not all of them, since a stray bass note or a kick that was missed does
+  /// not change what kind of music it is.
+  /// </summary>
+  public bool IsSteady {
+    get {
+      int steady = 0;
+      for(int index = Math.Max(1, this.onsets.Count - AudioConstants.SteadyGaps); index < this.onsets.Count; index++) {
+        steady += this.IsBeatAfterPrevious(index) ? 1 : 0;
+      }
+
+      return steady >= AudioConstants.SteadyGapsNeeded;
+    }
+  }
+
+  /// <summary>Whether the last onset came one beat after the one before it.</summary>
+  public bool LastIsOnBeat => this.onsets.Count > 1 && this.IsBeatAfterPrevious(this.onsets.Count - 1);
+
   /// <summary>Takes in an onset and estimates again.</summary>
   public void Add(double nowMillis) {
     this.onsets.Add(nowMillis);
@@ -63,6 +82,12 @@ internal sealed class TempoEstimator {
     this.Bpm = 0;
     this.Locked = false;
     this.Agreement = 0;
+  }
+
+  private bool IsBeatAfterPrevious(int index) {
+    double beats = (this.onsets[index] - this.onsets[index - 1]) * this.Bpm / 60_000.0;
+
+    return Math.Abs(beats - 1) <= AudioConstants.SteadyTolerance;
   }
 
   private void MeasureGaps() {

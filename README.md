@@ -106,7 +106,7 @@ confidence and health, so they can be compared rather than trusted blindly.
   without joining, so it never shows up as a peer or influences the session.
 - **Audio** - analyses the sound itself: the only source that reports what is
   actually coming out of the speakers. It follows music from 90 to 178 BPM;
-  slower music is followed at double its tempo.
+  slower music is followed at double its tempo and faster music at half.
 
 > [!IMPORTANT]
 > The rekordbox source works with **rekordbox 7.2.19** only. On any other version it says

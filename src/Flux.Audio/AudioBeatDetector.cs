@@ -221,7 +221,9 @@ internal sealed class AudioBeatDetector {
     }
 
     // The tempo survives a drop, which is the scene's own choice and the right one: a drop
-    // is where the bar restarts, not where the track changes speed.
+    // is where the bar restarts, not where the track changes speed. Where the beat fell
+    // before it says nothing about where it falls after.
+    this.phase.Reset();
     this.lastDropMillis = nowMillis;
     this.recentDrops++;
 
@@ -316,12 +318,12 @@ internal sealed class AudioBeatDetector {
         // been. Both are statements that the old numbering means nothing, which is
         // exactly what the grid needs to hear to carry the bar anchor across the jump
         // instead of measuring it as drift.
-        timeline = BeatTimeline.FromBpm(this.tempo.Bpm, beat: 0, frame.TimestampMicros);
-        rebase = true;
-
+        this.anchorMicros = drop ? frame.TimestampMicros : this.FirstBeat(frame.TimestampMicros);
         this.anchorBeat = 0;
-        this.anchorMicros = frame.TimestampMicros;
         this.published = true;
+
+        timeline = BeatTimeline.FromBpm(this.tempo.Bpm, beat: 0, this.anchorMicros);
+        rebase = true;
       } else if(strength == BeatStrength.Strong) {
         timeline = this.ReAnchor(frame.TimestampMicros);
       }
@@ -349,12 +351,24 @@ internal sealed class AudioBeatDetector {
   }
 
   /// <summary>
+  /// Where the grid starts: on the beat nearest to the onset that gave the first tempo, since in
+  /// a broken rhythm that onset is as likely to fall between two.
+  /// </summary>
+  private double FirstBeat(double atMicros) {
+    return this.phase.BeatNearest(atMicros / 1000.0, this.tempo.Bpm, heldMillis: null) is double beatMillis
+      ? beatMillis * 1000.0
+      : atMicros;
+  }
+
+  /// <summary>
   /// Moves the anchor onto the beat nearest to a strong one, without renumbering.
   ///
   /// A tempo extrapolated from one anchor is right about the interval and slowly wrong about
-  /// the phase, so every strong beat is a moment to put it right. Onto the beat
-  /// <see cref="BeatPhase"/> finds around it rather than onto the strong beat itself, which in
-  /// broken rhythms falls between two beats as often as on one.
+  /// the phase, so every strong beat is a moment to put it right.
+  ///
+  /// With a kick on every beat that is onto the kick itself, whatever else is loud between the
+  /// kicks, and a stray one moves nothing. In a broken rhythm a kick falls between two beats as
+  /// often as on one, so there it is onto the beat <see cref="BeatPhase"/> finds.
   ///
   /// The beat <em>number</em> is carried forward rather than reset, which is what keeps this a
   /// re-anchor: the grid measures a same-tempo republish as drift, and restarting at zero here
@@ -362,9 +376,7 @@ internal sealed class AudioBeatDetector {
   /// number that says whether the phase is holding.
   /// </summary>
   private BeatTimeline ReAnchor(double atMicros) {
-    double beatMicros = this.phase.BeatNearest(atMicros / 1000.0, this.tempo.Bpm, this.anchorMicros / 1000.0) is double beatMillis
-      ? beatMillis * 1000.0
-      : atMicros;
+    double beatMicros = this.BeatAround(atMicros);
 
     // Never backwards: two strong beats can share a nearest beat, and the later one can move
     // it a little earlier.
@@ -372,6 +384,19 @@ internal sealed class AudioBeatDetector {
     this.anchorMicros = beatMicros;
 
     return BeatTimeline.FromBpm(this.tempo.Bpm, this.anchorBeat, beatMicros);
+  }
+
+  private double BeatAround(double atMicros) {
+    if(this.tempo.IsSteady && this.tempo.LastIsOnBeat) {
+      return atMicros;
+    }
+
+    double beatMicros = 60_000_000.0 / this.tempo.Bpm;
+    double heldMicros = this.anchorMicros + (Math.Round((atMicros - this.anchorMicros) / beatMicros) * beatMicros);
+
+    return !this.tempo.IsSteady && this.phase.BeatNearest(atMicros / 1000.0, this.tempo.Bpm, heldMicros / 1000.0) is double beatMillis
+      ? beatMillis * 1000.0
+      : heldMicros;
   }
 
   /// <summary>

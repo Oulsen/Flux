@@ -359,7 +359,14 @@ beats, and the answer is the median of the last seven of these.
 **The beat.** The rises of the kick and the mids are folded onto one beat, and the beat is
 where most of them pile up. The mids count here because the snare is on the beat when the kick
 is not. A strong kick is still the moment the grid is put right, but it moves onto the beat
-nearest to that kick rather than onto the kick.
+nearest to that kick rather than onto the kick. A drop starts this over, since where the beat
+fell before a break says nothing about where it falls after.
+
+**With a kick on every beat the kick is the beat.** Then the grid moves onto the kick itself, as
+in the scene, and nothing else is asked. Two things go wrong otherwise, both on made-up tracks.
+After a change from 125 to 130 BPM the grid slid half a beat off for ten seconds, because the
+kicks of the last 16 seconds are folded at a tempo that is still catching up. And a chord
+between the kicks that is louder than they are took the grid with it for good.
 
 Measured offline, with the analyzer and the detector as they run, on seven recordings. The
 reference is a tempo and beat position worked out per recording from all its onsets, not from
@@ -370,13 +377,17 @@ One recording was never used to choose anything.
 |---|---|---|---|---|---|---|
 | Mix, 175 BPM, an hour | 15 % | 96 % | 7 % | 91 % | 24.7 | 0.9 |
 | Drum and bass, 174 BPM | 18 % | 87 % | 17 % | 100 % | 9.5 | 1.1 |
-| 122 BPM | 77 % | 83 % | 65 % | 96 % | 8.0 | 0.5 |
+| 122 BPM | 77 % | 83 % | 65 % | 96 % | 8.0 | 0.3 |
 | 125 BPM, three takes | 86 to 95 % | 86 to 95 % | 86 to 100 % | 100 % | 0 to 0.9 | 0 |
 | 124 BPM, not used to choose | 52 % | 84 % | 25 % | 40 % | 3.7 | 1.8 |
 
 What is missing from a hundred is mostly the time before there is a first tempo. From a start
 anywhere in the mix the tempo is right after 4 seconds (median), where nine starts in ten did
 not get there within a minute.
+
+A change of tempo is followed after 10 to 13 seconds. With a kick on every beat the grid stays
+on the kicks meanwhile. In a broken beat it does not: from 174 to 170 BPM it is off for eight
+of those seconds.
 
 Still open is the half beat. In the 124 BPM take the grid sits half a beat off for 43 % of the
 moments where the reference is clear, and in the mix for 4 %.
@@ -391,8 +402,10 @@ moments where the reference is clear, and in the mix for 4 %.
 | `TempoAgreement` | 2 % | 1.8 BPM at 90 and 3.5 at 175. Reasoned: several steps of the search, and less than a change of track usually is |
 | `TempoHoldMargin` | 1.3 | From 1.2 a stretch where a stray bass note lands between the kicks no longer takes the tempo with it; at 1.5 one start in ten takes about 50 s to the right tempo on two takes, instead of 23 and 32 s |
 | `TempoEstimatesKept`, `TempoEstimatesToLock` | 7, 5 | Seven are what there are at the twelfth beat, where the scene locks. Four to lock scores the same |
+| `SteadyGaps`, `SteadyGapsNeeded` | 11, 7 | What counts as a kick on every beat. All but four, because one stray bass note spoils two gaps. 5 of 7 took one passage of the 122 BPM take for steady and put 11 % of it half a beat off; 6 of 7 let one stray note in eight beats undo it |
+| `SteadyTolerance` | 0.12 beat | Holds from 128 to 140 BPM, where a new beat is 0.09 short of an old one, plus a frame. 0.08 to 0.16 score the same |
 | `PhaseWindowMillis` | 16 s | 8 to 30 s score about the same, with more jumps at 8 |
-| `PhaseMinFrames` | 120 | Two seconds, a bar at 120 BPM. Until then the grid moves onto the kick itself |
+| `PhaseMinFrames` | 120 | Two seconds, a bar at 120 BPM. Until then a broken beat leaves the grid where it is |
 | `PhaseBins`, `PhaseFollowBins` | 32, 2 | A part is 11 ms at 175 BPM and 21 ms at 90, about one frame. Two of them follow a grid that drifts, far from the half beat that is a move |
 | `PhaseHoldMargin` | 1.3 | Two places half a beat apart often weigh nearly the same in two-step. 1.1 jumps more often, and 1.6 keeps a wrong half for a third of one take |
 
@@ -400,7 +413,8 @@ moments where the reference is clear, and in the mix for 4 %.
 it and twice it nearly as well, so an answer has to come from one doubling. This one holds
 house, techno, trance and drum and bass. Its price is that **music under 90 BPM reads double**:
 80 BPM is followed as 160. It stops at 178 and not 180, because at 180 a track of exactly
-90 BPM fits both ends. Above it a broken beat can read as half its tempo. Inside the range the
+90 BPM fits both ends. **Music above 178 BPM reads at half its tempo**: 190 is followed as 95,
+and between 178 and 180 it can be either. Inside the range the
 answer was never more than 0.4 BPM off, on made-up patterns whose onsets were moved up to 12 ms.
 
 Tried and dropped: finding the tempo from how the loudness of the onsets repeats

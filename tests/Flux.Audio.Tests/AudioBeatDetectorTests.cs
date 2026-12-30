@@ -293,27 +293,56 @@ public class AudioBeatDetectorTests {
   }
 
   /// <summary>
-  /// Every timeline published once the snares have had time to say where the beat is has to
-  /// put it on the beat, also the ones published on the kick that falls between two.
+  /// From the first timeline on, also when it is published on the kick that falls between two
+  /// beats.
   /// </summary>
   [Fact]
   public void KeepsTheGridOnTheBeatOfABrokenRhythm() {
     const double bpm = 174;
     FrameTrack track = new FrameTrack().Warmup();
-    int intro = track.Frames.Count;
-    double startMicros = track.Frames[^1].TimestampMicros + (1_000_000.0 / AudioConstants.FrameRateHz);
+    int start = track.Frames.Count;
     List<BeatDecision> decisions = Replay(track.TwoStep(bpm, bars: 24));
 
     Assert.InRange(decisions[^1].Bpm, 172.5, 175.5);
     Assert.True(decisions[^1].Locked);
+    AssertGridOnTheBeat(track, decisions, start, bpm);
+  }
 
-    List<BeatDecision> published = [.. decisions.Skip(intro + (decisions.Count / 4)).Where(decision => decision.Timeline is not null)];
-    Assert.True(published.Count > 20, $"Only {published.Count} timelines were published.");
-    Assert.All(published, decision => {
-      double beats = (decision.Timeline!.Value.TimeOriginMicros - startMicros) * bpm / 60_000_000;
-      double off = beats - Math.Round(beats);
-      Assert.True(Math.Abs(off) < 0.15, $"The grid was put {off:F2} beats off.");
-    });
+  /// <summary>
+  /// The tempo needs a while to follow, and until then the grid has to follow the kicks: it is
+  /// the kicks the room hears.
+  /// </summary>
+  [Theory]
+  [InlineData(125, 130)]
+  [InlineData(125, 122)]
+  public void KeepsTheGridOnTheKicksWhileTheTempoChanges(double from, double to) {
+    FrameTrack track = new FrameTrack().Warmup().Beats(from, 80);
+    int change = track.Frames.Count;
+
+    AssertGridOnTheBeat(track, Replay(track.Beats(to, 60)), change, to);
+  }
+
+  /// <summary>A break of eight and a half beats, so the beat after it is where the old grid had none.</summary>
+  [Fact]
+  public void FollowsTheBeatOfADropAndNotTheOneBeforeTheBreak() {
+    const double bpm = 125;
+    FrameTrack track = new FrameTrack().Warmup().TwoStep(bpm, bars: 16).Quiet(8.5 * 60_000 / bpm);
+    int drop = track.Frames.Count;
+    List<BeatDecision> decisions = Replay(track.TwoStep(bpm, bars: 8));
+
+    Assert.Contains(decisions.Skip(drop), decision => decision.Drop);
+    AssertGridOnTheBeat(track, decisions, drop, bpm);
+  }
+
+  [Fact]
+  public void AChordLouderThanTheKickDoesNotTakeTheBeatWithIt() {
+    const double bpm = 125;
+    FrameTrack track = new FrameTrack().Warmup();
+    int start = track.Frames.Count;
+    List<BeatDecision> decisions = Replay(track.OffBeatChords(bpm, beats: 96));
+
+    // From the twelfth beat, when there have been enough of them to know that the kick is steady.
+    AssertGridOnTheBeat(track, decisions, start, bpm, afterBeats: AudioConstants.LockAfterBeats);
   }
 
   [Fact]
@@ -327,6 +356,28 @@ public class AudioBeatDetectorTests {
 
     Assert.InRange(beforeLock, 0, 0.5);
     Assert.True(afterLock > beforeLock, "Locking has to be worth more confidence than not locking.");
+  }
+
+  /// <summary>
+  /// Fails when a timeline published in the section that starts at this frame puts its beat
+  /// more than an eighth of a beat from one of the section's own.
+  /// </summary>
+  private static void AssertGridOnTheBeat(
+    FrameTrack track,
+    List<BeatDecision> decisions,
+    int startFrame,
+    double bpm,
+    double afterBeats = 0) {
+    double startMicros = track.Frames[startFrame].TimestampMicros;
+    int from = startFrame + (int)(afterBeats * 60 / bpm * AudioConstants.FrameRateHz);
+    List<BeatTimeline> published = [.. decisions.Skip(from).Select(decision => decision.Timeline).OfType<BeatTimeline>()];
+
+    Assert.True(published.Count > 10, $"Only {published.Count} timelines were published.");
+    Assert.All(published, timeline => {
+      double beats = (timeline.TimeOriginMicros - startMicros) * bpm / 60_000_000;
+      double off = beats - Math.Round(beats);
+      Assert.True(Math.Abs(off) <= 0.125, $"The grid was put {off:F2} beats off at beat {beats:F1}.");
+    });
   }
 
   private static List<BeatDecision> Replay(FrameTrack track) {

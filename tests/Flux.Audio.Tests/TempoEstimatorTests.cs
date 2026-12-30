@@ -42,6 +42,25 @@ public class TempoEstimatorTests {
     Assert.InRange(estimator.Bpm, 159, 161);
   }
 
+  [Fact]
+  public void ReadsMusicAboveItsRangeAtHalfTempo() {
+    TempoEstimator estimator = new TempoEstimator();
+    Play(estimator, EveryBeat, bpm: 190, bars: 16);
+
+    Assert.InRange(estimator.Bpm, 94, 96);
+  }
+
+  [Fact]
+  public void AKickOnEveryBeatIsSteadyAndABrokenBeatIsNot() {
+    TempoEstimator steady = new TempoEstimator();
+    Play(steady, EveryBeat, bpm: 128, bars: 8);
+    TempoEstimator broken = new TempoEstimator();
+    Play(broken, TwoStep, bpm: 174, bars: 12);
+
+    Assert.True(steady.IsSteady);
+    Assert.False(broken.IsSteady);
+  }
+
   [Theory]
   [InlineData(125, 174)]
   [InlineData(174, 125)]
