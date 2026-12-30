@@ -75,6 +75,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private readonly Sparkles sparkles = new();
   private readonly BreakFollow breakFollow = new();
   private readonly SectionLook section = new();
+  private readonly SectionColors sectionColors = new();
   private readonly RoomMovement movement = new();
 
   /// <summary>
@@ -234,6 +235,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     // The phrases whatever FollowPhrases says, which is about the colours.
     Look look = this.section.Step(
       heard, sound, this.scheduler.Phrases, now, elapsedSeconds, BreakFollow.BarPhase(this.timing, now, this.scheduler.Quantum), this.scheduler.Quantum);
+    this.sectionColors.Listen(this.section.Heard, elapsedSeconds);
     double accentDrive = SectionLook.AccentDrive(look);
     Envelope beat = this.pulse.EnvelopeOf(now, settings, sound?.Loudness ?? 1, sound?.Intensity ?? 1, accentDrive);
     Envelope envelope = SectionLook.Shape(
@@ -436,18 +438,24 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       this.colorRestartMicros = null;
     }
 
-    bool changed = anchored || ColorChanges.ShouldChange(beat, settings.ColorChangeBars, phrases, this.timing.PeriodMicros, quantum);
+    // rekordbox's phrases know the sections ahead, so what is heard is for the rest.
+    bool downbeat = beat.PositionInBar == 1;
+    bool? heardChange = settings.FollowPhrases && phrases?.At(beat.ScheduledMicros + this.timing.SameBeatMicros()) is null
+      ? this.sectionColors.ShouldChange(downbeat, settings.ColorChangeBars)
+      : null;
+    bool changed = anchored || (heardChange ?? ColorChanges.ShouldChange(beat, settings.ColorChangeBars, phrases, this.timing.PeriodMicros, quantum));
+    this.sectionColors.Land(downbeat, changed);
     if(changed) {
       this.hues.Pick(settings.Palette, colorCount);
 
       // Only on a downbeat: a change on every beat would turn the travel round inside
       // the bar it is travelling through, which is no direction at all.
-      if(beat.PositionInBar == 1) {
+      if(downbeat) {
         this.travelInward = !this.travelInward;
       }
     }
 
-    this.movement.Land(beat.PositionInBar == 1, changed, this.hues.ColorRoll, beat.Bpm, settings.Movement);
+    this.movement.Land(downbeat, changed, this.hues.ColorRoll, beat.Bpm, settings.Movement);
   }
 
   /// <summary>What one frame decided before any light is painted, handed to each light.</summary>

@@ -28,11 +28,9 @@
     engine: HueEngineData;
     /** Names the one field that changed. The caller turns it into the whole record. */
     setEngine: (change: Partial<HueEngineData>) => void;
-    /** Whether the beat source names phrases, which only rekordbox does. */
-    phrases: boolean;
   }
 
-  const { engine, setEngine, phrases }: Props = $props();
+  const { engine, setEngine }: Props = $props();
 
   /*
    * Each control names only the field it owns, and the caller composes the message.
@@ -117,12 +115,10 @@
   <LookChoices {engine} {setEngine} />
 
   <!-- Beside the bar count because it is a correction to it rather than a second rhythm:
-       a phrase starting takes a colour and the count runs on from there. Only rekordbox
-       offers phrases, so with any other source this changes nothing - dimmed and said
-       rather than hidden, like the layout below, so it is where it was when the source
-       changes back. -->
-  <div class="choice" class:idle={!phrases}>
-    <span class="name">follow phrases{phrases ? '' : ' · rekordbox only'}</span>
+       a new part of the track takes a colour and the count runs on from there. The part
+       comes from rekordbox's phrases, or from what is heard when there are none. -->
+  <div class="choice">
+    <span class="name">follow the music</span>
     <div class="options">
       {#each [false, true] as on (on)}
         <button

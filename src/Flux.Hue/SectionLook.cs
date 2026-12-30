@@ -91,6 +91,9 @@ internal sealed class SectionLook {
   private double barPhase = 1;
   private int waveCycles = 1;
 
+  /// <summary>What the last <see cref="Step"/> heard, whatever the phrases said.</summary>
+  internal SectionReading Heard { get; private set; }
+
   /// <summary>Takes this frame's sound and phrases and answers how the room should look.</summary>
   /// <param name="heard">The band levels, or null with no audio.</param>
   /// <param name="sound">What <see cref="BandDynamics"/> made of them, or null with nothing playing.</param>
@@ -106,6 +109,8 @@ internal sealed class SectionLook {
       // No device at all, which is not a silence inside a track.
       this.detector.Forget();
     }
+
+    this.Heard = heardSection;
 
     Part part = PartFromPhrases(phrases, now) ?? PartFromAudio(heardSection, sound);
     bool breakdown = part.Held > 0;

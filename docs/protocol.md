@@ -1014,7 +1014,7 @@ documents the ranges and what each value does; this is what is in force now.
 | `colorLayout` | string | How the room is divided between them: `radial`, `alternating` or `random` |
 | `strobe` | bool | Whether the strobe is switched on. **A held strobe button never shows here** |
 | `strobeCycle` | int | How long one strobe cycle is, 10 to 100 per cent of a beat |
-| `followPhrases` | bool | Whether a phrase starting changes the colour and restarts the bar count, when the track has phrases |
+| `followPhrases` | bool | Whether the colours follow the parts of the track, from its phrases or else from what is heard |
 | `movement` | string | How busy the room is on top of the beat: `off`, `calm` or `lively` |
 
 **Named `engine` and not `light`, because `state.light` already exists and means
@@ -1714,7 +1714,7 @@ is `invalid_data`.
 | `colorLayout` | string | How the room is divided between them: `radial`, `alternating` or `random`. A no-op at one colour |
 | `strobe` | bool | Whether the room strobes white on the beat grid until this is switched off. **Off by default** |
 | `strobeCycle` | int | How long one strobe cycle is, 10 to 100 per cent of a beat. **Smaller is faster**: 50 flashes twice a beat, 100 once |
-| `followPhrases` | bool | Whether a phrase starting changes the colour and restarts the `colorChangeBars` count, when the track playing has phrases. **On by default** |
+| `followPhrases` | bool | Whether the colours follow the parts of the track: a phrase starting, or without phrases a breakdown and the kick coming back, changes the colour and restarts the `colorChangeBars` count. **On by default** |
 | `movement` | string | How busy the room is on top of the beat: `off`, `calm` or `lively`. **`calm` by default** |
 
 Sets how beats become colour. **Every field is required**: this is one complete
@@ -1758,9 +1758,15 @@ master change and jump, which is rarely where a phrase begins, and then every ch
 lands a bar or three off the track's structure. The phrases hold whichever source keeps
 time, as rekordbox's downbeat does. A track whose phrases do not fit its beatgrid - a
 few whose grid was set to half or double tempo after rekordbox found the phrases -
-offers none, and neither do Link, audio or a typed tempo on their own. Without phrases,
-or with the setting off, the count runs from the anchor exactly as above. The
+offers none, and neither do Link, audio or a typed tempo on their own. The
 `diagnostics` field `phrase` shows which phrase is playing, or why there is none.
+
+**Where no phrase is playing, `followPhrases` goes by what is heard.** A breakdown takes a
+new colour on the next downbeat, or keeps one that is less than two bars old, and holds it
+for at most sixteen bars. The kick coming back after at least four seconds takes a new
+colour on the next beat, together with the room opening up, and from there the colour
+changes every `colorChangeBars` bars again. With `colorChangeBars` at 0, with the setting
+off, or until a breakdown has been heard, the count runs from the anchor exactly as above.
 
 **`colorCount` splits the room along the frequency axis**, which is the same axis
 that already decides how hard each light is hit: at two, the lights listening to the

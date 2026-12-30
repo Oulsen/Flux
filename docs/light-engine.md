@@ -21,6 +21,7 @@ The looks are parts it calls, each declaring its own constants:
 | `Sparkles` | What a hi-hat looks like in the room. |
 | `BreakFollow` | What the room does once the kick has gone: the follow, the wave, the lift smoothing. |
 | `ColorChanges` | Which beats change the colour. |
+| `SectionColors` | The colour changes that go by what is heard, where there are no phrases. |
 | `BeatTiming` | Where the last beat landed, for the strobe and the wave. |
 | `BandDynamics` | Turns the band levels into the comparable measures every part reads. |
 
@@ -51,6 +52,30 @@ bar it starts in counts as its bar zero. Counting downbeats rather than rounding
 bars is what keeps that regular: rounded, a start two beats before a downbeat sat halfway
 between bars, and rounding halves to even counted 0, 2, 2, 4, 4 and changed the colour
 twice in a row.
+
+**Without phrases the sections heard do the same work**, through `SectionColors`:
+
+| Heard | Colour |
+|---|---|
+| A breakdown starts | A new one on the next downbeat, unless the last is less than two bars old. Then it holds, for sixteen bars at most |
+| The kick is back after at least four seconds | A new one on the next beat |
+| Anything else | Every n bars, counted from the last change |
+
+The return does not wait for the downbeat, on purpose. It is heard up to a second or two
+into the first bar and the room opens at that moment, so a colour on the next downbeat would
+come after what it belongs to. With the audio source nobody has said where the bar starts
+either, unless it was tapped in. A breakdown is known some seconds late in any case, so
+there the bar is worth waiting for.
+
+The four seconds keep the detector's second thoughts out: around a real return it often goes
+back and forth for a few seconds, and a fill reads as a breakdown of a second or two. Over
+eight recordings the new colour came 0.2 seconds on average after the kick was heard to be
+back, and within half a second at all 38 returns; the bar count alone had one there by
+coincidence at 2. The number of changes went down slightly, from 10.9 to 10.1 a minute in a mix at 175 BPM.
+
+A new part without a breakdown before it is not heard, and is left to the bar count.
+`FollowPhrases` switches this off along with the phrases: both are the colour following the
+track, and off means the bar count and nothing else.
 
 ## The two gates and the dimmer
 
