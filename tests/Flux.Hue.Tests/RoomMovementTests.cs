@@ -1,3 +1,4 @@
+using Flux.Beat;
 using Flux.Hue.Tests.Replay;
 using System.Globalization;
 using Xunit;
@@ -46,6 +47,75 @@ public class RoomMovementTests {
     Assert.Equal(2, Brightest(on));
   }
 
+  /// <summary>
+  /// With the lights early, a frame is past the bar's end before the downbeat has been handed
+  /// over, and the glow has to wait for it at the end of the line.
+  /// </summary>
+  [Fact]
+  public void ASweepStaysAtItsEndUntilTheNextBarWhenTheLightsAreEarly() {
+    EngineHarness harness = Silent(busy: LightMovement.Calm, offsetMs: 90);
+    int bars = 0;
+
+    for(long index = 0; index < 64; index++) {
+      Beat(harness, index, Row);
+
+      if(index % 4 == 3) {
+        int[] brightest = [.. Enumerable.Range(0, 15).Select(step => Brightest(RenderAt(harness, harness.MomentOf(index) + 350_000 + (step * 10_000), Row)))];
+
+        Assert.Single(brightest.Distinct());
+        Assert.NotEqual(2, brightest[0]);
+        bars++;
+      }
+    }
+
+    Assert.Equal(16, bars);
+  }
+
+  /// <summary>Half a second early is most of two beats at this tempo, on a grid that runs perfectly.</summary>
+  [Fact]
+  public void AMovementKeepsGoingWhenTheLightsAreMoreThanABeatEarly() {
+    const double Period = 60_000_000 / 175.0;
+    EngineHarness harness = Silent(busy: LightMovement.Calm, offsetMs: 500);
+
+    for(long index = 0; index < 32; index++) {
+      double at = harness.Start + (index * Period);
+      RenderAt(harness, at, Row);
+      harness.Engine.OnBeat(harness.BeatAt(index, at) with { Bpm = 175 });
+      RenderAt(harness, at, Row);
+
+      // Just before the next beat, with the pulse long spent, only the glow tells them apart.
+      double[] late = RenderAt(harness, at + Period - 5_000, Row);
+      if(index % 4 != 0) {
+        Assert.True(late.Max() - late.Min() > 0.01, $"The movement has stopped at beat {index}.");
+      }
+    }
+  }
+
+  /// <summary>A build and a breakdown ease away and never quite reach nothing.</summary>
+  [Fact]
+  public void WithoutAudioTheMovementComesBackSoonAfterABuild() {
+    SectionLook section = new SectionLook();
+    RoomMovement movement = new RoomMovement();
+    movement.Resize(Row);
+    PhraseMap phrases = new PhraseMap([new PhraseMark(PhraseKind.Verse, 0, 0), new PhraseMark(PhraseKind.Up, 0, 8_000_000), new PhraseMark(PhraseKind.Chorus, 0, 16_000_000)], EndMicros: 60_000_000);
+
+    double glowing = 0;
+    for(int frame = 0; frame < 32 * 50; frame++) {
+      double seconds = frame / 50.0;
+      Look look = section.Step(null, null, phrases, seconds * 1_000_000, 1 / 50.0, barPhase: seconds / 2 % 1, 4);
+      movement.Step(look, listening: false, beatPosition: 3, into: 2, beats: 4);
+      glowing = Row.Select((_, light) => movement.GlowOf(light)).Max();
+
+      if(seconds is > 12 and < 16) {
+        Assert.Equal(0, glowing);
+      }
+
+      if(seconds > 18) {
+        Assert.True(glowing > 0, $"Nothing moves {seconds:F1} s in.");
+      }
+    }
+  }
+
   [Fact]
   public void ADownbeatReachesEveryLightAlikeAndIsTheStrongestMoment() {
     EngineHarness harness = Silent();
@@ -75,7 +145,7 @@ public class RoomMovementTests {
     List<int> played = [movement.Variant];
 
     for(int bar = 0; bar < 400; bar++) {
-      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, phase: 0, beats: 4);
+      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, into: 0, beats: 4);
       movement.Land(downbeat: true, colorChanged: true, colorRoll: (uint)bar * 7919, bpm: 120, LightMovement.Lively);
       if(movement.Variant != played[^1]) {
         played.Add(movement.Variant);
@@ -94,7 +164,7 @@ public class RoomMovementTests {
     int first = movement.Variant;
 
     for(int bar = 1; bar < 8; bar++) {
-      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, phase: 0, beats: 4);
+      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, into: 0, beats: 4);
       movement.Land(downbeat: true, colorChanged: false, colorRoll: 1, bpm: 120, LightMovement.Lively);
       Assert.Equal(first, movement.Variant);
     }
@@ -111,13 +181,13 @@ public class RoomMovementTests {
     int before = movement.Variant;
 
     for(int bar = 0; bar < 16; bar++) {
-      movement.Step(new Look(0.55, 0, 0, 0, 1), listening: true, beatPosition: 1, phase: 0, beats: 4);
+      movement.Step(new Look(0.55, 0, 0, 0, 1), listening: true, beatPosition: 1, into: 0, beats: 4);
       movement.Land(downbeat: true, colorChanged: true, colorRoll: 1, bpm: 120, LightMovement.Lively);
     }
 
     Assert.Equal(before, movement.Variant);
 
-    movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, phase: 0, beats: 4);
+    movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, into: 0, beats: 4);
     movement.Land(downbeat: true, colorChanged: false, colorRoll: 1, bpm: 120, LightMovement.Lively);
 
     Assert.NotEqual(before, movement.Variant);
@@ -127,7 +197,7 @@ public class RoomMovementTests {
   public void OutsideAFullPartEveryLightKeepsItsOwnCutAndNothingGlows() {
     RoomMovement movement = new RoomMovement();
     movement.Resize(Row);
-    movement.Step(new Look(0.55, 0, 0, 0, 1), listening: true, beatPosition: 3, phase: 0.5, beats: 4);
+    movement.Step(new Look(0.55, 0, 0, 0, 1), listening: true, beatPosition: 3, into: 2, beats: 4);
 
     for(int light = 0; light < Row.Length; light++) {
       Assert.Equal(0.7, movement.ShareOf(light, present: 0.7, lit: 0.9));
@@ -208,12 +278,12 @@ public class RoomMovementTests {
     movement.Resize(Row);
 
     for(int bar = 0; bar < 100; bar++) {
-      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, phase: 0, beats: 4);
+      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, into: 0, beats: 4);
       movement.Land(downbeat: true, colorChanged: true, colorRoll: (uint)bar * 7919, bpm: 120, LightMovement.Calm);
       Assert.Equal(MovementShape.Sweep, movement.Shape);
 
       for(int beat = 2; beat <= 4; beat++) {
-        movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beat, phase: (beat - 1) / 4.0, beats: 4);
+        movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beat, into: beat - 1, beats: 4);
         for(int light = 0; light < Row.Length; light++) {
           Assert.InRange(movement.ShareOf(light, present: 1, lit: 1), 0.6, 1);
         }
@@ -263,7 +333,7 @@ public class RoomMovementTests {
 
     for(uint bar = 0; bar < 200; bar++) {
       int before = movement.Variant;
-      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, phase: 0, beats: 4);
+      movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beatPosition: 1, into: 0, beats: 4);
       movement.Land(downbeat: true, colorChanged: true, colorRoll: bar * 7919, bpm, busy);
       if(movement.Variant != before && movement.Shape == shape) {
         return movement;
@@ -283,7 +353,7 @@ public class RoomMovementTests {
       }
 
       for(int beat = 2; beat <= 4; beat++) {
-        movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beat, phase: (beat - 1) / 4.0, beats: 4);
+        movement.Step(new Look(1, 0, 1, 0, 1), listening: true, beat, into: beat - 1, beats: 4);
         brightest.Add(Brightest([.. Enumerable.Range(0, Row.Length).Select(light => movement.ShareOf(light, present: 1, lit: 1))]));
       }
     }
@@ -304,8 +374,8 @@ public class RoomMovementTests {
     return [.. Enumerable.Range(0, lights).Select(index => new LightPlacement(index, 0, new LightPosition(Math.Cos(index), Math.Sin(index), index % 2)))];
   }
 
-  private static EngineHarness Silent(LightSettings? light = null, LightMovement busy = LightMovement.Lively) {
-    return new EngineHarness((light ?? LightSettings.Default) with { Movement = busy });
+  private static EngineHarness Silent(LightSettings? light = null, LightMovement busy = LightMovement.Lively, int offsetMs = 0) {
+    return new EngineHarness((light ?? LightSettings.Default) with { Movement = busy }, offsetMs);
   }
 
   /// <summary>Delivers beat <paramref name="index"/> at its moment and answers each light's brightness on it.</summary>

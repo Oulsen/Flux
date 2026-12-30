@@ -253,7 +253,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       return shared;
     }
 
-    Frame frame = new(now, elapsedSeconds, wanted, settings, envelope, heard is not null, sound, look, this.scheduler.Quantum);
+    Frame frame = new(now, clockMicros, elapsedSeconds, wanted, settings, envelope, heard is not null, sound, look, this.scheduler.Quantum);
     this.Paint(lights, colors, in frame);
 
     return shared;
@@ -283,7 +283,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     double? wavePosition = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum);
     this.movement.Resize(lights);
     this.movement.Step(
-      frame.Look, frame.Listening, this.timing.Position, BreakFollow.BarPhase(this.timing, frame.Now, frame.Quantum), frame.Quantum);
+      frame.Look, frame.Listening, this.timing.Position, this.timing.BeatsIntoBar(frame.Now, frame.ClockMicros), frame.Quantum);
 
     for(int index = 0; index < lights.Length; index++) {
       colors[index] = this.ColorOf(index, lights.Length, lights[index].At, wavePosition, in frame);
@@ -453,6 +453,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   /// <summary>What one frame decided before any light is painted, handed to each light.</summary>
   private readonly record struct Frame(
     double Now,
+    double ClockMicros,
     double ElapsedSeconds,
     int Colors,
     LightSettings Settings,

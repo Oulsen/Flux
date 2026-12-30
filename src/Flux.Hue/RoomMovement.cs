@@ -80,6 +80,12 @@ internal sealed class RoomMovement {
   /// <summary>The most bars a movement stays, for colour changes that are further apart.</summary>
   private const int MaximumBars = 8;
 
+  /// <summary>
+  /// How much of a breakdown or a build, without audio, still holds the movement back. Both
+  /// ease away and never quite reach nothing, so an exact test would hold it back for good.
+  /// </summary>
+  private const double HeldBackFrom = 0.01;
+
   /// <summary>How far into a full part the movement counts as seen, 0 to 1.</summary>
   private const double SeenFrom = 0.05;
 
@@ -112,7 +118,7 @@ internal sealed class RoomMovement {
   private LightMovement busy = LightMovement.Lively;
   private double strength;
   private int position = 1;
-  private double barPhase;
+  private double beatsIntoBar;
   private int quantum = 1;
 
   /// <summary>How many movements this room offers, 0 with no spread to move along.</summary>
@@ -200,16 +206,16 @@ internal sealed class RoomMovement {
   /// the movement plays unless rekordbox's phrases hold the room back or build.
   /// </param>
   /// <param name="beatPosition">Where in the bar the last beat fell.</param>
-  /// <param name="phase">How far through the bar the grid is, 0 to 1, or null with no grid.</param>
+  /// <param name="into">How many beats the bar has run, from <see cref="BeatTiming.BeatsIntoBar"/>, or null with no grid.</param>
   /// <param name="beats">Beats to the bar.</param>
-  internal void Step(in Look look, bool listening, int beatPosition, double? phase, int beats) {
-    bool heldBack = look.Ceiling < 1 || look.Build > 0;
+  internal void Step(in Look look, bool listening, int beatPosition, double? into, int beats) {
+    bool heldBack = look.Ceiling < 1 - HeldBackFrom || look.Build > HeldBackFrom;
     double full = listening ? look.Full : heldBack ? 0 : 1;
 
     // Two beats or fewer to the bar leave nothing after the downbeat to travel through.
-    this.strength = phase is null || beats < 3 || this.busy == LightMovement.Off ? 0 : full;
+    this.strength = into is null || beats < 3 || this.busy == LightMovement.Off ? 0 : full;
     this.position = beatPosition;
-    this.barPhase = phase ?? 0;
+    this.beatsIntoBar = into ?? 0;
     this.quantum = beats;
 
     if(full < SeenFrom) {
@@ -252,7 +258,7 @@ internal sealed class RoomMovement {
 
     if(this.Shape == MovementShape.Sweep) {
       // At the first place on beat two and at the last on the last bar's last beat.
-      double beats = (this.crossingBar + this.barPhase) * this.quantum;
+      double beats = (this.crossingBar * this.quantum) + this.beatsIntoBar;
       double spot = (beats - 1) / ((this.crossingBars * this.quantum) - 2);
 
       return BreakFollow.SmoothStep01(1 - (Math.Abs((place / (double)(count - 1)) - spot) / SweepWidth));

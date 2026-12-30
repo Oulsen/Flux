@@ -31,6 +31,28 @@ internal sealed class BeatTiming {
   }
 
   /// <summary>
+  /// How many beats the bar has run since its first one, or null with no grid or a stale one.
+  ///
+  /// Runs on past the bar's end until the next downbeat lands, for whatever counts bars by
+  /// their downbeats: with the lights early a frame is past the end before that beat has been
+  /// handed over, and starting again from nought would count the old bar twice.
+  /// </summary>
+  /// <param name="now">The instant being rendered, shifted by the latency offset.</param>
+  /// <param name="clockMicros">
+  /// The same instant unshifted. The earlier of the two says whether the grid is stale, since
+  /// a beat is handed over at its own moment, however far ahead the frame is.
+  /// </param>
+  internal double? BeatsIntoBar(double now, double clockMicros) {
+    if(this.LastBeatMicros is not { } beat || this.PeriodMicros is not { } period || period <= 0) {
+      return null;
+    }
+
+    return now < beat || Math.Min(now, clockMicros) - beat > period * StrobeFlash.StrobeStaleBeats
+      ? null
+      : this.Position - 1 + ((now - beat) / period);
+  }
+
+  /// <summary>
   /// How close a beat's moment has to be to a downbeat's to be that beat: half a beat,
   /// the nearest-beat rounding an alignment uses to pick it. Zero before any beat has
   /// given a tempo, when there is nothing to be near.
