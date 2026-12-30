@@ -228,9 +228,16 @@ export interface HueEngineData {
    * default. Off, or with no phrases, the colours change on the bar count alone.
    */
   followPhrases: boolean;
+  /**
+   * How busy the room is on top of the beat: the movements across it in a full part and the
+   * hi-hats' sparkles. The kick, the downbeat, breakdowns and drops are the same in all three.
+   */
+  movement: HueMovement;
 }
 
 export type HueColorLayout = 'radial' | 'alternating' | 'random';
+
+export type HueMovement = 'off' | 'calm' | 'lively';
 
 export interface HelloData {
   protocol: number;

@@ -140,7 +140,7 @@ public sealed class JsonHueSettingsStoreTests: IDisposable {
       Area,
       LatencyOffsetMs: -80,
       LastBridgeAddress: "192.168.1.40",
-      Light: new LightSettings(LightPalette.Neon, ColorChangeBars: 8, PulseMs: 300, Brightness: 70, PulseDepth: 40, ColorCount: 2, ColorLayout: LightColorLayout.Alternating, Strobe: true, StrobeCycle: 30, FollowPhrases: false));
+      Light: new LightSettings(LightPalette.Neon, ColorChangeBars: 8, PulseMs: 300, Brightness: 70, PulseDepth: 40, ColorCount: 2, ColorLayout: LightColorLayout.Alternating, Strobe: true, StrobeCycle: 30, FollowPhrases: false, Movement: LightMovement.Lively));
 
     Store().Save(settings);
 
@@ -166,7 +166,7 @@ public sealed class JsonHueSettingsStoreTests: IDisposable {
         "EntertainmentAreaId": "11111111-1111-1111-1111-111111111111",
         "LatencyOffsetMs": 120,
         "LastBridgeAddress": "10.0.0.7",
-        "Light": { "Palette": "Sunset", "ColorChangeBars": 4, "PulseMs": 240, "Brightness": 100, "PulseDepth": 85, "ColorCount": 3, "ColorLayout": "Random", "Strobe": false, "StrobeCycle": 50, "FollowPhrases": true }
+        "Light": { "Palette": "Sunset", "ColorChangeBars": 4, "PulseMs": 240, "Brightness": 100, "PulseDepth": 85, "ColorCount": 3, "ColorLayout": "Random", "Strobe": false, "StrobeCycle": 50, "FollowPhrases": true, "Movement": "Lively" }
       }
       """);
 
@@ -175,7 +175,17 @@ public sealed class JsonHueSettingsStoreTests: IDisposable {
     Assert.Equal(Area, loaded.EntertainmentAreaId);
     Assert.Equal(120, loaded.LatencyOffsetMs);
     Assert.Equal("10.0.0.7", loaded.LastBridgeAddress);
-    Assert.Equal(new LightSettings(LightPalette.Sunset, 4, 240, ColorCount: 3, ColorLayout: LightColorLayout.Random), loaded.Light);
+    Assert.Equal(new LightSettings(LightPalette.Sunset, 4, 240, ColorCount: 3, ColorLayout: LightColorLayout.Random, Movement: LightMovement.Lively), loaded.Light);
+  }
+
+  [Fact]
+  public void AFileFromBeforeTheMovementSettingLoadsAsCalm() {
+    Directory.CreateDirectory(_directory);
+    File.WriteAllText(
+      Path.Combine(_directory, "hue-settings.json"),
+      """{ "Light": { "Palette": "Sunset", "ColorChangeBars": 8, "PulseMs": 240, "FollowPhrases": true } }""");
+
+    Assert.Equal(new LightSettings(LightPalette.Sunset, 8, 240, Movement: LightMovement.Calm), Store().Load().Light);
   }
 
   [Fact]

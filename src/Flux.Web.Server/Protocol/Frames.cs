@@ -285,7 +285,7 @@ public static class Frames {
   /// with the name quoted - which this cannot produce and the caller can.
   /// </summary>
   public static bool TryReadLightSettings(JsonElement data, out HueEngineData engine) {
-    engine = new HueEngineData(string.Empty, 0, 0, 0, 0, 1, string.Empty, false, 0, false);
+    engine = new HueEngineData(string.Empty, 0, 0, 0, 0, 1, string.Empty, false, 0, false, string.Empty);
 
     if(data.ValueKind != JsonValueKind.Object
       || !TryReadString(data, "palette", out string palette)
@@ -297,11 +297,12 @@ public static class Frames {
       || !TryReadString(data, "colorLayout", out string colorLayout)
       || !TryReadBool(data, "strobe", out bool strobe)
       || !TryReadInt(data, "strobeCycle", out int strobeCycle)
-      || !TryReadBool(data, "followPhrases", out bool followPhrases)) {
+      || !TryReadBool(data, "followPhrases", out bool followPhrases)
+      || !TryReadString(data, "movement", out string movement)) {
       return false;
     }
 
-    engine = new HueEngineData(palette, bars, pulseMs, brightness, pulseDepth, colorCount, colorLayout, strobe, strobeCycle, followPhrases);
+    engine = new HueEngineData(palette, bars, pulseMs, brightness, pulseDepth, colorCount, colorLayout, strobe, strobeCycle, followPhrases, movement);
     return true;
   }
 

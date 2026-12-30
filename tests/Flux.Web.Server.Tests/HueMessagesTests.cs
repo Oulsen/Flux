@@ -112,7 +112,7 @@ public sealed class HueMessagesTests {
     Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
-    socket.Client("""{"type":"setLightSettings","data":{"palette":"neon","colorChangeBars":8,"pulseMs":300,"brightness":60,"pulseDepth":40,"colorCount":2,"colorLayout":"alternating","strobe":true,"strobeCycle":25,"followPhrases":false}}""");
+    socket.Client("""{"type":"setLightSettings","data":{"palette":"neon","colorChangeBars":8,"pulseMs":300,"brightness":60,"pulseDepth":40,"colorCount":2,"colorLayout":"alternating","strobe":true,"strobeCycle":25,"followPhrases":false,"movement":"lively"}}""");
 
     using JsonDocument hue = JsonDocument.Parse(await socket.NextAsync());
     JsonElement engine = hue.RootElement.GetProperty("data").GetProperty("engine");
@@ -127,7 +127,8 @@ public sealed class HueMessagesTests {
     Assert.True(engine.GetProperty("strobe").GetBoolean());
     Assert.Equal(25, engine.GetProperty("strobeCycle").GetInt32());
     Assert.False(engine.GetProperty("followPhrases").GetBoolean());
-    Assert.Equal(new LightSettings(LightPalette.Neon, 8, 300, 60, 40, 2, LightColorLayout.Alternating, Strobe: true, StrobeCycle: 25, FollowPhrases: false), rig.Bridge.Connection.Light);
+    Assert.Equal("lively", engine.GetProperty("movement").GetString());
+    Assert.Equal(new LightSettings(LightPalette.Neon, 8, 300, 60, 40, 2, LightColorLayout.Alternating, Strobe: true, StrobeCycle: 25, FollowPhrases: false, Movement: LightMovement.Lively), rig.Bridge.Connection.Light);
 
     socket.ClientClose();
     await serving;
@@ -145,13 +146,33 @@ public sealed class HueMessagesTests {
     Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
     await rig.SkipGreetingAsync(socket);
 
-    socket.Client("""{"type":"setLightSettings","data":{"palette":"beige","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}}""");
+    socket.Client("""{"type":"setLightSettings","data":{"palette":"beige","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}}""");
 
     using JsonDocument error = JsonDocument.Parse(await socket.NextAsync());
     JsonElement data = error.RootElement.GetProperty("data");
 
     Assert.Equal("rejected", data.GetProperty("code").GetString());
     Assert.Contains("beige", data.GetProperty("message").GetString());
+    Assert.Equal(LightSettings.Default, rig.Bridge.Connection.Light);
+
+    socket.ClientClose();
+    await serving;
+  }
+
+  [Fact]
+  public async Task AMovementThatNamesNothingIsRefusedWithTheNameQuotedBack() {
+    Rig rig = new Rig();
+    FakeWebSocket socket = new FakeWebSocket();
+    Task serving = rig.Hub.ServeAsync(socket, CancellationToken.None, thisPc: true);
+    await rig.SkipGreetingAsync(socket);
+
+    socket.Client("""{"type":"setLightSettings","data":{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"frantic"}}""");
+
+    using JsonDocument error = JsonDocument.Parse(await socket.NextAsync());
+    JsonElement data = error.RootElement.GetProperty("data");
+
+    Assert.Equal("rejected", data.GetProperty("code").GetString());
+    Assert.Contains("frantic", data.GetProperty("message").GetString());
     Assert.Equal(LightSettings.Default, rig.Bridge.Connection.Light);
 
     socket.ClientClose();
@@ -179,7 +200,7 @@ public sealed class HueMessagesTests {
 
     // The palette last so that no interpolation is followed by a run of closing braces,
     // which a raw literal cannot tell from the end of an interpolation.
-    string engine = $$"""{"colorChangeBars":{{bars}},"pulseMs":{{pulseMs}},"brightness":{{brightness}},"pulseDepth":{{depth}},"colorCount":{{colors}},"strobeCycle":{{strobeCycle}},"colorLayout":"radial","strobe":false,"followPhrases":true,"palette":"warm"}""";
+    string engine = $$"""{"colorChangeBars":{{bars}},"pulseMs":{{pulseMs}},"brightness":{{brightness}},"pulseDepth":{{depth}},"colorCount":{{colors}},"strobeCycle":{{strobeCycle}},"colorLayout":"radial","strobe":false,"followPhrases":true,"movement":"calm","palette":"warm"}""";
 
     socket.Client($$"""{"type":"setLightSettings","data":{{engine}}}""");
 
@@ -198,19 +219,21 @@ public sealed class HueMessagesTests {
   /// </summary>
   [Theory]
   [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":"yes"}""")]
-  [InlineData("""{"colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":12.5,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":4,"colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobeCycle":50,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"followPhrases":true}""")]
-  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":"off","strobeCycle":50,"followPhrases":true}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":"yes","movement":"calm"}""")]
+  [InlineData("""{"colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":12.5,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":4,"colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":"off","strobeCycle":50,"followPhrases":true,"movement":"calm"}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true}""")]
+  [InlineData("""{"palette":"warm","colorChangeBars":4,"pulseMs":240,"brightness":100,"pulseDepth":85,"colorCount":1,"colorLayout":"radial","strobe":false,"strobeCycle":50,"followPhrases":true,"movement":1}""")]
   public async Task AnIncompleteStatementOfTheLookIsABugRatherThanARefusal(string data) {
     Rig rig = new Rig();
     FakeWebSocket socket = new FakeWebSocket();
@@ -421,6 +444,7 @@ public sealed class HueMessagesTests {
     Assert.False(light.GetProperty("strobe").GetBoolean());
     Assert.Equal(50, light.GetProperty("strobeCycle").GetInt32());
     Assert.True(light.GetProperty("followPhrases").GetBoolean());
+    Assert.Equal("calm", light.GetProperty("movement").GetString());
 
     JsonElement area = data.GetProperty("areas")[0];
     Assert.Equal(Booth.Id, area.GetProperty("id").GetGuid());

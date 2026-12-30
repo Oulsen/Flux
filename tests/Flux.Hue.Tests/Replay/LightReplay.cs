@@ -113,6 +113,19 @@ internal sealed class ReplayRig {
   }
 
   /// <summary>
+  /// <paramref name="count"/> lights as <see cref="Room"/> spreads them, standing in a
+  /// spiral out from the middle of the room, so there is room to move across.
+  /// </summary>
+  internal void StandingRoom(int count) {
+    this.Room(count);
+    this.Lights = [.. this.Lights.Select((light, index) => {
+      double radius = 0.2 + (0.8 * light.At);
+
+      return light with { Position = new LightPosition(radius * Math.Cos(index * 2.4), radius * Math.Sin(index * 2.4), 0) };
+    })];
+  }
+
+  /// <summary>
   /// Plays the steps in order and returns one line per frame: the time in milliseconds,
   /// the room's shared colour and then each light's colour.
   /// </summary>

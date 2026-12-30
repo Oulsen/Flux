@@ -38,6 +38,13 @@ internal sealed class Sparkles {
   /// </summary>
   private const int SparkleSlots = 2;
 
+  /// <summary>
+  /// The least time between two sparkles in a calm room, in milliseconds. Half a second, about
+  /// one a beat in house: in fast music the hats come six a second, and a light flicking up for
+  /// each of them is most of what makes a room restless.
+  /// </summary>
+  private const double CalmGapMs = 500;
+
   /// <summary>Which light each sparkle is on, by its place in the room's array, or -1 for an empty slot.</summary>
   private readonly int[] sparkleLight = [.. Enumerable.Repeat(-1, SparkleSlots)];
 
@@ -46,6 +53,9 @@ internal sealed class Sparkles {
 
   /// <summary>How many sparkles have started, which picks the next light and the slot it goes in.</summary>
   private uint sparkles;
+
+  /// <summary>When the last one started, on the frame clock.</summary>
+  private double lastMicros = double.NegativeInfinity;
 
   /// <summary>
   /// Starts a sparkle for a hat hit on one light, never the one the other sparkle is on.
@@ -56,10 +66,12 @@ internal sealed class Sparkles {
   /// light, not only the ones listening to the top: hats are all over a mix, and a
   /// sparkle that only ever landed on the outer ring would be a second shimmer there.
   /// </summary>
-  internal void Start(double now, int lights, uint colorRoll) {
-    if(lights <= 0) {
+  internal void Start(double now, int lights, uint colorRoll, LightMovement busy) {
+    if(lights <= 0 || (busy == LightMovement.Calm && now - this.lastMicros < CalmGapMs * LightClock.MicrosPerMilli)) {
       return;
     }
+
+    this.lastMicros = now;
 
     uint mixed = ((this.sparkles + 1) * 2654435761u) ^ colorRoll;
     int light = (int)((mixed >> 16) % (uint)lights);
