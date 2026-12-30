@@ -45,6 +45,16 @@ internal sealed class Sparkles {
   /// </summary>
   private const double CalmGapMs = 500;
 
+  /// <summary>The same while the snare has lights of its own: half as many, since it is the accent then.</summary>
+  private const double CalmGapWithSnareMs = 1000;
+
+  /// <summary>
+  /// How much of its ceiling the room has to have for a hat to show. Under it the room is held
+  /// back in a breakdown, where a flick of light is the one thing moving; near the top of a
+  /// buildup the room opens and the hats come back with it.
+  /// </summary>
+  private const double ShownFromCeiling = 0.9;
+
   /// <summary>Which light each sparkle is on, by its place in the room's array, or -1 for an empty slot.</summary>
   private readonly int[] sparkleLight = [.. Enumerable.Repeat(-1, SparkleSlots)];
 
@@ -66,8 +76,15 @@ internal sealed class Sparkles {
   /// light, not only the ones listening to the top: hats are all over a mix, and a
   /// sparkle that only ever landed on the outer ring would be a second shimmer there.
   /// </summary>
-  internal void Start(double now, int lights, uint colorRoll, LightMovement busy) {
-    if(lights <= 0 || (busy == LightMovement.Calm && now - this.lastMicros < CalmGapMs * LightClock.MicrosPerMilli)) {
+  /// <param name="now">The instant being rendered.</param>
+  /// <param name="lights">How many lights there are.</param>
+  /// <param name="colorRoll">The roll of the last colour change.</param>
+  /// <param name="busy">How busy the room may be, which thins the sparkles out when calm.</param>
+  /// <param name="ceiling">How much of its ceiling the room has, from <see cref="Look.Ceiling"/>.</param>
+  /// <param name="snare">Whether the snare has lights of its own now.</param>
+  internal void Start(double now, int lights, uint colorRoll, LightMovement busy, double ceiling, bool snare) {
+    double gapMs = busy != LightMovement.Calm ? 0 : snare ? CalmGapWithSnareMs : CalmGapMs;
+    if(lights <= 0 || ceiling < ShownFromCeiling || now - this.lastMicros < gapMs * LightClock.MicrosPerMilli) {
       return;
     }
 

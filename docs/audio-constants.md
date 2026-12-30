@@ -250,6 +250,24 @@ The byte-scale kick band, smoothed and spread over 50 to 200 Hz where the bassli
 lives, barely moves either way; the raw sub band moves ten times as far with a kick
 in it as without.
 
+`SnareLowHz` and `SnareHighHz`, 1.5 to 4 kHz, are the third band, reaching the engine as
+`SpectrumLevels.SnareDb`. It answers which beats carry a snare or a clap: over sixteen beats,
+the mean level in the first fifth of each, the even ones against the odd. On six recordings,
+with the beats as the detector finds them, each band gave a steady answer for the first share
+of the beats in full parts, and was the louder on the second share of the beats it then named:
+
+| Band | Mix at 175 BPM | Track at 174 | Four at 122 to 125 |
+|---|---|---|---|
+| 1 to 3 kHz | 63%, 86% | 36%, 81% | 80 to 92%, 86 to 97% |
+| 1.5 to 4 kHz | 69%, 89% | 26%, 79% | 80 to 92%, 92 to 98% |
+| 2 to 5 kHz | 70%, 89% | 28%, 83% | 79 to 91%, 93 to 96% |
+
+The three are close, and the middle one stays furthest from both the kick's click below and
+the hats above. What mattered more was when to listen. Taking the loudest moment from 0.15
+beats before the beat to 0.35 after it let in the hat before the beat, and one of the four
+fell from 80% to 9%. Going by the attack instead of the level named wrong beats a quarter of
+the time or more on five of the six, since hats and stabs attack as hard as a snare.
+
 ## The thresholds
 
 Transcribed values. "Scene" is the identifier in the scene's source; "Flux" is the

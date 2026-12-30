@@ -53,6 +53,16 @@ public class LightEngineGoldenTests {
     GoldenFrames.Check("across-the-room-calm", Columns, ReplayScenarios.AcrossTheRoom(LightMovement.Calm));
   }
 
+  [Fact]
+  public void ASnareOnEverySecondBeatAnswersWithTheRecordedFrames() {
+    GoldenFrames.Check("snare", Columns, ReplayScenarios.WithASnare(LightMovement.Lively));
+  }
+
+  [Fact]
+  public void ASnareInACalmRoomAnswersWithTheRecordedFrames() {
+    GoldenFrames.Check("snare-calm", Columns, ReplayScenarios.WithASnare(LightMovement.Calm));
+  }
+
   /// <summary>
   /// What makes a golden file worth anything: that replaying a scenario twice gives the
   /// same frames. A leak of real time or of an unseeded random draw would show here
@@ -115,7 +125,7 @@ public class LightEngineGoldenTests {
   /// <summary>
   /// The recording reader against the format the recorder writes, which a test can lay
   /// out itself: one JSON object a line, timestamps in microseconds, the display columns
-  /// ignored, and the hats and sub bands defaulting to silence on a line that predates
+  /// ignored, and the hats, sub and snare bands defaulting to silence on a line that predates
   /// them.
   /// </summary>
   [Fact]
@@ -123,7 +133,7 @@ public class LightEngineGoldenTests {
     string path = Path.Combine(Path.GetTempPath(), "flux-replay-" + Guid.NewGuid().ToString("n") + ".jsonl");
     try {
       File.WriteAllLines(path, [
-        """{"t":1000000,"rate":48000,"kick":0.9,"mids":0.5,"highs":0.3,"bins":[1,2,3],"gen":0,"hats":-30.5,"sub":-20.25}""",
+        """{"t":1000000,"rate":48000,"kick":0.9,"mids":0.5,"highs":0.3,"bins":[1,2,3],"gen":0,"hats":-30.5,"sub":-20.25,"snare":-35.5}""",
         "",
         """{"t":1023000,"rate":48000,"kick":0.4,"mids":0.5,"highs":0.3,"bins":[1,2,3]}""",
         """{"t":1046000,"rate":48000,"kick":0.2,"mids":0.5,"highs":0.3,"bins":[1,2,3],"gen":1,"hats":-60,"sub":-40}""",
@@ -132,9 +142,10 @@ public class LightEngineGoldenTests {
       RecordedFrame[] frames = [.. RecordedFrames.Read(path)];
 
       Assert.Equal(3, frames.Length);
-      Assert.Equal(new RecordedFrame(1_000_000, 0.9, 0.5, 0.3, -30.5, -20.25), frames[0]);
+      Assert.Equal(new RecordedFrame(1_000_000, 0.9, 0.5, 0.3, -30.5, -20.25, -35.5), frames[0]);
       Assert.Equal(SpectrumLevels.SilentDb, frames[1].Hats);
       Assert.Equal(SpectrumLevels.SilentDb, frames[1].Sub);
+      Assert.Equal(SpectrumLevels.SilentDb, frames[1].Snare);
 
       IReadOnlyList<string> replayed = ReplayRecording(path);
       Assert.Equal(3, replayed.Count);

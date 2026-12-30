@@ -34,21 +34,35 @@ public class SparklesTests {
 
     Assert.All(after, light => Assert.True(Brightness(light) < 0.16, $"A sparkle is still lit at {Brightness(light):F3} 200 ms on."));
   }
+
   [Theory]
-  [InlineData(LightMovement.Off, 16)]
-  [InlineData(LightMovement.Calm, 4)]
-  [InlineData(LightMovement.Lively, 16)]
-  public void ACalmRoomSparklesOnFewerHats(LightMovement busy, int expected) {
+  [InlineData(LightMovement.Off, false, 16)]
+  [InlineData(LightMovement.Calm, false, 4)]
+  [InlineData(LightMovement.Lively, false, 16)]
+  [InlineData(LightMovement.Calm, true, 2)]
+  [InlineData(LightMovement.Lively, true, 16)]
+  public void ACalmRoomSparklesOnFewerHatsAndFewerStillBesideTheSnare(LightMovement busy, bool snare, int expected) {
     Sparkles sparkles = new Sparkles();
     int seen = 0;
 
     // Two seconds of sixteenths at 120 BPM.
     for(int hat = 0; hat < 16; hat++) {
       double now = hat * 125 * LightClock.MicrosPerMilli;
-      sparkles.Start(now, lights: 5, colorRoll: 1, busy);
+      sparkles.Start(now, lights: 5, colorRoll: 1, busy, ceiling: 1, snare);
       seen += Enumerable.Range(0, 5).Any(light => sparkles.LiftOf(light, now) == 0.75) ? 1 : 0;
     }
 
     Assert.Equal(expected, seen);
+  }
+
+  [Theory]
+  [InlineData(0.55, false)]
+  [InlineData(1, true)]
+  public void ABreakdownHasNoSparkles(double ceiling, bool expected) {
+    Sparkles sparkles = new Sparkles();
+
+    sparkles.Start(0, lights: 5, colorRoll: 1, LightMovement.Lively, ceiling, snare: false);
+
+    Assert.Equal(expected, Enumerable.Range(0, 5).Any(light => sparkles.LiftOf(light, 0) > 0));
   }
 }

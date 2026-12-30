@@ -45,10 +45,11 @@ the sparkle (`Sparkles.cs`), every number of the section detector and of what a
 breakdown, buildup, full part and phrase hit do (`SectionDetector.cs`,
 `SectionLook.cs`), every number of the movements across the room
 (`RoomMovement.cs`) and what each `LightMovement` changes of them, when a heard section
-changes the colour (`SectionColors.cs`), the break follow and wave (`ContourShare`,
-`SwellBase`, `WaveWidth`) and the lift smoothing in `BreakFollow.cs`, the hat and sub bands
-(`HatLowHz`, `HatHighHz`, `SubLowHz`, `SubHighHz`) in `AudioConstants.cs`, which
-the beat detector never reads, and the six
+changes the colour (`SectionColors.cs`), which beats the snare is expected on and what its
+lights do (`SnareBeats.cs`, `SnareAccents.cs`), the break follow and wave (`ContourShare`,
+`SwellBase`, `WaveWidth`) and the lift smoothing in `BreakFollow.cs`, the hat, sub and snare
+bands (`HatLowHz`, `HatHighHz`, `SubLowHz`, `SubHighHz`, `SnareLowHz`, `SnareHighHz`) in
+`AudioConstants.cs`, which the beat detector never reads, and the six
 stand-in lights in `LightPreview.cs`. The stage's afterimage trail in
 `src/Flux.Web.Frontend/src/lib/scene.ts` is Flux's own too: the scene's trail
 ran to nearly ten seconds and was cut to one by looking, and the copy count and

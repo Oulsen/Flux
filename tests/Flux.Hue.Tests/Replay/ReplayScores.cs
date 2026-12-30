@@ -29,8 +29,9 @@ internal enum Passage {
 /// A stretch of a score. A groove and a break keep their own tempo; a new tempo starts a
 /// new beat grid. With <paramref name="Beats"/> false the sound carries on and the grid
 /// publishes nothing, as it does when its source has gone away under a song that is still playing.
+/// With <paramref name="Snare"/> true a groove or a drop has one on every second beat.
 /// </summary>
-internal sealed record Section(Passage Kind, double Seconds, double Bpm = 120, bool Beats = true);
+internal sealed record Section(Passage Kind, double Seconds, double Bpm = 120, bool Beats = true, bool Snare = false);
 
 /// <summary>
 /// Scores for the replay: sequences of steps generated in code from a seed, so a scenario
@@ -124,7 +125,7 @@ internal static class ReplayScores {
         index++;
       }
 
-      steps.Add(new ReplayStep(at, new SpectrumLevels(frame.Kick, frame.Mids, frame.Highs) { HatsDb = frame.Hats, SubDb = frame.Sub }, delivered));
+      steps.Add(new ReplayStep(at, new SpectrumLevels(frame.Kick, frame.Mids, frame.Highs) { HatsDb = frame.Hats, SubDb = frame.Sub, SnareDb = frame.Snare }, delivered));
     }
 
     return steps;
@@ -204,6 +205,7 @@ internal static class ReplayScores {
     // whichever frame holds that moment.
     double sinceHat = (SinceBeat(at, section, beats) - (period / 2)) % period;
     bool hat = sinceHat >= 0 && sinceHat < FrameMicros;
+    bool snare = beats.Count(beat => ReferenceEquals(beat.Section, section) && beat.At <= at) % 2 == 0;
 
     return new SpectrumLevels(
       Kick: 0.25 + (0.7 * Math.Exp(-sinceBeat / 0.12)),
@@ -211,6 +213,7 @@ internal static class ReplayScores {
       Highs: 0.3 + (0.05 * noise[1]) + (hat ? 0.25 : 0)) {
       HatsDb = hat ? -28 : -58 + (4 * noise[2]),
       SubDb = -48 + (28 * Math.Exp(-sinceBeat / 0.15)),
+      SnareDb = section.Snare ? -55 + ((snare ? 20 : 5) * Math.Exp(-sinceBeat / 0.1)) : SpectrumLevels.SilentDb,
     };
   }
 
@@ -254,14 +257,14 @@ internal static class ReplayScores {
 }
 
 /// <summary>One line of a recording, as the frame recorder writes it.</summary>
-internal sealed record RecordedFrame(double T, double Kick, double Mids, double Highs, double Hats, double Sub);
+internal sealed record RecordedFrame(double T, double Kick, double Mids, double Highs, double Hats, double Sub, double Snare);
 
 /// <summary>
 /// Reads the file <c>Audio:RecordFramesPath</c> makes: one JSON object per line, with the
 /// frame's timestamp in microseconds as <c>t</c> and the three band energies as
-/// <c>kick</c>, <c>mids</c> and <c>highs</c>. The hats and sub bands, in decibels, are
-/// <c>hats</c> and <c>sub</c>, and a recording made before they existed has neither and
-/// reads as silent in both - which is how the recorder itself defaults them.
+/// <c>kick</c>, <c>mids</c> and <c>highs</c>. The hats, sub and snare bands, in decibels, are
+/// <c>hats</c>, <c>sub</c> and <c>snare</c>, and a recording made before one existed reads as
+/// silent in it - which is how the recorder itself defaults them.
 /// </summary>
 internal static class RecordedFrames {
   internal static IEnumerable<RecordedFrame> Read(string path) {
@@ -279,7 +282,8 @@ internal static class RecordedFrames {
         root.GetProperty("mids").GetDouble(),
         root.GetProperty("highs").GetDouble(),
         root.TryGetProperty("hats", out JsonElement hats) ? hats.GetDouble() : SpectrumLevels.SilentDb,
-        root.TryGetProperty("sub", out JsonElement sub) ? sub.GetDouble() : SpectrumLevels.SilentDb);
+        root.TryGetProperty("sub", out JsonElement sub) ? sub.GetDouble() : SpectrumLevels.SilentDb,
+        root.TryGetProperty("snare", out JsonElement snare) ? snare.GetDouble() : SpectrumLevels.SilentDb);
     }
   }
 }

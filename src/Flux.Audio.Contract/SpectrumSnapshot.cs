@@ -93,6 +93,13 @@ public readonly record struct SpectrumLevels(double Kick, double Mids, double Hi
   public double SubDb { get; init; } = SilentDb;
 
   /// <summary>
+  /// The snare band's raw power in decibels, or <see cref="SilentDb"/> when it was not
+  /// measured: 1.5 to 4 kHz, where the beats that carry a snare or a clap are louder than
+  /// the beats between. For the lights, on the same terms as <see cref="HatsDb"/>.
+  /// </summary>
+  public double SnareDb { get; init; } = SilentDb;
+
+  /// <summary>
   /// Which unbroken run of audio the levels belong to, or null when they claim none, as
   /// silence does. A new number is another source, or the same one restarted, and a
   /// reader that learned a track's levels has to forget them.

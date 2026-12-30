@@ -16,7 +16,7 @@ namespace Flux.Hue;
 /// This type owns the frame: the beat queue, the order things are decided in and the two
 /// locks. The looks are parts it calls - <see cref="HuePicker"/>, <see cref="BeatPulse"/>,
 /// <see cref="HeardKicks"/>, <see cref="Sparkles"/>, <see cref="BreakFollow"/>, <see cref="SectionLook"/>,
-/// <see cref="RoomMovement"/> and <see cref="StrobeFlash"/> - each declaring its own tuned numbers
+/// <see cref="RoomMovement"/>, <see cref="SnareAccents"/> and <see cref="StrobeFlash"/> - each declaring its own tuned numbers
 /// and whether they are the scene's or Flux's own.
 ///
 /// <b>The latency offset is applied here and nowhere else.</b> It has to shift both the
@@ -77,6 +77,8 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   private readonly SectionLook section = new();
   private readonly SectionColors sectionColors = new();
   private readonly RoomMovement movement = new();
+  private readonly SnareBeats snareBeats = new();
+  private readonly SnareAccents snareAccents = new();
 
   /// <summary>
   /// The timestamp of a downbeat just set by an alignment, handed over by
@@ -226,6 +228,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     SpectrumLevels? heard = this.spectrum?.Levels();
     RoomSound? sound = this.Hear(heard, elapsedSeconds);
 
+    this.snareBeats.Listen(clockMicros, heard);
     this.Consume(now, settings, sound?.KickPresence);
     this.pulse.Settle(sound is { Playing: true }, elapsedSeconds);
     this.heardKicks.Listen(now, clockMicros, sound, this.timing, settings.PulseMs);
@@ -276,8 +279,12 @@ internal sealed class LightEngine: ILightSource, IHostedService {
   }
 
   private void Paint(ReadOnlySpan<LightPlacement> lights, Span<HueColor> colors, in Frame frame) {
+    this.snareAccents.Resize(lights);
+    this.snareAccents.Step(frame.Look, this.snareBeats.Steady, frame.Settings.Movement, frame.ElapsedSeconds);
+
     if(frame.Sound is { HatHit: true }) {
-      this.sparkles.Start(frame.Now, lights.Length, this.hues.ColorRoll, frame.Settings.Movement);
+      this.sparkles.Start(
+        frame.Now, lights.Length, this.hues.ColorRoll, frame.Settings.Movement, frame.Look.Ceiling, this.snareAccents.Playing);
     }
 
     this.breakFollow.Resize(lights.Length);
@@ -301,7 +308,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
       bandShare,
       frame.Look);
     double heardShare = SectionLook.ShareOf(takesPulse: true, bandShare, frame.Look);
-    share = this.movement.ShareOf(index, share, heardShare);
+    share = this.snareAccents.ShareOf(index, this.movement.ShareOf(index, share, heardShare));
 
     double follow = this.breakFollow.FollowOf(frame.Sound?.Swell, at, travel, wavePosition);
     double target = Math.Max(BeatPulse.Shimmer(frame.Sound?.Transient, at), follow);
@@ -309,6 +316,7 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     double? buildWave = BreakFollow.WavePosition(this.timing, frame.Now, frame.Quantum, frame.Look.WaveCycles);
     lift = Math.Max(lift, SectionLook.LiftOf(frame.Look, at, buildWave));
     lift = Math.Max(lift, this.movement.GlowOf(index));
+    lift = Math.Max(lift, this.snareAccents.LiftOf(index, frame.Now, frame.Settings.PulseMs));
 
     return HueWheel.FromHue(hue, frame.Envelope.LevelAt(share, lift, heardShare));
   }
@@ -458,6 +466,8 @@ internal sealed class LightEngine: ILightSource, IHostedService {
     }
 
     this.movement.Land(downbeat, changed, this.hues.ColorRoll, beat.Bpm, settings.Movement);
+    this.snareBeats.Land(beat);
+    this.snareAccents.Land(beat.ScheduledMicros, downbeat, this.snareBeats.OnSnare);
   }
 
   /// <summary>What one frame decided before any light is painted, handed to each light.</summary>
