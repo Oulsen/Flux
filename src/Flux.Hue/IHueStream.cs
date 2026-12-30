@@ -46,6 +46,16 @@ public interface IHueStream: IDisposable {
   /// through a passage where the lights are meant to hold still.
   /// </summary>
   void Send();
+
+  /// <summary>
+  /// Tells the bridge that the session is over, ahead of the <see cref="IDisposable.Dispose"/>
+  /// that closes it. Never throws, and has given up when the time is over.
+  ///
+  /// Apart from closing, because a stream closed late has to stay quiet: the bridge knows
+  /// Flux by one id, so this would end the session that came after it.
+  /// </summary>
+  /// <param name="within">How long it may take.</param>
+  void End(TimeSpan within);
 }
 
 /// <summary>

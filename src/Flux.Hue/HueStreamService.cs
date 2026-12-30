@@ -91,6 +91,13 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
   /// </summary>
   private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
+  /// <summary>
+  /// How long after a session is taken off the service its end may still be told to the bridge.
+  /// Shorter than <see cref="StopTimeout"/>, for which the next start waits: after that there
+  /// may be a new session, which the bridge cannot tell from this one.
+  /// </summary>
+  private static readonly TimeSpan EndTimeout = TimeSpan.FromSeconds(1.5);
+
   private readonly IHueStreamFactory factory;
   private readonly HueBridgeService bridge;
   private readonly ICredentialStore credentials;
@@ -289,26 +296,10 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
 
       IHueStream stream = await this.OpenAsync(located, keys, session, linked.Token).ConfigureAwait(false);
 
-      lock(this.gate) {
-        if(linked.IsCancellationRequested || !ReferenceEquals(this.current, session)) {
-          stream.Dispose();
-          return false;
-        }
-
-        this.running = true;
-        this.starting = false;
-        this.recovery = null;
-        session.Thread = new Thread(() => this.Run(stream, session)) {
-          Name = "Flux Hue stream",
-          IsBackground = true,
-
-          // The same priority the beat scheduler runs at, and for the same reason: this
-          // thread's only job is to be somewhere at a particular moment, and it does
-          // almost nothing when it gets there.
-          Priority = ThreadPriority.AboveNormal,
-        };
-
-        session.Thread.Start();
+      if(!this.TryPump(stream, session, linked.Token)) {
+        // Not under the gate: closing waits for the bridge.
+        this.Close(stream, session);
+        return false;
       }
 
       this.WatchAsync(session, token).FireAndForget(this.logger, "watching the light stream");
@@ -343,6 +334,32 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
         }
       }
     }
+  }
+
+  /// <summary>Starts the pump over an open stream, unless the session was stopped in the meantime.</summary>
+  private bool TryPump(IHueStream stream, Session session, CancellationToken cancellationToken) {
+    lock(this.gate) {
+      if(cancellationToken.IsCancellationRequested || !ReferenceEquals(this.current, session)) {
+        return false;
+      }
+
+      this.running = true;
+      this.starting = false;
+      this.recovery = null;
+      session.Thread = new Thread(() => this.Run(stream, session)) {
+        Name = "Flux Hue stream",
+        IsBackground = true,
+
+        // The same priority the beat scheduler runs at, and for the same reason: this
+        // thread's only job is to be somewhere at a particular moment, and it does
+        // almost nothing when it gets there.
+        Priority = ThreadPriority.AboveNormal,
+      };
+
+      session.Thread.Start();
+    }
+
+    return true;
   }
 
   /// <summary>
@@ -458,7 +475,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     opening.ContinueWith(
       finished => {
         if(finished.IsCompletedSuccessfully) {
-          finished.Result.Dispose();
+          this.Close(finished.Result, session);
         } else if(finished.Exception is { } failure) {
           this.logger.LogDebug(failure.GetBaseException(), "The abandoned light stream session never opened.");
         }
@@ -468,6 +485,24 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       CancellationToken.None,
       TaskContinuationOptions.ExecuteSynchronously,
       TaskScheduler.Default).FireAndForget(this.logger, "closing an abandoned light stream session");
+  }
+
+  /// <summary>
+  /// Closes a stream, telling the bridge first while no later session can have opened. A pump
+  /// stuck in a send, or a handshake walked away from, can get here long after that.
+  /// </summary>
+  private void Close(IHueStream stream, Session session) {
+    long? released;
+    lock(this.gate) {
+      released = session.ReleasedAt;
+    }
+
+    TimeSpan left = EndTimeout - (released is { } at ? Stopwatch.GetElapsedTime(at) : TimeSpan.Zero);
+    if(left > TimeSpan.Zero) {
+      stream.End(left);
+    }
+
+    stream.Dispose();
   }
 
   /// <summary>
@@ -509,6 +544,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     Session? leaving = this.current;
 
     if(leaving is not null) {
+      leaving.ReleasedAt = Stopwatch.GetTimestamp();
       this.closing = Task.WhenAll(this.closing, leaving.Closed.Task);
 
       // A start that the pre-flight refused never held anything, and counting it would have
@@ -613,7 +649,7 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
       failed = true;
     } finally {
       try {
-        stream.Dispose();
+        this.Close(stream, session);
       } catch(Exception e) {
         // Closing a session that has already gone is not worth the process.
         this.logger.LogWarning(e, "The light stream did not close cleanly.");
@@ -818,6 +854,9 @@ public sealed partial class HueStreamService: IDisposable, IStreamActivity {
     /// waits on it runs elsewhere, not on the thread that sets it.
     /// </summary>
     public TaskCompletionSource Closed { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>When it was taken off the service, as a stopwatch timestamp. Guarded by the gate.</summary>
+    public long? ReleasedAt { get; set; }
 
     /// <summary>Whether a handshake was begun, from which the bridge may call the room busy.</summary>
     public bool Reached { get; set; }

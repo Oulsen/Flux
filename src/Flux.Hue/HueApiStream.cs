@@ -3,6 +3,7 @@ using HueApi.Entertainment;
 using HueApi.Entertainment.Models;
 using HueApi.Models;
 using HueApi.Models.Exceptions;
+using Microsoft.Extensions.Logging;
 using System.Net.Sockets;
 using System.Text.Json;
 
@@ -17,6 +18,14 @@ namespace Flux.Hue;
 /// testable with no bridge, no key exchange and nothing listening on UDP 2100.
 /// </summary>
 internal sealed class HueApiStreamFactory: IHueStreamFactory {
+  private readonly ILogger<HueApiStreamFactory> logger;
+
+  public HueApiStreamFactory(ILogger<HueApiStreamFactory> logger) {
+    ArgumentNullException.ThrowIfNull(logger);
+
+    this.logger = logger;
+  }
+
   public async Task<IHueStream> OpenAsync(
     HueBridge bridge,
     HueCredentials credentials,
@@ -53,7 +62,7 @@ internal sealed class HueApiStreamFactory: IHueStreamFactory {
       cancellationToken.ThrowIfCancellationRequested();
       await client.ConnectAsync(areaId).ConfigureAwait(false);
 
-      return new HueApiStream(client, group, layer);
+      return new HueApiStream(client, group, layer, new HueSession(bridge.Address, credentials, areaId, this.logger));
     } catch(Exception e) when(e is HueException or HueEntertainmentException or HttpRequestException or SocketException
       or IOException or JsonException or UnauthorizedAccessException) {
       // IOException is what a failed DTLS handshake arrives as.
@@ -74,6 +83,7 @@ internal sealed class HueApiStream: IHueStream {
   private readonly StreamingHueClient client;
   private readonly StreamingGroup group;
   private readonly EntertainmentLayer layer;
+  private readonly HueSession session;
 
   /// <summary>
   /// The layer's lights in a fixed order, so an index means the same channel on every
@@ -87,10 +97,11 @@ internal sealed class HueApiStream: IHueStream {
 
   private bool disposed;
 
-  internal HueApiStream(StreamingHueClient client, StreamingGroup group, EntertainmentLayer layer) {
+  internal HueApiStream(StreamingHueClient client, StreamingGroup group, EntertainmentLayer layer, HueSession session) {
     this.client = client;
     this.group = group;
     this.layer = layer;
+    this.session = session;
     this.ordered = [.. layer];
 
     // The one place the bridge's geometry crosses into Flux. HuePosition's own IsLeft
@@ -146,12 +157,18 @@ internal sealed class HueApiStream: IHueStream {
     this.client.ManualUpdate(this.group, onlySendDirtyStates: false);
   }
 
+  public void End(TimeSpan within) {
+    this.session.End(within);
+  }
+
   public void Dispose() {
     if(this.disposed) {
       return;
     }
 
     this.disposed = true;
+
+    this.session.Dispose();
 
     // Dispose only, never Close first. The library's Close already disposes the UDP
     // transport, so calling both shuts down a socket that has already gone and throws
