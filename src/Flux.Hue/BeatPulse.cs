@@ -52,7 +52,7 @@ internal sealed class BeatPulse {
   /// reaching the brightness the beat was worth). Two bridge frames is the shortest hold
   /// that guarantees the peak is forwarded.
   ///
-  /// Capped at half the pulse in <see cref="EnvelopeOf"/>, so a short pulse stays
+  /// Capped at half the pulse in <see cref="DecayOf"/>, so a short pulse stays
   /// mostly a fade: hold plus fall still totals <see cref="LightSettings.PulseMs"/>.
   /// </summary>
   private const double PulseHoldMs = 80;
@@ -167,15 +167,17 @@ internal sealed class BeatPulse {
   /// <param name="loudness">The music's claim on the range above the floor.</param>
   /// <param name="intensity">How hard the passage is.</param>
   /// <param name="accentDrive">How far the beat's accent closes on the downbeat's, from <see cref="SectionLook"/>.</param>
-  internal Envelope EnvelopeOf(double now, LightSettings settings, double loudness, double intensity, double accentDrive = 0) {
+  /// <param name="musicPlaying">Whether anything is heard, which before the first beat is something to answer.</param>
+  internal Envelope EnvelopeOf(double now, LightSettings settings, double loudness, double intensity, double accentDrive = 0, bool musicPlaying = false) {
     double ceiling = settings.Brightness / (double)LightSettings.MaxPercent;
 
-    if(settings.PulseMs <= 0 || this.startedMicros is not { } started) {
+    if(settings.PulseMs <= 0 || (this.startedMicros is null && !musicPlaying)) {
       // Two situations, one answer, and the answer is the ceiling in both. No pulse
       // means a steady colour: whoever turned it off asked for the colour, not for a
-      // night light. Before the first beat there is no envelope to be anywhere in, and
-      // full brightness is what tells somebody standing in the room that the stream is
-      // open: a light sitting at its resting level looks exactly like one that never was.
+      // night light. Before the first beat, with nothing playing, there is no envelope to
+      // be anywhere in, and full brightness is what tells somebody standing in the room
+      // that the stream is open: a light sitting at its resting level looks exactly like
+      // one that never was. With music playing it would hide everything the music does.
       //
       // A floor equal to the ceiling also makes the spatial scaling vanish rather than
       // needing a special case.
@@ -185,21 +187,29 @@ internal sealed class BeatPulse {
     double floor = Math.Max(
       ceiling * (1.0 - (settings.PulseDepth / (double)LightSettings.MaxPercent)),
       ceiling * MinimumLitFraction);
-    double age = Math.Max(0, now - started);
-
-    // Hold, then fall, together spanning exactly PulseMs - see PulseHoldMs for why the
-    // peak needs width at all. The cap keeps a short pulse mostly a fade, and it keeps
-    // the fall's length positive without a special case.
-    double pulseMicros = settings.PulseMs * LightClock.MicrosPerMilli;
-    double holdMicros = Math.Min(PulseHoldMs * LightClock.MicrosPerMilli, pulseMicros / 2);
-    double decay = age <= holdMicros
-      ? 1
-      : Math.Exp(Math.Log(PulseSpentAt) * (age - holdMicros) / (pulseMicros - holdMicros));
+    double decay = this.startedMicros is { } started ? DecayOf(now - started, settings.PulseMs) : 0;
 
     double accented = this.accent + (accentDrive * (1 - this.accent));
     double size = accented * Math.Clamp(intensity, 0, 1);
 
     return new Envelope(floor, ceiling, decay, Math.Clamp(loudness, 0, 1), this.strength, size);
+  }
+
+  /// <summary>How much of a pulse is left at an age, 1 through its hold and falling to <see cref="PulseSpentAt"/> at its length.</summary>
+  /// <param name="ageMicros">How long ago the pulse began.</param>
+  /// <param name="pulseMs">How long it lasts, more than zero.</param>
+  internal static double DecayOf(double ageMicros, int pulseMs) {
+    double age = Math.Max(0, ageMicros);
+
+    // Hold, then fall, together spanning exactly the pulse - see PulseHoldMs for why the
+    // peak needs width at all. The cap keeps a short pulse mostly a fade, and it keeps
+    // the fall's length positive without a special case.
+    double pulseMicros = pulseMs * LightClock.MicrosPerMilli;
+    double holdMicros = Math.Min(PulseHoldMs * LightClock.MicrosPerMilli, pulseMicros / 2);
+
+    return age <= holdMicros
+      ? 1
+      : Math.Exp(Math.Log(PulseSpentAt) * (age - holdMicros) / (pulseMicros - holdMicros));
   }
 
   /// <summary>

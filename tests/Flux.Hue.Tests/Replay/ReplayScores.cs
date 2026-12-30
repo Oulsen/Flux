@@ -78,7 +78,10 @@ internal static class ReplayScores {
 
       List<BeatEvent> delivered = [];
       while(nextBeat < beats.Count && beats[nextBeat].At - BeatLookaheadMicros <= at) {
-        delivered.Add(BeatOf(beats[nextBeat], quantum, anchorList));
+        if(beats[nextBeat].Section.Beats) {
+          delivered.Add(BeatOf(beats[nextBeat], quantum, anchorList));
+        }
+
         nextBeat++;
       }
 
@@ -124,6 +127,10 @@ internal static class ReplayScores {
     return steps;
   }
 
+  /// <summary>
+  /// Where the kicks fall, in every section that has sound. Those of a section without beats
+  /// are heard and never published, and take no index, as a grid that is not running gives none.
+  /// </summary>
   private static List<(double At, long Index, double Bpm, Section Section, double SectionStart)> BeatsOf(IReadOnlyList<Section> sections) {
     List<(double, long, double, Section, double)> beats = [];
     double start = 0;
@@ -131,10 +138,10 @@ internal static class ReplayScores {
 
     foreach(Section section in sections) {
       double end = start + (section.Seconds * 1_000_000);
-      if(section.Kind != Passage.Silence && section.Beats) {
+      if(section.Kind != Passage.Silence) {
         double period = 60_000_000.0 / section.Bpm;
         for(double at = start; at < end; at += period) {
-          beats.Add((at, index++, section.Bpm, section, start));
+          beats.Add((at, section.Beats ? index++ : index, section.Bpm, section, start));
         }
       }
 

@@ -15,6 +15,7 @@ The looks are parts it calls, each declaring its own constants:
 |---|---|
 | `HuePicker` | The palette draw, the slide toward a new hue, the colour groups. The scene's numbers: separation, attempts, transition rate. |
 | `BeatPulse` and `Envelope` | The pulse's height and shape, its gates, which lights it reaches, the shimmer between beats. |
+| `HeardKicks` | The pulse of a kick heard while no beat grid is running. |
 | `StrobeFlash` | When the strobe is white, and what white is. |
 | `Sparkles` | What a hi-hat looks like in the room. |
 | `BreakFollow` | What the room does once the kick has gone: the follow, the wave, the lift smoothing. |
@@ -124,6 +125,37 @@ beats, so the downbeat keeps the whole pulse, the middle of the bar gets 0.6 and
 reaches the inner third of the lights, three the middle, four the outer, so over a bar the
 pulse travels from the middle to the edges and the next downbeat gathers it again. Both
 are Flux's own and reasoned rather than listened to.
+
+## Without a beat grid
+
+A pulse begins on a beat the grid delivers, and on the audio source there is no grid until
+the tempo is found: five seconds in one recorded mix, half a minute in another take. The same
+gap follows a jump and a tempo that is lost. `HeardKicks` fills it with the kicks themselves.
+
+**The grid always wins.** It knows a beat before it sounds, where a heard kick is late by the
+capture and the analysis, and it knows the bar. So a kick is answered only once the next beat
+is a quarter late, which is when the scheduler gives it up too. A heard kick reaches every
+light at 0.6 of a full pulse, near what the beats of a bar get on average, since nothing says
+which beat it is. It keeps a pulse of its own, so one that is still fading when the first beat
+lands fades on under it rather than being cut off.
+
+**What counts as a kick** is a rise within a tenth of a second, of 5 decibels in the kick band
+or 14 in the sub band, near this track's own kick level. Measured offline with the analyzer's
+transform, in hits a minute:
+
+| Passage | Kick band alone | Sub band alone | Either |
+|---|---|---|---|
+| Full part of a mix at 175 BPM, bass between the kicks | 82 | 10 | 86 |
+| Drop of a take at 174 BPM | 4 | 101 | 101 |
+| Breakdown of the mix | 2 | 0 | 2 |
+| Breakdown of the take | 9 | 8 | 9 |
+
+Lowering the two to 4 and 10 more than doubled the hits in the second breakdown and let bass
+notes in the full parts count. Any other sharp low hit counts as well, as it does for the kick
+presence above. That costs little here: it lasts until there is a tempo.
+
+With silence, or no audio, and no beat yet, the lights stay full, which says that the stream
+is open. With music playing they start from their resting level instead.
 
 ## Hearing sections
 

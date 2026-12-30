@@ -151,6 +151,29 @@ internal sealed class BandDynamics {
   /// </summary>
   private const double AttackRiseSeconds = 0.1;
 
+  /// <summary>
+  /// How far the kick band, up the band scale, or the sub band, in raw decibels, has to rise
+  /// within <see cref="AttackRiseSeconds"/> to count as a kick being hit.
+  ///
+  /// Either, because each alone goes deaf on half the music. Where a held bass fills the
+  /// gaps between kicks the sub band hardly rises, and where the kick is short and deep the
+  /// kick band is smoothed flat: of the full parts measured, one gave ten hits a minute from
+  /// the sub band alone and another four from the kick band alone, against 86 and 101 from
+  /// the two together, and 2 and 9 in the breakdowns. A decibel or four lower let the bass
+  /// between the kicks count. <b>Flux's own</b>, measured on recordings and not one by one
+  /// in the room.
+  /// </summary>
+  private const double KickHitRiseDb = 5;
+
+  /// <inheritdoc cref="KickHitRiseDb"/>
+  private const double SubHitRiseDb = 14;
+
+  /// <summary>
+  /// The least time between two kicks, so the rise that counted is not counted again on the
+  /// next frame: the beat detector's own least interval, which is under a beat at 200 BPM.
+  /// </summary>
+  private const double KickSpacingSeconds = 0.28;
+
   /// <summary>How many sub and kick readings are kept, which at fifty frames a second covers <see cref="PunchWindowSeconds"/>.</summary>
   private const int PunchHistory = 40;
 
@@ -315,6 +338,11 @@ internal sealed class BandDynamics {
   private readonly double[] subHistoryAt = [.. Enumerable.Repeat(double.NegativeInfinity, PunchHistory)];
   private int subHistoryNext;
 
+  /// <summary>How far the kick band and the sub band rose into this frame, see <see cref="KickHitRiseDb"/>.</summary>
+  private double kickRise;
+  private double subRise;
+  private double lastKickHitAt = double.NegativeInfinity;
+
   private double kickMean;
   private double midsMean;
   private double highsMean;
@@ -356,6 +384,7 @@ internal sealed class BandDynamics {
     this.observedSeconds += elapsed;
     bool hatHit = this.HatHit(heard.HatsDb, elapsed);
     double punch = this.Punch(heard.SubDb, kickDb);
+    bool kickHit = this.KickHit(heard.Kick, kickDb);
 
     // Started at the first frame for the reason the band means below are, and kept up
     // through silence like the peaks, so a track starting finds it where the room is.
@@ -427,6 +456,7 @@ internal sealed class BandDynamics {
       kickPresence,
       intensity,
       hatHit,
+      kickHit,
       swell);
   }
 
@@ -465,15 +495,19 @@ internal sealed class BandDynamics {
     // stall, nothing else falls inside the tenth of a second and no kick would ever rise.
     int previous = (this.subHistoryNext + PunchHistory - 1) % PunchHistory;
     double before = kickDb;
+    double subBefore = subDb;
     for(int index = 0; index < PunchHistory; index++) {
       double at = this.subHistoryAt[index];
       if(this.observedSeconds - at <= AttackRiseSeconds || (index == previous && double.IsFinite(at))) {
         before = Math.Min(before, this.kickHistoryDb[index]);
+        subBefore = Math.Min(subBefore, this.subHistoryDb[index]);
       }
     }
 
+    this.kickRise = kickDb - before;
+    this.subRise = subDb - subBefore;
     this.kickHistoryDb[this.subHistoryNext] = kickDb;
-    this.kickRiseDb[this.subHistoryNext] = kickDb - before;
+    this.kickRiseDb[this.subHistoryNext] = this.kickRise;
     this.subHistoryDb[this.subHistoryNext] = subDb;
     this.subHistoryAt[this.subHistoryNext] = this.observedSeconds;
     this.subHistoryNext = (this.subHistoryNext + 1) % PunchHistory;
@@ -496,6 +530,25 @@ internal sealed class BandDynamics {
     return Math.Max(
       SmoothStep((highest - lowest - PunchNoneBelowDb) / (PunchFullFromDb - PunchNoneBelowDb)),
       SmoothStep((rise - AttackNoneBelowDb) / (AttackFullFromDb - AttackNoneBelowDb)));
+  }
+
+  /// <summary>
+  /// Whether a kick was hit on this frame: a rise of <see cref="KickHitRiseDb"/> or
+  /// <see cref="SubHitRiseDb"/>, with the kick band no further under this track's own kick
+  /// than <see cref="KickNoneBelowDb"/>, and not inside <see cref="KickSpacingSeconds"/> of
+  /// the last one.
+  /// </summary>
+  private bool KickHit(double kick, double kickDb) {
+    bool hit = (this.kickRise >= KickHitRiseDb || this.subRise >= SubHitRiseDb)
+      && kick >= SilentBelow
+      && kickDb >= this.kickLoudestDb - KickNoneBelowDb
+      && this.observedSeconds - this.lastKickHitAt >= KickSpacingSeconds;
+
+    if(hit) {
+      this.lastKickHitAt = this.observedSeconds;
+    }
+
+    return hit;
   }
 
   /// <summary>
@@ -654,9 +707,13 @@ internal sealed class BandDynamics {
 /// never on two in a row, so the engine can start one sparkle per hit without
 /// remembering anything about the band itself.
 /// </param>
+/// <param name="KickHit">
+/// Whether a kick was hit on this frame, true on one frame per kick. What the lights answer
+/// while there is no beat grid, see <see cref="HeardKicks"/>.
+/// </param>
 /// <param name="Swell">
 /// Each band as how close it is to its own loudest of the last few seconds, in
 /// decibels, 0 to 1: what a light follows through a break, where the energy ratio of
 /// <paramref name="Drive"/> barely moves. See <see cref="BandDynamics"/>'s swell constants.
 /// </param>
-internal readonly record struct RoomSound(SpectrumLevels Drive, SpectrumLevels Transient, double Loudness, double KickPresence, double Intensity, bool HatHit, SpectrumLevels Swell);
+internal readonly record struct RoomSound(SpectrumLevels Drive, SpectrumLevels Transient, double Loudness, double KickPresence, double Intensity, bool HatHit, bool KickHit, SpectrumLevels Swell);
